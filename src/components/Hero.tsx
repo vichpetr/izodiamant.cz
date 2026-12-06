@@ -5,7 +5,7 @@ import HeroBadges from './HeroBadges';
 export default function Hero() {
   const content = {
     h1: "Sanace a podřezávání zdiva. Váš dům si zaslouží suché základy.",
-    desc: "Sanace vlhkého zdiva, samostatné diamantové řezání, řezání pilou a chemická injektáž po celé ČR. Cenu, dopravu i prohlídku domluvíme individuálně. Předběžný odhad zjistíte v kalkulačce nebo nás požádejte o cenovou nabídku.",
+    desc: "Odborně podřezáváme a izolujeme vlhké zdivo diamantovým lanem, řetězovou pilou i chemickou injektáží po celé ČR. Dům trvale zbavíme vzlínající vlhkosti a plísní. Vracíme zdraví vaší stavbě.",
     cta_calc: "Orientační kalkulace",
   };
 
