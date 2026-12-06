@@ -5,7 +5,7 @@ export default function AboutSection() {
   const points = [
     {
       title: "Odbornost a zkušenosti",
-      text: "Specializujeme se na podřezání a sanaci vlhkého zdiva. Stejnou technikou nabízíme i samostatné diamantové řezání a řezání pilou. Postup volíme podle konkrétní zakázky a zkušeností z praxe."
+      text: "Specializujeme se na podřezání a sanaci vlhkého zdiva diamantovým lanem, řetězovou pilou a chemickou injektáží. Stejnou technikou nabízíme i samostatné diamantové řezání a řezání pilou. Postup volíme podle konkrétní zakázky a zkušeností z praxe."
     },
     {
       title: "Nejmodernější vybavení",
