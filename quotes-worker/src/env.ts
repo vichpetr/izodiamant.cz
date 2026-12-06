@@ -29,6 +29,11 @@ export interface Env {
   OPENCODE_API_KEY?: string;
   /** Secret – volitelně Claude API přímo. */
   ANTHROPIC_API_KEY?: string;
+  /** Secrety Langfuse – bez nich se LLM volání netrasují (viz langfuse.ts). */
+  LANGFUSE_PUBLIC_KEY?: string;
+  LANGFUSE_SECRET_KEY?: string;
+  /** Region Langfuse, výchozí EU https://cloud.langfuse.com. */
+  LANGFUSE_BASE_URL?: string;
 
   MAILBOX_USER: string;
   MAILBOX_PASSWORD?: string;

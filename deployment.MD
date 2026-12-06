@@ -481,6 +481,26 @@ Každé volání (úloha, model, tokeny, doba, chyba) se zapisuje do tabulky `ai
 podle ní jde ověřit skutečné náklady:
 `SELECT model, COUNT(*), SUM(input_tokens), SUM(output_tokens) FROM ai_usage GROUP BY model`.
 
+**Trasování do Langfuse (volitelné).** Každé `runText()` se pošle do [Langfuse](https://langfuse.com)
+jako trasa `ai.<úloha>` s „generation“ za každý pokus o model (vstup, výstup, tokeny, doba,
+chyba; obrázky jen jako popis typ/velikost). Trasy jedné nabídky mají session `nabidka-<id>`.
+Export je vlastní OTLP/HTTP JSON (`src/langfuse.ts`, bez SDK) na
+`$LANGFUSE_BASE_URL/api/public/otel/v1/traces`; spany se sbírají v paměti a odešlou na konci
+požadavku přes `ctx.waitUntil` (fetch, cron) nebo na konci dávky fronty. Selhání exportu
+úlohu neshodí. Bez obou secretů se nic nesbírá ani neposílá. Prostředí (`production` /
+`preview`) se v Langfuse rozliší podle `ENVIRONMENT`.
+
+```bash
+cd quotes-worker
+npx wrangler secret put LANGFUSE_PUBLIC_KEY                 # pk-lf-… z Langfuse (Settings → API Keys)
+npx wrangler secret put LANGFUSE_SECRET_KEY                 # sk-lf-…
+npx wrangler secret put LANGFUSE_PUBLIC_KEY --env preview
+npx wrangler secret put LANGFUSE_SECRET_KEY --env preview
+```
+
+Region je ve `wrangler.toml` (`LANGFUSE_BASE_URL`, výchozí EU `https://cloud.langfuse.com`).
+`ai_usage` zůstává jako zdroj pro náklady v adminu.
+
 ### 3.4 Lokální vývoj
 
 ```bash

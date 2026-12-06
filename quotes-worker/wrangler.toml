@@ -12,6 +12,8 @@
 #   npx wrangler secret put MAILBOX_PASSWORD --env preview # preview (testovací schránka)
 #   npx wrangler secret put OPENCODE_API_KEY               # OpenCode Zen (AI) – produkce
 #   npx wrangler secret put OPENCODE_API_KEY --env preview # OpenCode Zen (AI) – preview
+#   npx wrangler secret put LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY [--env preview]
+#                                                          # trasování AI do Langfuse (volitelné)
 #
 # Bindingy a vars se NEDĚDÍ do [env.preview] – při změně je upravte v obou blocích.
 
@@ -73,6 +75,8 @@ AI_EXTRACT_MODEL = "zen:claude-opus-5-5"
 AI_TEXT_MODEL = "zen:claude-sonnet-5"
 # Když komerční model selže (výpadek, došel kredit, chybí klíč) – úloha se zopakuje zde.
 AI_FALLBACK_MODEL = "cf:@cf/google/gemma-4-26b-a4b-it"
+# Langfuse (trasování AI) – region EU. Bez secretů LANGFUSE_PUBLIC_KEY/SECRET_KEY se nic neposílá.
+LANGFUSE_BASE_URL = "https://cloud.langfuse.com"
 # Schránka, ze které se čtou poptávky a do které se ukládají koncepty odpovědí.
 MAILBOX_USER = "info@izodiamant.cz"
 MAILBOX_SENDER_NAME = "Václav Ropek – IZODIAMANT"
@@ -134,6 +138,7 @@ AI_ATTACHMENT_MODEL = "zen:gpt-5-nano,zen:claude-haiku-4-5"
 AI_EXTRACT_MODEL = "zen:claude-opus-5-5"
 AI_TEXT_MODEL = "zen:claude-sonnet-5"
 AI_FALLBACK_MODEL = "cf:@cf/google/gemma-4-26b-a4b-it"
+LANGFUSE_BASE_URL = "https://cloud.langfuse.com"
 # TESTOVACÍ schránka (heslo: wrangler secret put MAILBOX_PASSWORD --env preview).
 MAILBOX_USER = "tesquotes-test@izodiamant.cz"
 MAILBOX_SENDER_NAME = "Václav Ropek – IZODIAMANT (TEST)"
