@@ -9,6 +9,7 @@ import { maybeAutoGenerate, queueAttachment, runAttachmentJob } from './attachme
 import { getFile, getItems, getQuote, getState, logQuoteMessage, updateQuote } from './db';
 import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
 import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } from './generate';
+import { addDatasetItem, runEvalJob, startExperiment } from './evals';
 import { pollInbox } from './inbox';
 import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
@@ -85,6 +86,20 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const body = (await request.json().catch(() => ({}))) as { scores?: unknown };
     const scores = parseScores(body.scores);
     return json({ ok: true, received: scores.length, sent: await sendScores(env, scores) });
+  }
+
+  // POST /eval/dataset-item { fileId } – příloha do testovací sady (Langfuse dataset).
+  if (method === 'POST' && url.pathname === '/eval/dataset-item') {
+    const { fileId } = (await request.json().catch(() => ({}))) as { fileId?: unknown };
+    if (!Number.isInteger(fileId)) return json({ error: 'Neplatný soubor.' }, 400);
+    return json({ ok: true, ...(await addDatasetItem(env, fileId as number)) });
+  }
+
+  // POST /eval/run { name?, model? } – experiment nad testovací sadou (úlohy do fronty).
+  if (method === 'POST' && url.pathname === '/eval/run') {
+    const body = (await request.json().catch(() => ({}))) as { name?: unknown; model?: unknown };
+    const str = (v: unknown) => (typeof v === 'string' ? v.slice(0, 200) : null);
+    return json({ ok: true, ...(await startExperiment(env, { name: str(body.name), model: str(body.model) })) });
   }
 
   // POST /inbox/:id/retry – smaže záznam o chybném zpracování, příští běh zprávu zpracuje znovu.
@@ -291,6 +306,8 @@ export default {
         const job = message.body;
         if (job?.type === 'attachment' || job?.type === 'plan') {
           await withTrace(env, { name: 'priloha', tags: ['fronta'], metadata: { fileId: job.fileId, force: Boolean(job.force) } }, () => runAttachmentJob(env, job));
+        } else if (job?.type === 'eval') {
+          await runEvalJob(env, job);
         } else if (job?.type === 'autogen') {
           await withTrace(env, { name: 'autogen', tags: ['fronta'], sessionId: `nabidka-${job.quoteId}` }, () => maybeAutoGenerate(env, job.quoteId));
         }

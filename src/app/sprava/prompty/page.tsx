@@ -7,6 +7,7 @@ import { composePrompt, MAX_PROMPT_LENGTH, PROMPTS, promptFingerprint } from '@/
 import { getWorkerStatus } from '@/lib/quotesWorker';
 import SpravaNav from '../SpravaNav';
 import { cardCls, headingCls } from '../nabidky/ui';
+import ExperimentForm from './ExperimentForm';
 import PromptEditor from './PromptEditor';
 
 export const metadata: Metadata = {
@@ -53,6 +54,18 @@ export default async function PromptsPage() {
             ))}
           </section>
         ))}
+
+        <section className="space-y-4">
+          <h2 className={headingCls}>Testovací sada</h2>
+          <article className={cardCls}>
+            <h3 className="font-black text-neutral-dark">Experiment: čtení výkresů a výkazů</h3>
+            <p className="text-sm text-neutral-dark/60 font-medium mt-1 mb-4">
+              Přílohy přidané tlačítkem „Do testovací sady“ (u přečtené přílohy v nabídce) AI přečte znovu – se zadaným modelem, nebo s aktuálním –
+              a výsledek porovná s údaji, které jste v nabídce potvrdili. Nic se neukládá do nabídek. Výsledky a skóre shody jsou v Langfuse v části Datasets.
+            </p>
+            <ExperimentForm defaultModel={status?.models?.extract ?? null} />
+          </article>
+        </section>
       </div>
     </main>
   );

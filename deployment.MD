@@ -508,6 +508,17 @@ V Langfuse z nich jde sledovat přesnost podle úlohy a modelu. Chyba odeslání
 Stejný otisk ukazuje `/sprava/prompty` u každého promptu (`#a1b2c3d4`), takže v Langfuse jde
 filtrovat a porovnat výsledky před a po úpravě. Správa promptů zůstává v adminu (D1 `ai_prompts`).
 
+**Testovací sada a experimenty** (`src/evals.ts`). U přečtené přílohy v nabídce tlačítko „Do
+testovací sady“ uloží do Langfuse datasetu `izodiamant-cteni-podkladu` položku: vstup = klíč
+souboru v R2, název (maskovaný), typ (výkres/výkaz); očekávaný výstup = délka, tloušťka,
+řezná plocha a materiál z nabídky (potvrzené člověkem). Obsah souboru ani údaje klienta se
+neposílají. V `/sprava/prompty` → *Testovací sada* se spustí experiment (volitelně s jiným
+modelem pro `AI_EXTRACT_MODEL`): každá položka = úloha `eval` ve frontě, soubor se přečte
+znovu bez zápisu do D1, trasa nese atributy `langfuse.experiment.*` a skóre `eval_shoda`
+(podíl údajů v toleranci 5 %). Výsledky v Langfuse → Datasets. Položky jsou po prostředích
+(`metadata.environment`), soubory se čtou z R2 daného prostředí. Náklady experimentu nejdou
+na žádnou nabídku (`ai_usage.quote_id` NULL).
+
 ```bash
 cd quotes-worker
 npx wrangler secret put LANGFUSE_PUBLIC_KEY                 # pk-lf-… z Langfuse (Settings → API Keys)

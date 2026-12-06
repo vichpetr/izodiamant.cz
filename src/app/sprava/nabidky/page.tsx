@@ -27,6 +27,7 @@ import {
   draftEmailAction,
   pollInboxAction,
   reanalyzeFileAction,
+  addToDatasetAction,
   regenerateEmailAction,
   retryInboxAction,
   saveEmailAction,
@@ -200,6 +201,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
               files={files}
               uploadAction={uploadPlansAction}
               reanalyzeAction={reanalyzeFileAction}
+              datasetAction={addToDatasetAction}
               relevanceAction={setRelevanceAction}
               includeAction={setIncludeAction}
             />

@@ -77,6 +77,7 @@ export default function AttachmentsPanel({
   files,
   uploadAction,
   reanalyzeAction,
+  datasetAction,
   relevanceAction,
   includeAction,
 }: {
@@ -84,6 +85,8 @@ export default function AttachmentsPanel({
   files: QuoteFile[];
   uploadAction: Action;
   reanalyzeAction: Action;
+  /** Příloha do testovací sady (Langfuse) – volitelné. */
+  datasetAction?: Action;
   relevanceAction: Action;
   includeAction: Action;
 }) {
@@ -136,6 +139,7 @@ export default function AttachmentsPanel({
       key={file.id}
       file={file}
       reanalyzeAction={reanalyzeAction}
+      datasetAction={datasetAction}
       relevanceAction={relevanceAction}
       includeAction={includeAction}
       onZoom={() => setZoom(file)}
@@ -213,20 +217,26 @@ export default function AttachmentsPanel({
   );
 }
 
+const noopAction: Action = async () => ({ ok: true, message: '' });
+
 function FileCard({
   file,
   reanalyzeAction,
+  datasetAction,
   relevanceAction,
   includeAction,
   onZoom,
 }: {
   file: QuoteFile;
   reanalyzeAction: Action;
+  /** Příloha do testovací sady (Langfuse) – volitelné. */
+  datasetAction?: Action;
   relevanceAction: Action;
   includeAction: Action;
   onZoom: () => void;
 }) {
   const [reanalyzeFormAction, reanalyzing] = useToastAction(reanalyzeAction);
+  const [datasetFormAction, addingToDataset] = useToastAction(datasetAction ?? noopAction);
   const [relevanceFormAction, changingRelevance] = useToastAction(relevanceAction);
   const a = parseFileAnalysis(file.analysis);
   const relevance = effectiveRelevance(file);
@@ -317,6 +327,19 @@ function FileCard({
               {a?.pending ? 'Zpracovává se…' : reanalyzing ? 'Zařazuji…' : a && 'lengthM' in a ? 'Přečíst znovu' : 'Přečíst (AI)'}
             </button>
           </form>
+          {datasetAction && a && !a.pending && !a.error && 'lengthM' in a && (
+            <form action={datasetFormAction} className="mt-2">
+              <input type="hidden" name="file_id" value={file.id} />
+              <button
+                type="submit"
+                disabled={addingToDataset}
+                className={cn(ghostBtn, '!text-[11px]')}
+                title="Uloží přílohu do testovací sady v Langfuse; jako správné hodnoty se vezmou údaje nabídky z kroku 2. Používejte až u nabídky, kde jsou rozměry ověřené."
+              >
+                {addingToDataset ? 'Ukládám…' : 'Do testovací sady'}
+              </button>
+            </form>
+          )}
         </div>
       </div>
     </li>
