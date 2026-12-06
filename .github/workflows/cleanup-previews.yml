@@ -1,0 +1,80 @@
+name: Cleanup Previews
+
+# Maže Cloudflare Previews workeru `izodiamant` (vznikají v deploy-web.yml pro každou větev).
+#   PR zavřený / mergnutý, nebo smazaná větev – smaže preview té větve.
+#   Úklid (každé pondělí, ruční spuštění a push tohoto souboru do master) – smaže všechny
+#   previews, ke kterým nepatří žádný otevřený PR.
+# Název preview se odvozuje stejně jako v deploy-web.yml (krok Deploy) – držet v souladu.
+on:
+  pull_request:
+    types: [closed]
+  delete:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/cleanup-previews.yml']
+  schedule:
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: cleanup-previews
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WORKER: izodiamant
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Chybí secrets – přeskočeno
+        if: env.CF_TOKEN == '' || env.CF_ACCOUNT == ''
+        run: echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID nejsou nastavené, previews se nemažou."
+
+      - name: Smazat previews
+        if: env.CF_TOKEN != '' && env.CF_ACCOUNT != ''
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_FORK: ${{ github.event.pull_request.head.repo.fork }}
+          DELETED_REF: ${{ github.event.ref }}
+          DELETED_TYPE: ${{ github.event.ref_type }}
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/workers/$WORKER/previews"
+          slug() { echo "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//' | cut -c1-30 | sed -E 's/-+$//'; }
+          cf() { curl -sS --fail-with-body -H "Authorization: Bearer $CF_TOKEN" "$@"; }
+
+          PREVIEWS=$(cf "$API?per_page=100" | jq -c '[.result[] | {id, name}]')
+          echo "Previews: $(jq -r 'map(.name) | join(", ")' <<<"$PREVIEWS")"
+
+          # Previews větví s otevřeným PR zůstávají vždy.
+          KEEP=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref' \
+            | while read -r b; do slug "$b"; done | sort -u)
+
+          case "$EVENT" in
+            pull_request)
+              [ "$PR_FORK" = true ] && { echo "PR z forku – preview se pro něj nezakládá."; exit 0; }
+              TARGETS=$(slug "$PR_BRANCH") ;;
+            delete)
+              [ "$DELETED_TYPE" = branch ] || { echo "Smazaný tag – nic k mazání."; exit 0; }
+              TARGETS=$(slug "$DELETED_REF") ;;
+            *)
+              TARGETS=$(jq -r '.[].name' <<<"$PREVIEWS") ;;
+          esac
+
+          deleted=0
+          for name in $TARGETS; do
+            if grep -qxF "$name" <<<"$KEEP"; then echo "Ponechávám $name (otevřený PR)."; continue; fi
+            id=$(jq -r --arg n "$name" '.[] | select(.name == $n) | .id' <<<"$PREVIEWS")
+            [ -n "$id" ] || { echo "Preview $name neexistuje."; continue; }
+            cf -X DELETE "$API/$id" > /dev/null
+            echo "Smazáno: $name"; deleted=$((deleted + 1))
+          done
+          echo "### Smazané previews: $deleted" >> "$GITHUB_STEP_SUMMARY"
