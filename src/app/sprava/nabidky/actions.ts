@@ -263,6 +263,23 @@ export async function uploadPlansAction(_prev: ActionState, formData: FormData):
   }
 }
 
+/** Příloha do testovací sady v Langfuse – očekávané hodnoty = aktuální údaje nabídky. */
+export async function addToDatasetAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const fileId = Number(formData.get('file_id'));
+    await callQuotesWorker('/eval/dataset-item', {
+      method: 'POST',
+      admin,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileId }),
+    });
+    return { ok: true, message: 'Přidáno do testovací sady – očekávané hodnoty jsou údaje z kroku 2.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 export async function reanalyzeFileAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
     const admin = await requireAdmin();

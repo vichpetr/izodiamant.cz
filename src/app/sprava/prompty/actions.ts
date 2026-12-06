@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { safeAuth, isAllowed } from '@/auth';
 import { resetPromptOverride, savePromptOverride } from '@/lib/promptsDb';
 import { MAX_PROMPT_LENGTH, PROMPT_BY_KEY, isPromptKey } from '@/lib/quotes/prompts';
+import { callQuotesWorker } from '@/lib/quotesWorker';
 import type { ActionState } from '../ActionForm';
 
 const PATH = '/sprava/prompty';
@@ -50,6 +51,22 @@ export async function resetPromptAction(_prev: ActionState, formData: FormData):
     await resetPromptOverride(keyOf(formData));
     revalidatePath(PATH);
     return { ok: true, message: 'Obnoven výchozí prompt.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Experiment nad testovací sadou v Langfuse (čtení výkresů a výkazů), úlohy běží ve frontě. */
+export async function runExperimentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const res = await callQuotesWorker<{ runName: string; queued: number }>('/eval/run', {
+      method: 'POST',
+      admin,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: String(formData.get('model') ?? '').trim() || null, name: String(formData.get('name') ?? '').trim() || null }),
+    });
+    return { ok: true, message: `Experiment „${res.runName}“ spuštěn (${res.queued} položek) – výsledky v Langfuse → Datasets.` };
   } catch (err) {
     return fail(err);
   }

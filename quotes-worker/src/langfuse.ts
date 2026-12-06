@@ -154,7 +154,17 @@ function traceAttributes(env: Env, trace: TraceContext): Record<string, AttrValu
   };
 }
 
-type TraceOpts = { name: string; sessionId?: string | null; tags?: string[]; input?: unknown; metadata?: Record<string, AttrValue> };
+type TraceOpts = {
+  name: string;
+  sessionId?: string | null;
+  tags?: string[];
+  input?: unknown;
+  metadata?: Record<string, AttrValue>;
+  /** Další atributy celé trasy (např. langfuse.experiment.*) – propíšou se na všechny spany. */
+  attributes?: Record<string, AttrValue>;
+  /** Nová trasa i uvnitř withTrace() (experiment: jedna trasa na položku sady). */
+  newRoot?: boolean;
+};
 
 /**
  * Založí span. Běží-li uvnitř withTrace(), připojí se pod aktuální pracovní postup
@@ -162,7 +172,7 @@ type TraceOpts = { name: string; sessionId?: string | null; tags?: string[]; inp
  * `tags` umožní filtrovat podle úlohy.
  */
 export function startTrace(env: Env, opts: TraceOpts): TraceContext {
-  const parent = current.getStore();
+  const parent = opts.newRoot ? undefined : current.getStore();
   const spanAttributes: Record<string, AttrValue> = {};
   if (parent) {
     for (const tag of opts.tags ?? []) parent.root.tags.add(tag);
@@ -174,9 +184,13 @@ export function startTrace(env: Env, opts: TraceOpts): TraceContext {
   const attributes: Record<string, AttrValue> = {
     'langfuse.trace.name': opts.name,
     'langfuse.session.id': opts.sessionId ?? undefined,
+    ...opts.attributes,
   };
   for (const [k, v] of Object.entries(opts.metadata ?? {})) attributes[`langfuse.trace.metadata.${k}`] = v;
-  if (langfuseEnabled(env)) spanAttributes['langfuse.trace.input'] = content(env, opts.input);
+  if (langfuseEnabled(env)) {
+    spanAttributes['langfuse.trace.input'] = content(env, opts.input);
+    spanAttributes['langfuse.observation.input'] = spanAttributes['langfuse.trace.input'];
+  }
   return {
     traceId: randomHex(16),
     spanId: randomHex(8),
@@ -207,7 +221,8 @@ export function endTrace(env: Env, trace: TraceContext, result: { output?: unkno
     ...traceAttributes(env, trace),
     ...trace.spanAttributes,
     'langfuse.observation.type': 'span',
-    [isRoot ? 'langfuse.trace.output' : 'langfuse.observation.output']: content(env, result.output),
+    'langfuse.observation.output': content(env, result.output),
+    ...(isRoot ? { 'langfuse.trace.output': content(env, result.output) } : {}),
   };
   if (result.error) {
     attrs['langfuse.observation.level'] = 'ERROR';
@@ -230,12 +245,17 @@ export function endTrace(env: Env, trace: TraceContext, result: { output?: unkno
  * Spustí pracovní postup jako jednu trasu: všechna volání AI uvnitř `fn` (i zanořená)
  * budou pod ní. Postup bez volání AI se do Langfuse neposílá.
  */
-export async function withTrace<T>(env: Env, opts: TraceOpts, fn: (trace: TraceContext) => Promise<T>): Promise<T> {
+export async function withTrace<T>(
+  env: Env,
+  opts: TraceOpts,
+  fn: (trace: TraceContext) => Promise<T>,
+  output?: (result: T) => unknown,
+): Promise<T> {
   const trace = startTrace(env, opts);
   return current.run(trace, async () => {
     try {
       const result = await fn(trace);
-      endTrace(env, trace);
+      endTrace(env, trace, { output: output?.(result) });
       return result;
     } catch (err) {
       endTrace(env, trace, { error: err instanceof Error ? err.message : String(err) });
@@ -323,11 +343,15 @@ export async function flushLangfuse(env: Env): Promise<void> {
 // ─── Skóre (zpětná vazba od člověka) ─────────────────────────────────────────
 
 export interface FeedbackScore {
-  /** Stabilní id – Langfuse skóre se stejným id přepíše (poslední stav vyhrává). */
+  /** Stabilní id – Langfuse skóre se stejným id, názvem a dnem přepíše. */
   id: string;
   name: string;
   value: number;
-  quoteId: number;
+  /** Cíl: session nabídky… */
+  quoteId?: number;
+  /** …nebo konkrétní trasa / span (experimenty). */
+  traceId?: string;
+  observationId?: string;
   comment?: string | null;
   metadata?: Record<string, string | number | boolean | null>;
 }
@@ -359,7 +383,7 @@ function scoreBody(env: Env, s: FeedbackScore) {
     name: s.name,
     value: s.value,
     dataType: 'NUMERIC',
-    sessionId: `nabidka-${s.quoteId}`,
+    ...(s.traceId ? { traceId: s.traceId, observationId: s.observationId } : { sessionId: `nabidka-${s.quoteId}` }),
     environment: env.ENVIRONMENT || 'default',
     comment: s.comment ? statusMessage(env, s.comment) : undefined,
     metadata: s.metadata,

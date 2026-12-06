@@ -124,7 +124,8 @@ export async function analyzeVykaz(
   env: Env,
   file: { name: string; type: string; data: ArrayBuffer },
   hint: string | null,
-  quoteId: number,
+  /** null = mimo nabídku (experiment), náklady se v ai_usage nepřiřadí. */
+  quoteId: number | null,
 ): Promise<VykazAnalysis> {
   const fillable = /\.xlsx$/i.test(file.name) || file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const wb = readWorkbook(file.data);

@@ -4,10 +4,18 @@
  *   `force` = přečíst i to, co AI vyhodnotí jako nerelevantní (ruční nahrání,
  *   tlačítko „Přečíst“). Typ "plan" je starší tvar téže úlohy (bere se jako force).
  * - autogen: nabídka z e-mailu má všechny údaje → vygenerovat přílohy (stav „připraveno“).
+ * - eval: jedna položka experimentu nad testovací sadou v Langfuse.
  */
 export type Job =
   | { type: 'attachment' | 'plan'; fileId: number; hint: string | null; force?: boolean }
-  | { type: 'autogen'; quoteId: number };
+  | { type: 'autogen'; quoteId: number }
+  /** Položka experimentu nad testovací sadou (evals.ts) – nic neukládá do D1. */
+  | {
+      type: 'eval';
+      run: { id: string; name: string; datasetId: string };
+      model: string | null;
+      item: { id: string; input: import('./evals').EvalInput; expectedOutput: import('./evals').EvalExpected };
+    };
 
 export interface Env {
   DB: D1Database;

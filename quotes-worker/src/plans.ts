@@ -138,7 +138,8 @@ export async function analyzePlan(
   env: Env,
   file: { name: string; type: string; data: ArrayBuffer },
   hint: string | null,
-  quoteId: number,
+  /** null = mimo nabídku (experiment), náklady se v ai_usage nepřiřadí. */
+  quoteId: number | null,
 ): Promise<PlanAnalysis> {
   // `think` platí jen pro zálohu na Workers AI (Gemma) – komerční modely ho ignorují.
   const call = { task: 'extract' as const, prompt: 'plan' as const, system: await getSystemPrompt(env, 'plan'), think: true, quoteId };
