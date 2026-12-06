@@ -10,7 +10,7 @@ import { getFile, getItems, getQuote, getState, logQuoteMessage, updateQuote } f
 import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
 import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } from './generate';
 import { pollInbox } from './inbox';
-import { currentTrace, flushLangfuse, setTraceSession, withTrace } from './langfuse';
+import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
 import { pdfToImages } from './plans';
 
@@ -78,6 +78,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
       saveToSent: body.saveToSent !== false,
     });
     return json({ ok: true, ...result });
+  }
+
+  // POST /feedback { scores } – zpětná vazba z adminu (opravy údajů od AI) jako skóre do Langfuse.
+  if (method === 'POST' && url.pathname === '/feedback') {
+    const body = (await request.json().catch(() => ({}))) as { scores?: unknown };
+    const scores = parseScores(body.scores);
+    return json({ ok: true, received: scores.length, sent: await sendScores(env, scores) });
   }
 
   // POST /inbox/:id/retry – smaže záznam o chybném zpracování, příští běh zprávu zpracuje znovu.

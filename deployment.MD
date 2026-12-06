@@ -496,6 +496,13 @@ trasa `schranka.zprava` na zprávu ze schránky (třídění → založení nab�
 z adminu (např. text e-mailu). Postup bez volání AI se neposílá. Session `nabidka-<id>` se
 doplní, jakmile je nabídka známá.
 
+**Zpětná vazba (skóre).** Admin posílá přes `POST /feedback` quotes-workeru skóre k session
+nabídky (`/api/public/scores`, stabilní `id` = poslední stav vyhrává):
+`ai_udaj_ponechan` (0 = člověk přepsal údaj od AI, 1 = ponechal a vygeneroval přílohy; po poli,
+metadata `field`, `source` email/priloha), `ai_relevance_prilohy` (0 = relevance přehlasovaná,
+1 = vráceno na hodnocení AI) a `ai_poptavka_smazana` (nabídka z e-mailu smazaná bez odeslání).
+V Langfuse z nich jde sledovat přesnost podle úlohy a modelu. Chyba odeslání akci v adminu neshodí.
+
 ```bash
 cd quotes-worker
 npx wrangler secret put LANGFUSE_PUBLIC_KEY                 # pk-lf-… z Langfuse (Settings → API Keys)
