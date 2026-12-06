@@ -490,6 +490,12 @@ požadavku přes `ctx.waitUntil` (fetch, cron) nebo na konci dávky fronty. Selh
 úlohu neshodí. Bez obou secretů se nic nesbírá ani neposílá. Prostředí (`production` /
 `preview`) se v Langfuse rozliší podle `ENVIRONMENT`.
 
+Volání AI se seskupují podle pracovního postupu (`withTrace()` + `AsyncLocalStorage`): jedna
+trasa `schranka.zprava` na zprávu ze schránky (třídění → založení nabídky), `priloha` na
+úlohu z fronty (hodnocení → čtení výkresu/výkazu), `autogen`, a `<METODA> /cesta/:id` na akci
+z adminu (např. text e-mailu). Postup bez volání AI se neposílá. Session `nabidka-<id>` se
+doplní, jakmile je nabídka známá.
+
 ```bash
 cd quotes-worker
 npx wrangler secret put LANGFUSE_PUBLIC_KEY                 # pk-lf-… z Langfuse (Settings → API Keys)

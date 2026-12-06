@@ -15,6 +15,7 @@
 //   full             – posílá se vše beze změny (jen na preview s testovacími daty)
 //   none             – žádný obsah, jen model, tokeny, doba a chyba
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Env } from './env';
 
 const DEFAULT_BASE_URL = 'https://cloud.langfuse.com';
@@ -38,13 +39,27 @@ interface OtlpSpan {
   status: { code: number; message?: string };
 }
 
+/** Stav celé trasy sdílený všemi jejími spany. */
+interface TraceRoot {
+  /** Kořen se odešle, jen když pod ním proběhlo aspoň jedno volání modelu. */
+  used: boolean;
+  attributes: Record<string, AttrValue>;
+  tags: Set<string>;
+}
+
 export interface TraceContext {
   traceId: string;
   spanId: string;
+  parentSpanId?: string;
   name: string;
   startMs: number;
-  attributes: Record<string, AttrValue>;
+  root: TraceRoot;
+  /** Atributy jen tohoto spanu (vstup, metadata). */
+  spanAttributes: Record<string, AttrValue>;
 }
+
+/** Aktuální pracovní postup (zpráva ze schránky, příloha, akce v adminu) – volání AI se k němu připojí. */
+const current = new AsyncLocalStorage<TraceContext>();
 
 export interface GenerationRecord {
   name: string;
@@ -131,34 +146,68 @@ function push(span: OtlpSpan) {
 
 /** Atributy společné celé trase – Langfuse je chce na každém spanu, aby šly filtrovat. */
 function traceAttributes(env: Env, trace: TraceContext): Record<string, AttrValue> {
-  return { 'langfuse.environment': env.ENVIRONMENT || 'default', ...trace.attributes };
+  const tags = [...trace.root.tags];
+  return {
+    'langfuse.environment': env.ENVIRONMENT || 'default',
+    ...trace.root.attributes,
+    'langfuse.trace.tags': tags.length ? tags : undefined,
+  };
 }
 
+type TraceOpts = { name: string; sessionId?: string | null; tags?: string[]; input?: unknown; metadata?: Record<string, AttrValue> };
+
 /**
- * Založí trasu (kořenový span). `sessionId` seskupí trasy jedné nabídky,
+ * Založí span. Běží-li uvnitř withTrace(), připojí se pod aktuální pracovní postup
+ * (stejná trasa), jinak založí novou trasu. `sessionId` seskupí trasy jedné nabídky,
  * `tags` umožní filtrovat podle úlohy.
  */
-export function startTrace(
-  env: Env,
-  opts: { name: string; sessionId?: string | null; tags?: string[]; input?: unknown; metadata?: Record<string, AttrValue> },
-): TraceContext {
+export function startTrace(env: Env, opts: TraceOpts): TraceContext {
+  const parent = current.getStore();
+  const spanAttributes: Record<string, AttrValue> = {};
+  if (parent) {
+    for (const tag of opts.tags ?? []) parent.root.tags.add(tag);
+    if (opts.sessionId) setTraceSession(parent, opts.sessionId);
+    for (const [k, v] of Object.entries(opts.metadata ?? {})) spanAttributes[`langfuse.observation.metadata.${k}`] = v;
+    if (langfuseEnabled(env)) spanAttributes['langfuse.observation.input'] = content(env, opts.input);
+    return { traceId: parent.traceId, spanId: randomHex(8), parentSpanId: parent.spanId, name: opts.name, startMs: Date.now(), root: parent.root, spanAttributes };
+  }
   const attributes: Record<string, AttrValue> = {
     'langfuse.trace.name': opts.name,
     'langfuse.session.id': opts.sessionId ?? undefined,
-    'langfuse.trace.tags': opts.tags?.length ? opts.tags : undefined,
   };
   for (const [k, v] of Object.entries(opts.metadata ?? {})) attributes[`langfuse.trace.metadata.${k}`] = v;
-  if (langfuseEnabled(env)) attributes['langfuse.trace.input'] = content(env, opts.input);
-  return { traceId: randomHex(16), spanId: randomHex(8), name: opts.name, startMs: Date.now(), attributes };
+  if (langfuseEnabled(env)) spanAttributes['langfuse.trace.input'] = content(env, opts.input);
+  return {
+    traceId: randomHex(16),
+    spanId: randomHex(8),
+    name: opts.name,
+    startMs: Date.now(),
+    root: { used: false, attributes, tags: new Set(opts.tags ?? []) },
+    spanAttributes,
+  };
 }
 
-/** Uzavře kořenový span trasy a zařadí ho k odeslání. */
+/** Doplní trase session (nabídku), když ji ještě nemá – např. po založení nabídky z e-mailu. */
+export function setTraceSession(trace: TraceContext, sessionId: string): void {
+  if (!trace.root.attributes['langfuse.session.id']) trace.root.attributes['langfuse.session.id'] = sessionId;
+}
+
+/** Aktuální pracovní postup, nebo undefined mimo withTrace(). */
+export function currentTrace(): TraceContext | undefined {
+  return current.getStore();
+}
+
+/** Uzavře span a zařadí ho k odeslání. Kořen bez jediného volání modelu se zahodí. */
 export function endTrace(env: Env, trace: TraceContext, result: { output?: unknown; error?: string | null } = {}): void {
   if (!langfuseEnabled(env)) return;
+  const isRoot = !trace.parentSpanId;
+  if (isRoot && !trace.root.used) return;
+  trace.root.used = true;
   const attrs: Record<string, AttrValue> = {
     ...traceAttributes(env, trace),
+    ...trace.spanAttributes,
     'langfuse.observation.type': 'span',
-    'langfuse.trace.output': content(env, result.output),
+    [isRoot ? 'langfuse.trace.output' : 'langfuse.observation.output']: content(env, result.output),
   };
   if (result.error) {
     attrs['langfuse.observation.level'] = 'ERROR';
@@ -167,6 +216,7 @@ export function endTrace(env: Env, trace: TraceContext, result: { output?: unkno
   push({
     traceId: trace.traceId,
     spanId: trace.spanId,
+    parentSpanId: trace.parentSpanId,
     name: trace.name,
     kind: 1,
     startTimeUnixNano: nanos(trace.startMs),
@@ -176,9 +226,28 @@ export function endTrace(env: Env, trace: TraceContext, result: { output?: unkno
   });
 }
 
+/**
+ * Spustí pracovní postup jako jednu trasu: všechna volání AI uvnitř `fn` (i zanořená)
+ * budou pod ní. Postup bez volání AI se do Langfuse neposílá.
+ */
+export async function withTrace<T>(env: Env, opts: TraceOpts, fn: (trace: TraceContext) => Promise<T>): Promise<T> {
+  const trace = startTrace(env, opts);
+  return current.run(trace, async () => {
+    try {
+      const result = await fn(trace);
+      endTrace(env, trace);
+      return result;
+    } catch (err) {
+      endTrace(env, trace, { error: err instanceof Error ? err.message : String(err) });
+      throw err;
+    }
+  });
+}
+
 /** Jedno volání modelu jako „generation“ pod danou trasou. */
 export function recordGeneration(env: Env, trace: TraceContext, g: GenerationRecord): void {
   if (!langfuseEnabled(env)) return;
+  trace.root.used = true;
   const usage: Record<string, number> = {};
   if (g.inputTokens != null) usage.input = g.inputTokens;
   if (g.outputTokens != null) usage.output = g.outputTokens;

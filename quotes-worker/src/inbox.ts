@@ -18,6 +18,7 @@ import { computeTotals, cutArea, missingInputs, recommendedTechnology, suggested
 import { detectRegion, loadPricing, regionDistance, siteConditions, transportCalcFor } from '../../src/lib/quotes/pricing';
 import { SPREADSHEET_TYPES, isTechnology, type QuoteItem, type TechnologyId } from '../../src/lib/quotes/model';
 import { num, runJson, str } from './ai';
+import { currentTrace, setTraceSession, withTrace } from './langfuse';
 import { getSystemPrompt } from './prompts';
 import { queueAttachment } from './attachments';
 import { acquireLock, logQuoteMessage, releaseLock, setState } from './db';
@@ -141,12 +142,14 @@ export async function pollInbox(env: Env, opts: { manual: boolean }): Promise<Po
           result.checked++;
           const inboxId = await startRecord(env, mailbox, msg.messageId);
           try {
-            const outcome = await processMessage(env, client, msg.uid, inboxId, async () => {
-              if (!archiveReady) {
-                await ensureFolder(client, env.INBOX_ARCHIVE_FOLDER);
-                archiveReady = true;
-              }
-            });
+            const outcome = await withTrace(env, { name: 'schranka.zprava', tags: ['schranka'], metadata: { inboxId } }, () =>
+              processMessage(env, client, msg.uid, inboxId, async () => {
+                if (!archiveReady) {
+                  await ensureFolder(client, env.INBOX_ARCHIVE_FOLDER);
+                  archiveReady = true;
+                }
+              }),
+            );
             if (outcome === 'nabidka') result.created++;
             else if (outcome === 'dotaz') result.questions++;
             else if (outcome === 'odpoved') result.replies++;
@@ -299,6 +302,8 @@ export async function handleEmail(
   }
 
   const quoteId = await createQuoteFromEmail(env, extracted, fromEmail, fromName, inboxId, subject);
+  const trace = currentTrace();
+  if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
 
   for (const [idx, att] of attachments.entries()) {
     const data = toArrayBuffer(att.content);
@@ -331,6 +336,8 @@ async function recordReply(
   base: { fromEmail: string; fromName: string | null; subject: string; receivedAt: string | null; bodyText: string | null },
   messageId: string | null,
 ): Promise<'odpoved'> {
+  const trace = currentTrace();
+  if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
   await logQuoteMessage(env, {
     quoteId,
     direction: 'in',
