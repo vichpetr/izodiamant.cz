@@ -47,7 +47,7 @@ function seed(raw) {
   const bob = ins(`INSERT INTO customers (name, email, source, realized_at, created_at) VALUES ('Bob', 'bob@x.cz', 'manual', '2026-11-01', '2026-09-01T10:00:00.000Z')`);
   const cyril = ins(`INSERT INTO customers (name, email, source, realized_at, created_at) VALUES ('Cyril', 'c@x.cz', 'kalkulacka', '2026-11-15', '2026-09-05T10:00:00.000Z')`);
   const q1 = ins(
-    `INSERT INTO quotes (customer_id, client_name, site_name, city, status, source, created_at, updated_at) VALUES (?, 'Anna', 'Dům Anna', 'Tábor', 'odeslano', 'email', '2026-10-02T10:00:00.000Z', 'x')`,
+    `INSERT INTO quotes (customer_id, client_name, site_name, city, status, source, created_at, updated_at) VALUES (?, 'Anna', 'Dům Anna', 'Tábor', 'odeslano', 'email', '2026-10-02T10:00:00.000Z', '2026-10-02T11:00:00.000Z')`,
     anna,
   );
   const q2 = ins(
@@ -103,10 +103,12 @@ test('přenese nabídky, kontakty, e-maily i podklady a podruhé nic nezdvojí',
   assert.equal(job1.stage, 'odeslano');
   assert.equal(job1.created_at, '2026-10-02T10:00:00.000Z');
   assert.equal(job1.title, 'Dům Anna');
+  assert.equal(job1.updated_at, '2026-10-02T12:00:00.000Z', 'aktivita = poslední zpráva, ne čas přenosu');
 
   const bobJob = raw.prepare('SELECT * FROM jobs WHERE customer_id = ?').get(ids.bob);
   assert.equal(bobJob.stage, 'hotovo');
   assert.equal(bobJob.realized_at, '2026-11-01');
+  assert.equal(bobJob.updated_at, '2026-09-01T10:00:00.000Z', 'neodeslané poděkování aktivitu neposouvá');
 
   const cyrilJob = raw.prepare('SELECT * FROM jobs WHERE customer_id = ?').get(ids.cyril);
   assert.equal(cyrilJob.stage, 'hotovo', 'realizace se propíše i na zakázku s nabídkou');
@@ -128,6 +130,14 @@ test('přenese nabídky, kontakty, e-maily i podklady a podruhé nic nezdvojí',
   assert.equal(second.hotovo, true);
   assert.equal(second.zakazkyKNabidkam + second.zakazkyBezNabidky + second.prijateEmaily + second.zpravyKNabidkam + second.podekovani, 0);
   assert.deepEqual(counts(), snapshot);
+
+  // Oprava aktivity zapsané dřívějším přenosem (čas běhu místo času zprávy).
+  raw.prepare(`UPDATE jobs SET updated_at = '2026-12-06T19:07:00.000Z' WHERE id = ?`).run(job1.id);
+  assert.equal((await backfillPreview(db)).aktivitaZakazek, 1);
+  const third = await runBackfill(db, 'admin');
+  assert.equal(third.aktivitaZakazek, 1);
+  assert.equal(raw.prepare('SELECT updated_at FROM jobs WHERE id = ?').get(job1.id).updated_at, '2026-10-02T12:00:00.000Z');
+  assert.equal((await backfillPreview(db)).aktivitaZakazek, 0);
 });
 
 test('malý rozpočet dotazů: doběhne na víc běhů bez zdvojení', async () => {

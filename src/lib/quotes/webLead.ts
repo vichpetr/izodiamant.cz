@@ -76,6 +76,9 @@ export function calculatorSpec(input: { material?: string | null; service?: stri
   };
 }
 
+/** Stejné odeslání kalkulačky v tomhle okně se bere jako opakované. */
+export const RESUBMIT_MINUTES = 15;
+
 export interface WebQuoteDraft {
   customerId: number;
   clientName: string;
@@ -91,12 +94,20 @@ export interface WebQuoteDraft {
 
 /**
  * Nabídka z kalkulačky ve stavu „čeká na údaje“ (adresa z kalkulačky nikdy nepřijde),
- * připojená k zakázce poptávky. Když zakázka nabídku už má (opakované odeslání), nová
- * nevznikne a vrátí se null.
+ * připojená k zakázce poptávky. Vznikne i u zakázky, která už nabídku má – kalkulačku
+ * člověk vyplní záměrně a s rozměry, často k jinému objektu. Jen stejné odeslání znovu
+ * během {@link RESUBMIT_MINUTES} minut (dvojklik, zpět a znovu) druhou nabídku nezaloží.
  */
 export async function createWebQuote(db: JobsDb, jobId: number, draft: WebQuoteDraft): Promise<number | null> {
-  const existing = await db.prepare('SELECT id FROM quotes WHERE job_id = ? LIMIT 1').bind(jobId).first<{ id: number }>();
-  if (existing) return null;
+  const since = new Date(Date.now() - RESUBMIT_MINUTES * 60_000).toISOString();
+  const resubmit = await db
+    .prepare(
+      `SELECT id FROM quotes WHERE job_id = ? AND source = 'kalkulacka' AND created_at >= ?
+         AND coalesce(material, '') = ? AND coalesce(length_m, 0) = ? AND coalesce(thickness_cm, 0) = ? LIMIT 1`,
+    )
+    .bind(jobId, since, draft.spec.material ?? '', draft.spec.lengthM ?? 0, draft.spec.thicknessCm ?? 0)
+    .first<{ id: number }>();
+  if (resubmit) return null;
   const now = new Date().toISOString();
   const sources: Record<string, string> = { client_name: 'kalkulačka' };
   if (draft.clientPhone) sources.client_phone = 'kalkulačka';

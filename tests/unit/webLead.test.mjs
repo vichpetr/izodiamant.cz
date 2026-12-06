@@ -91,7 +91,7 @@ test('původ návštěvy k zakázce: první dotek se nepřepíše', async () => 
   assert.deepEqual({ ...row }, { utm_source: 'google', utm_medium: 'cpc', gclid: 'G1' });
 });
 
-test('nabídka z kalkulačky: čeká na údaje, položka, zakázka v kroku nabídka, podruhé nevznikne', async () => {
+test('nabídka z kalkulačky: čeká na údaje, položka, zakázka v kroku nabídka, dvojklik nezdvojí', async () => {
   const { raw, db } = freshDb();
   const c = ins(raw, `INSERT INTO customers (name, phone, source, created_at) VALUES ('Jana', '777', 'kalkulacka', ?)`, now());
   const job = ins(raw, `INSERT INTO jobs (customer_id, stage, source, created_at, updated_at) VALUES (?, 'poptavka', 'kalkulacka', ?, ?)`, c, now(), now());
@@ -121,6 +121,12 @@ test('nabídka z kalkulačky: čeká na údaje, položka, zakázka v kroku nabí
   assert.equal(raw.prepare('SELECT stage FROM jobs WHERE id = ?').get(job).stage, 'nabidka');
   assert.equal(raw.prepare(`SELECT count(*) n FROM job_events WHERE job_id = ? AND type = 'stage'`).get(job).n, 1);
 
+  // Stejné odeslání znovu (dvojklik) druhou nabídku nezaloží…
   assert.equal(await createWebQuote(db, job, draft), null);
   assert.equal(raw.prepare('SELECT count(*) n FROM quotes').get().n, 1);
+  // …jiné rozměry ano, ve stejné zakázce (známý klient s rozjetou nabídkou).
+  const other = await createWebQuote(db, job, { ...draft, spec: { ...draft.spec, lengthM: 20 } });
+  assert.ok(other);
+  assert.equal(raw.prepare('SELECT job_id FROM quotes WHERE id = ?').get(other).job_id, job);
+  assert.equal(raw.prepare('SELECT count(*) n FROM quotes').get().n, 2);
 });

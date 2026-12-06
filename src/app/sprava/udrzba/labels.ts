@@ -9,4 +9,5 @@ export const LABELS: Record<keyof Omit<BackfillCounts, 'hotovo'>, string> = {
   zpravyKNabidkam: 'Zprávy k nabídkám (kontrolují se všechny)',
   podekovani: 'Poděkování po realizaci (kontrolují se všechna)',
   podkladyKZakazce: 'Podklady bez zakázky',
+  aktivitaZakazek: 'Zakázky s poslední aktivitou k opravě',
 };
