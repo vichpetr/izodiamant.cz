@@ -50,6 +50,8 @@ export interface Env {
   MAILBOX_USER: string;
   MAILBOX_PASSWORD?: string;
   MAILBOX_SENDER_NAME: string;
+  /** Mimo produkci jde veškerá odchozí pošta sem (výchozí MAILBOX_USER) – viz mailbox.ts testRecipient. */
+  MAIL_REDIRECT_TO?: string;
   IMAP_HOST: string;
   IMAP_PORT: string;
   SMTP_HOST: string;

@@ -146,6 +146,9 @@ LANGFUSE_CAPTURE_IO = "masked"
 # TESTOVACÍ schránka (heslo: wrangler secret put MAILBOX_PASSWORD --env preview).
 MAILBOX_USER = "tesquotes-test@izodiamant.cz"
 MAILBOX_SENDER_NAME = "Václav Ropek – IZODIAMANT (TEST)"
+# Mimo produkci jde všechna odchozí pošta (formulář, kalkulačka, potvrzení, poděkování,
+# nabídky) jen sem, původní příjemce je v předmětu. Prázdné = MAILBOX_USER.
+MAIL_REDIRECT_TO = "tesquotes-test@izodiamant.cz"
 IMAP_HOST = "imap.seznam.cz"
 IMAP_PORT = "993"
 SMTP_HOST = "smtp.seznam.cz"

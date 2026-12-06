@@ -103,6 +103,27 @@ export async function saveDraft(env: Env, mail: OutgoingMail): Promise<{ message
   return { messageId, folder };
 }
 
+/**
+ * Mimo produkci (ENVIRONMENT ≠ "production") nesmí odejít nic skutečným příjemcům –
+ * preview D1 i formuláře mohou obsahovat reálné adresy. Vše jde do testovací schránky
+ * (MAIL_REDIRECT_TO, jinak MAILBOX_USER) a původní příjemce je vidět v předmětu.
+ */
+export function redirectForTesting(env: Pick<Env, 'ENVIRONMENT' | 'MAIL_REDIRECT_TO' | 'MAILBOX_USER'>, options: EmailOptions): EmailOptions {
+  if (env.ENVIRONMENT?.trim() === 'production') return options;
+  const target = env.MAIL_REDIRECT_TO?.trim() || env.MAILBOX_USER.trim();
+  const original = [options.to, options.cc, options.bcc]
+    .flatMap((r) => (r == null ? [] : Array.isArray(r) ? r : [r]))
+    .map((r) => (typeof r === 'string' ? r : r.email))
+    .join(', ');
+  return {
+    ...options,
+    to: target,
+    cc: undefined,
+    bcc: undefined,
+    subject: `[TEST → ${original}] ${options.subject}`,
+  };
+}
+
 async function smtpSend(env: Env, options: EmailOptions): Promise<void> {
   if (!mailboxConfigured(env)) throw new Error('Schránka není nastavená (MAILBOX_USER / secret MAILBOX_PASSWORD).');
   await WorkerMailer.send(
@@ -133,7 +154,7 @@ async function copyToSent(env: Env, options: EmailOptions): Promise<void> {
 export async function sendMail(env: Env, mail: OutgoingMail): Promise<{ messageId: string }> {
   if (!flag(env.SEND_ENABLED)) throw new Error('Přímé odesílání je vypnuté (SEND_ENABLED=false). Použijte koncept.');
   const messageId = newMessageId(env);
-  const options = mailOptions(env, mail, messageId);
+  const options = redirectForTesting(env, mailOptions(env, mail, messageId));
   await smtpSend(env, options);
   await copyToSent(env, options);
   return { messageId };
@@ -149,7 +170,7 @@ export async function sendTransactional(
   mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean },
 ): Promise<{ messageId: string }> {
   const messageId = newMessageId(env);
-  const options = mailOptions(env, { ...mail, text: htmlToText(mail.html) }, messageId);
+  const options = redirectForTesting(env, mailOptions(env, { ...mail, text: htmlToText(mail.html) }, messageId));
   await smtpSend(env, options);
   if (mail.saveToSent !== false) await copyToSent(env, options);
   return { messageId };
