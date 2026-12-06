@@ -63,10 +63,16 @@ export interface OutgoingMail {
   inReplyTo?: string | null;
   /** PDF nabídky, případně vyplněný výkaz výměr. */
   attachments?: { filename: string; data: ArrayBuffer; mimeType: string }[];
+  /** Upozornění na poptávku z webu – čtení schránky ho přeskočí (WEB_FORM_HEADER). */
+  webForm?: boolean;
 }
+
+/** Hlavička upozornění z webového formuláře; poptávka už je v evidenci z webu, schránka ji nezpracuje znovu. */
+export const WEB_FORM_HEADER = 'X-Izodiamant-Web-Form';
 
 function mailOptions(env: Env, mail: OutgoingMail, messageId: string): EmailOptions {
   const headers: Record<string, string> = { 'Message-ID': messageId };
+  if (mail.webForm) headers[WEB_FORM_HEADER] = '1';
   if (mail.inReplyTo) {
     headers['In-Reply-To'] = mail.inReplyTo;
     headers.References = mail.inReplyTo;
@@ -140,7 +146,7 @@ export async function sendMail(env: Env, mail: OutgoingMail): Promise<{ messageI
  */
 export async function sendTransactional(
   env: Env,
-  mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean },
+  mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean },
 ): Promise<{ messageId: string }> {
   const messageId = newMessageId(env);
   const options = mailOptions(env, { ...mail, text: htmlToText(mail.html) }, messageId);

@@ -10,6 +10,8 @@ export interface WebMail {
   replyTo?: string | null;
   /** Kopie do Odeslaných; vypnout u zpráv do vlastní schránky. */
   saveToSent?: boolean;
+  /** Upozornění na poptávku z webu – čtení schránky ho nezpracuje jako novou poptávku. */
+  webForm?: boolean;
 }
 
 export const isMailerAvailable = isQuotesWorkerAvailable;

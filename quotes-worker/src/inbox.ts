@@ -29,7 +29,7 @@ import { getSystemPrompt } from './prompts';
 import { queueAttachment } from './attachments';
 import { acquireLock, logQuoteMessage, releaseLock, setState } from './db';
 import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
-import { ensureFolder, withImap } from './mailbox';
+import { WEB_FORM_HEADER, ensureFolder, withImap } from './mailbox';
 import { htmlToText } from './util';
 
 const LOCK_KEY = 'inbox_lock';
@@ -84,6 +84,19 @@ function category(x: Extracted): 'poptavka' | 'pokracovani' | 'dotaz' | 'ostatni
 
 function header(parsed: ParsedEmail, key: string): string {
   return parsed.headers.find((h) => h.key.toLowerCase() === key)?.value ?? '';
+}
+
+/** Předměty upozornění z /api/send (i starších, bez hlavičky WEB_FORM_HEADER). */
+const WEB_FORM_SUBJECT = /^(Poptávka z kalkulačky|Poptávka zednických prací|Nová zpráva):/;
+
+/**
+ * Upozornění na poptávku z webu: poptávka už je v evidenci (zapsal ji web), druhé zpracování
+ * by založilo kontakt s adresou naší schránky. Pozná se podle hlavičky, starší podle
+ * předmětu od adresy na naší doméně (preview posílá z testovací schránky).
+ */
+function isWebFormNotice(parsed: ParsedEmail, fromEmail: string, subject: string): boolean {
+  if (header(parsed, WEB_FORM_HEADER.toLowerCase())) return true;
+  return fromEmail.endsWith('@izodiamant.cz') && WEB_FORM_SUBJECT.test(subject);
 }
 
 function looksAutomated(parsed: ParsedEmail, fromEmail: string): boolean {
@@ -264,7 +277,12 @@ export async function handleEmail(
   const base = { fromEmail, fromName, subject, receivedAt: parsed.date ?? null, bodyText };
   const mail: MailHeaders = { messageId: parsed.messageId ?? null, inReplyTo: parsed.inReplyTo ?? null, references: parsed.references ?? null };
 
-  if (!fromEmail || fromEmail === env.MAILBOX_USER.trim().toLowerCase() || looksAutomated(parsed, fromEmail)) {
+  if (
+    !fromEmail ||
+    fromEmail === env.MAILBOX_USER.trim().toLowerCase() ||
+    isWebFormNotice(parsed, fromEmail, subject) ||
+    looksAutomated(parsed, fromEmail)
+  ) {
     await finishRecord(env, inboxId, { ...base, status: 'ignorovano' });
     return 'ignorovano';
   }
