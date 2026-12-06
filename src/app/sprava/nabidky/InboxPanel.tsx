@@ -12,7 +12,7 @@ import { useToastAction, type Action } from './useToastAction';
 
 const STATUS_LABEL: Record<string, string> = {
   nabidka: 'Poptávka → nabídka',
-  dotaz: 'Dotaz – zůstal ve schránce',
+  dotaz: 'K zařazení – zůstal ve schránce',
   odpoved: 'Odpověď k nabídce',
   ignorovano: 'Ostatní',
   chyba: 'Chyba',
@@ -21,16 +21,22 @@ const STATUS_LABEL: Record<string, string> = {
 export default function InboxPanel({
   status,
   inbox,
+  quotes,
   pollAction,
   retryAction,
+  assignAction,
 }: {
   status: WorkerStatus | null;
   inbox: InboxRow[];
+  /** Nabídky pro ruční přiřazení zprávy (id, popisek). */
+  quotes: { id: number; label: string }[];
   pollAction: Action;
   retryAction: Action;
+  assignAction: Action;
 }) {
   const [pollFormAction, polling] = useToastAction(pollAction);
   const [retryFormAction] = useToastAction(retryAction);
+  const [assignFormAction, assigning] = useToastAction(assignAction);
 
   if (!status) {
     return (
@@ -88,6 +94,24 @@ export default function InboxPanel({
                   <Link href={`/sprava/nabidky?id=${m.quote_id}`} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline">
                     Nabídka
                   </Link>
+                )}
+                {(m.status === 'dotaz' || m.status === 'ignorovano') && quotes.length > 0 && (
+                  <form action={assignFormAction} className="flex items-center gap-2 w-full sm:w-auto">
+                    <input type="hidden" name="inbox_id" value={m.id} />
+                    <select name="quote_id" defaultValue="" className="border-2 border-neutral-light rounded-lg px-2 py-1 text-xs max-w-[16rem]">
+                      <option value="" disabled>
+                        Přiřadit k nabídce…
+                      </option>
+                      {quotes.map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="submit" disabled={assigning} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline disabled:opacity-40">
+                      Přiřadit
+                    </button>
+                  </form>
                 )}
                 {m.status === 'chyba' && (
                   <form action={retryFormAction} className="flex items-center gap-2">

@@ -33,6 +33,7 @@ import {
 } from '@/lib/quotes/model';
 import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
+import { assignInboxMessage } from '@/lib/quotes/matching';
 import { isRegion, parsePricing, parseTransportCalc } from '@/lib/quotes/pricing';
 import { isValidEmail } from '@/lib/validators';
 import type { ActionState } from '../ActionForm';
@@ -482,6 +483,23 @@ export async function retryInboxAction(_prev: ActionState, formData: FormData): 
     await callQuotesWorker(`/inbox/${Number(formData.get('inbox_id'))}/retry`, { method: 'POST', admin });
     revalidatePath(PATH);
     return { ok: true, message: 'Zpráva se zpracuje při příští kontrole schránky.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Ruční přiřazení zprávy z fronty „K zařazení“ k nabídce (crm/prirazeni-emailu). */
+export async function assignInboxAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const inboxId = Number(formData.get('inbox_id'));
+    const quoteId = Number(formData.get('quote_id'));
+    if (!inboxId || !quoteId) return { ok: false, message: 'Vyberte nabídku.' };
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    await assignInboxMessage(db, inboxId, quoteId, admin);
+    revalidatePath(PATH);
+    return { ok: true, message: 'Zpráva přiřazena k nabídce.' };
   } catch (err) {
     return fail(err);
   }

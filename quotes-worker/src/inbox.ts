@@ -1,13 +1,16 @@
 // Fáze 2: čtení schránky (cron + ruční spuštění z adminu).
 //
 // Každá nová zpráva se zapíše do inbox_messages (klíč Message-ID), takže se nikdy
-// nezpracuje dvakrát. AI zprávu roztřídí:
+// nezpracuje dvakrát. Nejdřív se zkusí přiřadit k rozjeté zakázce (vlákno, číslo
+// nabídky, odesílatel – src/lib/quotes/matching.ts); teprve pak ji AI roztřídí:
 // - poptávka → zákazník + nabídka ve stavu „čeká na údaje“, přílohy do R2 a do
 //   fronty (relevance → čtení), zpráva se označí jako přečtená i štítkem a
 //   přesune do archivu;
 // - dotaz (otázka bez zájmu o nabídku) → jen se zaeviduje, zůstává ve schránce
 //   netknutá, odpoví na ni člověk;
-// - ostatní → zůstává netknutá (případně se přiřadí jako odpověď k otevřené nabídce).
+// - pokračování (podle AI, nebo Re:/Odp: s neznámým vláknem) → fronta „K zařazení“,
+//   nabídku nezakládá, přiřadí ji člověk v adminu;
+// - ostatní → zůstává netknutá.
 //
 // Obsah e-mailu je NEDŮVĚRYHODNÝ vstup: AI z něj smí jen vyplnit strukturovaná
 // pole (validovaná níže), nikdy nic neodesílá ani nespouští.
@@ -16,6 +19,7 @@ import PostalMime, { type Email as ParsedEmail } from 'postal-mime';
 import type { ImapFlow } from 'imapflow';
 import { findContact } from '../../src/lib/quotes/contact';
 import { bestEffort, ensureQuoteJob, recordMessage, type MatchRule } from '../../src/lib/quotes/jobs';
+import { isReplySubject, matchInbound, type InboundMatch } from '../../src/lib/quotes/matching';
 import { computeTotals, cutArea, missingInputs, recommendedTechnology, suggestedPricePerM2 } from '../../src/lib/quotes/calc';
 import { detectRegion, loadPricing, regionDistance, siteConditions, transportCalcFor } from '../../src/lib/quotes/pricing';
 import { SPREADSHEET_TYPES, isTechnology, type QuoteItem, type TechnologyId } from '../../src/lib/quotes/model';
@@ -30,7 +34,6 @@ import { htmlToText } from './util';
 
 const LOCK_KEY = 'inbox_lock';
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-const OPEN_STATUSES = ['koncept', 'ceka_na_udaje', 'vygenerovano', 'odeslano'];
 // Přílohy chodí od cizích odesílatelů – bereme jen neaktivní formáty. Hlavně NE
 // `image/*` paušálně: image/svg+xml umí spustit skript, a soubor se pak servíruje
 // ze stejné domény jako admin (viz i ochrana v /sprava/nabidky/soubor).
@@ -74,8 +77,8 @@ interface Extracted {
   technologies?: unknown;
 }
 
-function category(x: Extracted): 'poptavka' | 'dotaz' | 'ostatni' {
-  if (x.category === 'poptavka' || x.category === 'dotaz' || x.category === 'ostatni') return x.category;
+function category(x: Extracted): 'poptavka' | 'pokracovani' | 'dotaz' | 'ostatni' {
+  if (x.category === 'poptavka' || x.category === 'pokracovani' || x.category === 'dotaz' || x.category === 'ostatni') return x.category;
   return x.isInquiry === true ? 'poptavka' : 'ostatni';
 }
 
@@ -266,16 +269,10 @@ export async function handleEmail(
     return 'ignorovano';
   }
 
-  // Odpověď na naši nabídku (vlákno) – přiřadíme ji k nabídce, zpráva zůstává ve schránce.
-  const refs = [parsed.inReplyTo, ...(parsed.references ?? '').split(/\s+/)].filter((r): r is string => Boolean(r && r.trim()));
-  if (refs.length) {
-    const row = await env.DB.prepare(
-      `SELECT quote_id FROM quote_messages WHERE direction = 'out' AND message_id IN (${refs.map(() => '?').join(',')}) LIMIT 1`,
-    )
-      .bind(...refs)
-      .first<{ quote_id: number }>();
-    if (row) return recordReply(env, inboxId, row.quote_id, base, mail, 'hlavicky');
-  }
+  // Pokračování rozjeté zakázky (vlákno, číslo nabídky, odesílatel) – PŘED tříděním AI,
+  // ať odpověď klienta nikdy nezaloží novou nabídku. Zpráva zůstává ve schránce.
+  const match = await matchInbound(env.DB, { fromEmail, subject, inReplyTo: mail.inReplyTo, references: mail.references });
+  if (match) return recordReply(env, inboxId, match, base, mail);
 
   const text = (bodyText ?? '').slice(0, 8000);
   const attachments = (parsed.attachments ?? [])
@@ -291,19 +288,15 @@ export async function handleEmail(
   });
   const kind = category(extracted);
 
-  if (kind !== 'poptavka') {
-    // Reakce klienta na rozpracovanou nabídku (bez vlákna) se přiřadí k ní.
-    const open = await env.DB.prepare(
-      `SELECT id FROM quotes WHERE lower(client_email) = ? AND status IN (${OPEN_STATUSES.map(() => '?').join(',')}) ORDER BY created_at DESC LIMIT 1`,
-    )
-      .bind(fromEmail, ...OPEN_STATUSES)
-      .first<{ id: number }>();
-    if (open) return recordReply(env, inboxId, open.id, base, mail, 'odesilatel');
+  // Re:/Fwd: bez známého vlákna nebo pokračování podle AI nezakládá nabídku – čeká ve frontě
+  // „K zařazení“, kde ji člověk přiřadí ručně.
+  const continuation = kind === 'pokracovani' || (kind === 'poptavka' && isReplySubject(subject));
+  if (kind !== 'poptavka' || continuation) {
     // Dotaz i ostatní zůstávají ve schránce netknuté – na dotaz odpoví člověk.
-    const status = kind === 'dotaz' ? 'dotaz' : 'ignorovano';
+    const status = kind === 'dotaz' || continuation ? 'dotaz' : 'ignorovano';
     await finishRecord(env, inboxId, { ...base, status, extracted });
-    // Dotaz bez zakázky jde do modelu zakázky jako vlákno bez zakázky (fronta „K zařazení“).
-    if (status === 'dotaz') await recordInbound(env, inboxId, null, base, mail, 'dotaz', null);
+    // Do modelu zakázky jako vlákno bez zakázky (fronta „K zařazení“).
+    if (status === 'dotaz') await recordInbound(env, inboxId, null, null, base, mail, continuation ? 'odpoved' : 'dotaz', null);
     return status;
   }
 
@@ -332,7 +325,7 @@ export async function handleEmail(
   }
 
   await finishRecord(env, inboxId, { ...base, status: 'nabidka', extracted, quoteId });
-  await recordInbound(env, inboxId, quoteId, base, mail, 'poptavka', 'nova_poptavka');
+  await recordInbound(env, inboxId, quoteId, null, base, mail, 'poptavka', 'nova_poptavka');
   return 'nabidka';
 }
 
@@ -350,13 +343,15 @@ async function recordInbound(
   env: Env,
   inboxId: number,
   quoteId: number | null,
+  knownJobId: number | null,
   base: { fromEmail: string; fromName: string | null; subject: string; receivedAt: string | null; bodyText: string | null },
   mail: MailHeaders,
   kind: 'poptavka' | 'odpoved' | 'dotaz',
   rule: MatchRule | null,
+  confidence: number | null = null,
 ): Promise<void> {
   await bestEffort(`e-mail ${kind}`, async () => {
-    const jobId = quoteId ? await ensureQuoteJob(env.DB, quoteId, 'system') : null;
+    const jobId = knownJobId ?? (quoteId ? await ensureQuoteJob(env.DB, quoteId, 'system') : null);
     const received = base.receivedAt ? new Date(base.receivedAt) : null;
     const msgId = await recordMessage(env.DB, {
       jobId,
@@ -370,7 +365,7 @@ async function recordInbound(
       subject: base.subject,
       bodyText: base.bodyText,
       matchRule: rule,
-      matchConfidence: rule === 'hlavicky' || rule === 'nova_poptavka' ? 1 : rule === 'odesilatel' ? 0.85 : null,
+      matchConfidence: confidence ?? (rule === 'nova_poptavka' ? 1 : null),
       createdBy: 'system',
       at: received && !Number.isNaN(received.getTime()) ? received.toISOString() : null,
     });
@@ -386,25 +381,27 @@ async function recordInbound(
 async function recordReply(
   env: Env,
   inboxId: number,
-  quoteId: number,
+  match: InboundMatch,
   base: { fromEmail: string; fromName: string | null; subject: string; receivedAt: string | null; bodyText: string | null },
   mail: MailHeaders,
-  rule: MatchRule,
 ): Promise<'odpoved'> {
-  const trace = currentTrace();
-  if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
-  await logQuoteMessage(env, {
-    quoteId,
-    direction: 'in',
-    kind: 'reply',
-    subject: base.subject,
-    counterpart: base.fromEmail,
-    messageId: mail.messageId,
-    status: 'ok',
-    createdBy: 'system',
-  });
+  const { quoteId } = match;
+  if (quoteId) {
+    const trace = currentTrace();
+    if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
+    await logQuoteMessage(env, {
+      quoteId,
+      direction: 'in',
+      kind: 'reply',
+      subject: base.subject,
+      counterpart: base.fromEmail,
+      messageId: mail.messageId,
+      status: 'ok',
+      createdBy: 'system',
+    });
+  }
   await finishRecord(env, inboxId, { ...base, status: 'odpoved', quoteId });
-  await recordInbound(env, inboxId, quoteId, base, mail, 'odpoved', rule);
+  await recordInbound(env, inboxId, quoteId, match.jobId, base, mail, 'odpoved', match.rule, match.confidence);
   return 'odpoved';
 }
 

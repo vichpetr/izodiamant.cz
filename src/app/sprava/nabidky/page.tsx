@@ -30,6 +30,7 @@ import {
   addToDatasetAction,
   regenerateEmailAction,
   retryInboxAction,
+  assignInboxAction,
   saveEmailAction,
   savePricingAction,
   saveQuoteAction,
@@ -103,7 +104,16 @@ async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWork
           <NewQuoteModal customers={customers} action={createQuoteAction} />
         </div>
       </div>
-      <InboxPanel status={status} inbox={inbox} pollAction={pollInboxAction} retryAction={retryInboxAction} />
+      <InboxPanel
+        status={status}
+        inbox={inbox}
+        quotes={quotes
+          .filter((q) => q.status !== 'odmitnuto')
+          .map((q) => ({ id: q.id, label: [q.number ?? `#${q.id}`, q.client_name, q.city].filter(Boolean).join(' · ') }))}
+        pollAction={pollInboxAction}
+        retryAction={retryInboxAction}
+        assignAction={assignInboxAction}
+      />
       <QuotesTable quotes={quotes} />
     </>
   );
