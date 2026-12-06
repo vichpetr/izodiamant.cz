@@ -39,9 +39,17 @@ jobs:
         key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
         restore-keys: |
           ${{ runner.os }}-playwright-
+    # Stahování z CDN Playwrightu se občas zasekne bez chyby (2026-12-06: 60 min na 60 %
+    # a zrušený job). Každý pokus má proto vlastní limit a zkouší se znovu.
     - name: Install Playwright Browsers
       if: steps.playwright-cache.outputs.cache-hit != 'true'
-      run: npx playwright install chromium --with-deps
+      timeout-minutes: 20
+      run: |
+        for attempt in 1 2 3; do
+          timeout 300 npx playwright install chromium --with-deps && exit 0
+          echo "Pokus $attempt o instalaci prohlížeče selhal, zkouším znovu."
+        done
+        exit 1
     - name: Install Playwright system dependencies
       if: steps.playwright-cache.outputs.cache-hit == 'true'
       run: npx playwright install-deps chromium
