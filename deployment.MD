@@ -153,6 +153,11 @@ formulář vrací 503. `SEND_ENABLED` se na ně nevztahuje (hlídá jen odesíl�
 Potvrzení zákazníkovi a poděkování se ukládají do Odeslaných, upozornění do vlastní schránky ne.
 Upozornění posílá schránka sama sobě, takže ho třídění pošty ignoruje (poptávka je už v evidenci
 `/sprava`).
+Mimo produkci (quotes-worker s `ENVIRONMENT` ≠ `production`, tedy Preview větví) odchází
+veškerá pošta – upozornění, potvrzení zákazníkovi, poděkování i nabídky – jen do testovací
+schránky `MAIL_REDIRECT_TO` (výchozí `MAILBOX_USER`, `quotes-worker/wrangler.toml`
+`[env.preview.vars]`). Původní příjemce je v předmětu `[TEST → …]`, `CONTACT_EMAIL` ani adresy
+z preview D1 tedy na Preview nikoho skutečného nezasáhnou.
 
 `AUTH_URL` **nenastavujte** – `trustHost: true` (`src/auth.ts`) odvodí adresu z požadavku, takže
 přihlášení funguje na izodiamant.cz, workers.dev i na aliasech větví.
