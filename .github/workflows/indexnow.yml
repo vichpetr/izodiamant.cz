@@ -21,6 +21,11 @@ on:
     # už živý, než ho ohlásíme.
     - cron: '40 4 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Jen vypsat URL, nic do IndexNow neposílat'
+        type: boolean
+        default: false
 
 jobs:
   submit:
@@ -39,4 +44,5 @@ jobs:
         env:
           TZ: Europe/Prague
           INDEXNOW_TODAY_ONLY: ${{ github.event_name == 'schedule' && '1' || '0' }}
+          INDEXNOW_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: node scripts/indexnow.mjs
