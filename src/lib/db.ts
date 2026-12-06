@@ -9,7 +9,7 @@ import { appendInquiry, findContact, normalizeEmail, type ContactMatch } from '.
 import { bestEffort, createJob, openJobOf, recordMessage } from './quotes/jobs';
 import { cutArea, missingInputs } from './quotes/calc';
 import { loadPricing, regionalPrice, siteConditions, transportCalcFor } from './quotes/pricing';
-import { applyAttribution, createWebQuote, type Attribution, type CalculatorSpec } from './quotes/webLead';
+import { applyAttribution, createWebQuote, recentWebJob, type Attribution, type CalculatorSpec } from './quotes/webLead';
 
 // Minimální typ D1, ať nemusíme přidávat @cloudflare/workers-types.
 interface D1Result<T> {
@@ -155,10 +155,10 @@ export async function insertLead(input: {
         .run();
       customerId = Number(res.meta.last_row_id);
     }
-    // Model zakázky: poptávka se připojí k živé zakázce téhož člověka, jinak založí novou.
+    // Model zakázky: každá poptávka z webu je nová zakázka (klient jich může mít víc).
     const jobId = await bestEffort('poptávka z webu', async () => {
       const jobId =
-        (await openJobOf(db, customerId)) ??
+        (await recentWebJob(db, customerId, input.source)) ??
         (await createJob(db, { customerId, title: SOURCE_TITLE[input.source], stage: 'poptavka', source: input.source, createdBy: 'system' }));
       await recordMessage(db, {
         jobId,

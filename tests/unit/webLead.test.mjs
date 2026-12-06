@@ -17,7 +17,7 @@ function load(path, modules = {}) {
 
 const jobs = load('src/lib/quotes/jobs.ts');
 const calculator = JSON.parse(readFileSync('src/data/calculator.json', 'utf8'));
-const { applyAttribution, calculatorSpec, createWebQuote, sanitizeAttribution } = load('src/lib/quotes/webLead.ts', {
+const { applyAttribution, calculatorSpec, createWebQuote, recentWebJob, sanitizeAttribution } = load('src/lib/quotes/webLead.ts', {
   './jobs': jobs,
   '../../data/calculator.json': { __esModule: true, default: calculator },
 });
@@ -129,4 +129,15 @@ test('nabídka z kalkulačky: čeká na údaje, položka, zakázka v kroku nabí
   assert.ok(other);
   assert.equal(raw.prepare('SELECT job_id FROM quotes WHERE id = ?').get(other).job_id, job);
   assert.equal(raw.prepare('SELECT count(*) n FROM quotes').get().n, 2);
+});
+
+test('recentWebJob: nová poptávka = nová zakázka, jen dvojklik se připojí', async () => {
+  const { raw, db } = freshDb();
+  const c = ins(raw, `INSERT INTO customers (name, source, created_at) VALUES ('Jana', 'kalkulacka', ?)`, now());
+  // Stará rozjetá zakázka téhož klienta se nepoužije.
+  ins(raw, `INSERT INTO jobs (customer_id, stage, source, created_at, updated_at) VALUES (?, 'nabidka', 'kalkulacka', '2026-09-25T07:00:00.000Z', ?)`, c, now());
+  assert.equal(await recentWebJob(db, c, 'kalkulacka'), null);
+  const fresh = ins(raw, `INSERT INTO jobs (customer_id, stage, source, created_at, updated_at) VALUES (?, 'poptavka', 'kalkulacka', ?, ?)`, c, now(), now());
+  assert.equal(await recentWebJob(db, c, 'kalkulacka'), fresh);
+  assert.equal(await recentWebJob(db, c, 'kontakt'), null, 'jiný formulář = jiná poptávka');
 });

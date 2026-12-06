@@ -51,6 +51,20 @@ export async function applyAttribution(db: JobsDb, jobId: number, attr: Attribut
     .run();
 }
 
+/**
+ * Zakázka pro poptávku z webu. Každá poptávka je samostatná zakázka (klient jich může mít
+ * víc, starou člověk případně označí jako nerealizovanou); jen stejný formulář téhož člověka
+ * znovu během {@link RESUBMIT_MINUTES} minut (dvojklik, zpět a znovu) se připojí k té právě založené.
+ */
+export async function recentWebJob(db: JobsDb, customerId: number, source: string): Promise<number | null> {
+  const since = new Date(Date.now() - RESUBMIT_MINUTES * 60_000).toISOString();
+  const row = await db
+    .prepare('SELECT id FROM jobs WHERE customer_id = ? AND source = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1')
+    .bind(customerId, source, since)
+    .first<{ id: number }>();
+  return row?.id ?? null;
+}
+
 export interface CalculatorSpec {
   /** Materiál nabídky (cihla | kamen | beton), null = nevybráno. */
   material: string | null;
