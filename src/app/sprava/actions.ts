@@ -9,7 +9,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { safeAuth, isAllowed } from '@/auth';
-import { addCustomer, deleteCustomer, getCustomer, logEmail, thankYouAlreadySent, updateRealizedAt } from '@/lib/db';
+import { addCustomer, deleteCustomer, getCustomer, logEmail, recordThankYouMessage, thankYouAlreadySent, updateRealizedAt } from '@/lib/db';
 import { isMailerAvailable, sendWebMail } from '@/lib/mailer';
 import { thankYouHtml, thankYouSubject } from '@/lib/thankYouEmail';
 import { isValidEmail, isValidPhone, isValidDate } from '@/lib/validators';
@@ -119,6 +119,7 @@ export async function sendThankYouAction(_prev: ActionState, formData: FormData)
     const { messageId } = await sendWebMail({ to: customer.email, subject, html: thankYouHtml(customer.name) });
 
     await logEmail({ customerId: id, toEmail: customer.email, subject, status: 'sent', messageId, sentBy: admin });
+    await recordThankYouMessage({ customerId: id, realizedAt: customer.realized_at, toEmail: customer.email, subject, messageId, status: 'ok', sentBy: admin });
     revalidatePath('/sprava');
     revalidatePath('/sprava/log');
     return { ok: true, message: `Poděkování odesláno na ${customer.email}.` };

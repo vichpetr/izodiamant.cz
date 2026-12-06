@@ -1,0 +1,244 @@
+// Zápis do modelu zakázky (jobs, threads, messages, job_events) vedle starých tabulek
+// (crm/zapis-zakazek, fáze „dual write“). Admin zatím čte jen staré tabulky, takže každý
+// zápis sem je best-effort: chyba se zaloguje a původní tok (poptávka, nabídka, e-mail)
+// pokračuje. Sdílí web i quotes-worker – relativní importy, žádné `@/` aliasy.
+
+export interface JobsDb {
+  prepare(query: string): {
+    bind(...values: unknown[]): {
+      first<T = Record<string, unknown>>(): Promise<T | null>;
+      run(): Promise<{ meta: { last_row_id?: number | null } }>;
+    };
+  };
+}
+
+export type JobStage = 'poptavka' | 'nabidka' | 'hotovo';
+export type MessageKind = 'poptavka' | 'odpoved' | 'dotaz' | 'nabidka' | 'koncept' | 'podekovani';
+export type MatchRule = 'web' | 'nova_poptavka' | 'hlavicky' | 'odesilatel' | 'nabidka' | 'rucne';
+
+/** Stavy, ve kterých zakázka ještě „žije“ – nová poptávka téhož člověka se k ní připojí. */
+const OPEN_STAGES = ['poptavka', 'podklady', 'nabidka', 'odeslano', 'prijato', 'realizace'];
+const OPEN_DAYS = 90;
+
+const nowIso = () => new Date().toISOString();
+
+/** Předmět bez Re:/Odp:/Fwd:/Fw:/Tr: na začátku, pro seskupení vlákna. */
+export function subjectNorm(subject: string | null | undefined): string | null {
+  const s = (subject ?? '').replace(/^\s*((re|odp|fwd?|tr|aw|wg)\s*(\[\d+\])?\s*:\s*)+/i, '').trim();
+  return s ? s.slice(0, 200) : null;
+}
+
+/** Message-ID z In-Reply-To a References (bez duplicit, nejstarší první). */
+export function referenceIds(inReplyTo: string | null | undefined, references: string | null | undefined): string[] {
+  const ids = [...(references ?? '').split(/\s+/), inReplyTo ?? ''].map((r) => r.trim()).filter(Boolean);
+  return [...new Set(ids)];
+}
+
+/** Zabalí zápis do nového modelu: chyba nesmí shodit původní tok. */
+export async function bestEffort<T>(label: string, fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.warn(`model zakázky (${label}):`, err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
+async function insertId(db: JobsDb, sql: string, values: unknown[]): Promise<number> {
+  const res = await db.prepare(sql).bind(...values).run();
+  const id = Number(res.meta.last_row_id);
+  if (!Number.isFinite(id) || id <= 0) throw new Error('INSERT nevrátil id');
+  return id;
+}
+
+async function logEvent(db: JobsDb, jobId: number, type: string, payload: unknown, actor: string | null): Promise<void> {
+  await db
+    .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(jobId, type, JSON.stringify(payload), actor, nowIso())
+    .run();
+}
+
+export async function createJob(
+  db: JobsDb,
+  input: {
+    customerId: number | null;
+    title?: string | null;
+    siteAddress?: string | null;
+    city?: string | null;
+    region?: string | null;
+    stage: JobStage;
+    source: string;
+    realizedAt?: string | null;
+    createdBy: string | null;
+  },
+): Promise<number> {
+  const now = nowIso();
+  const id = await insertId(
+    db,
+    `INSERT INTO jobs (customer_id, title, site_address, city, region, stage, realized_at, source, created_at, created_by, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      input.customerId,
+      input.title ?? null,
+      input.siteAddress ?? null,
+      input.city ?? null,
+      input.region ?? null,
+      input.stage,
+      input.realizedAt ?? null,
+      input.source,
+      now,
+      input.createdBy,
+      now,
+    ],
+  );
+  await logEvent(db, id, 'stage', { to: input.stage, source: input.source }, input.createdBy);
+  return id;
+}
+
+/** Nejnovější živá zakázka zákazníka (otevřený stav, pohyb v posledních 90 dnech). */
+export async function openJobOf(db: JobsDb, customerId: number, opts: { withoutQuote?: boolean } = {}): Promise<number | null> {
+  const since = new Date(Date.now() - OPEN_DAYS * 86_400_000).toISOString();
+  const row = await db
+    .prepare(
+      `SELECT id FROM jobs j WHERE customer_id = ? AND stage IN (${OPEN_STAGES.map(() => '?').join(',')}) AND updated_at >= ?
+       ${opts.withoutQuote ? 'AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.job_id = j.id)' : ''}
+       ORDER BY updated_at DESC LIMIT 1`,
+    )
+    .bind(customerId, ...OPEN_STAGES, since)
+    .first<{ id: number }>();
+  return row?.id ?? null;
+}
+
+/**
+ * Zakázka k nabídce: už přiřazená, jinak živá poptávka téhož zákazníka bez nabídky
+ * (typicky lead z webu), jinak nová. Nabídce nastaví quotes.job_id.
+ */
+export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: string | null): Promise<number> {
+  const quote = await db
+    .prepare('SELECT job_id, customer_id, site_name, site_address, city, region, source FROM quotes WHERE id = ?')
+    .bind(quoteId)
+    .first<{ job_id: number | null; customer_id: number | null; site_name: string | null; site_address: string | null; city: string | null; region: string | null; source: string }>();
+  if (!quote) throw new Error(`nabídka ${quoteId} neexistuje`);
+  if (quote.job_id) return quote.job_id;
+
+  let jobId = quote.customer_id ? await openJobOf(db, quote.customer_id, { withoutQuote: true }) : null;
+  if (jobId) {
+    await db.prepare(`UPDATE jobs SET stage = 'nabidka', updated_at = ? WHERE id = ? AND stage = 'poptavka'`).bind(nowIso(), jobId).run();
+    await logEvent(db, jobId, 'stage', { to: 'nabidka', quoteId }, createdBy);
+  } else {
+    jobId = await createJob(db, {
+      customerId: quote.customer_id,
+      title: quote.site_name,
+      siteAddress: quote.site_address,
+      city: quote.city,
+      region: quote.region,
+      stage: 'nabidka',
+      source: quote.source === 'email' ? 'email' : 'manual',
+      createdBy,
+    });
+  }
+  await db.prepare('UPDATE quotes SET job_id = ? WHERE id = ? AND job_id IS NULL').bind(jobId, quoteId).run();
+  return jobId;
+}
+
+/**
+ * Zapíše zprávu do vlákna. Vlákno hledá podle In-Reply-To/References mezi už uloženými
+ * zprávami, jinak vezme otevřené vlákno zakázky, jinak založí nové. Zpráva bez zakázky
+ * (jobId null) a bez známého vlákna skončí ve vlákně bez zakázky = fronta „K zařazení“.
+ * Stejné Message-ID se uloží jen jednou.
+ */
+export async function recordMessage(
+  db: JobsDb,
+  input: {
+    jobId: number | null;
+    direction: 'in' | 'out';
+    kind: MessageKind;
+    messageId?: string | null;
+    inReplyTo?: string | null;
+    references?: string | null;
+    fromEmail?: string | null;
+    fromName?: string | null;
+    toEmail?: string | null;
+    subject?: string | null;
+    bodyText?: string | null;
+    matchRule?: MatchRule | null;
+    matchConfidence?: number | null;
+    status?: 'ok' | 'error';
+    error?: string | null;
+    createdBy: string | null;
+    at?: string | null;
+  },
+): Promise<number> {
+  const messageId = input.messageId?.trim() || null;
+  if (messageId) {
+    const existing = await db.prepare('SELECT id FROM messages WHERE message_id = ?').bind(messageId).first<{ id: number }>();
+    if (existing) return existing.id;
+  }
+  const at = input.at || nowIso();
+  const refs = referenceIds(input.inReplyTo, input.references);
+
+  let thread: { id: number; job_id: number | null } | null = null;
+  if (refs.length) {
+    thread = await db
+      .prepare(
+        `SELECT t.id, t.job_id FROM messages m JOIN threads t ON t.id = m.thread_id
+         WHERE m.message_id IN (${refs.map(() => '?').join(',')}) ORDER BY m.created_at DESC LIMIT 1`,
+      )
+      .bind(...refs)
+      .first<{ id: number; job_id: number | null }>();
+  }
+  if (!thread && input.jobId) {
+    thread = await db
+      .prepare(`SELECT id, job_id FROM threads WHERE job_id = ? AND status = 'open' ORDER BY last_message_at DESC LIMIT 1`)
+      .bind(input.jobId)
+      .first<{ id: number; job_id: number | null }>();
+  }
+  if (!thread) {
+    const id = await insertId(
+      db,
+      `INSERT INTO threads (job_id, root_message_id, subject_norm, last_message_at, last_direction, status, created_at)
+       VALUES (?, ?, ?, ?, ?, 'open', ?)`,
+      [input.jobId, refs[0] ?? messageId, subjectNorm(input.subject), at, input.direction, at],
+    );
+    thread = { id, job_id: input.jobId };
+  } else if (!thread.job_id && input.jobId) {
+    await db.prepare('UPDATE threads SET job_id = ? WHERE id = ?').bind(input.jobId, thread.id).run();
+    thread.job_id = input.jobId;
+  }
+  const jobId = input.jobId ?? thread.job_id;
+
+  const id = await insertId(
+    db,
+    `INSERT INTO messages (thread_id, job_id, direction, kind, message_id, in_reply_to, references_ids, from_email, from_name, to_email,
+       subject, body_text, match_rule, match_confidence, status, error, created_at, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      thread.id,
+      jobId,
+      input.direction,
+      input.kind,
+      messageId,
+      input.inReplyTo ?? null,
+      refs.length ? refs.join(' ') : null,
+      input.fromEmail ?? null,
+      input.fromName ?? null,
+      input.toEmail ?? null,
+      input.subject ?? null,
+      input.bodyText ? input.bodyText.slice(0, 100_000) : null,
+      input.matchRule ?? null,
+      input.matchConfidence ?? null,
+      input.status ?? 'ok',
+      input.error ?? null,
+      at,
+      input.createdBy,
+    ],
+  );
+  if ((input.status ?? 'ok') === 'ok') {
+    await db
+      .prepare('UPDATE threads SET last_message_at = ?, last_direction = ? WHERE id = ? AND (last_message_at IS NULL OR last_message_at <= ?)')
+      .bind(at, input.direction, thread.id, at)
+      .run();
+    if (jobId) await db.prepare('UPDATE jobs SET updated_at = ? WHERE id = ?').bind(nowIso(), jobId).run();
+  }
+  return id;
+}
