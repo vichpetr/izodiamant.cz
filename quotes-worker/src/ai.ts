@@ -9,12 +9,14 @@
 //   anthropic:claude-opus-5           Claude API přímo (secret ANTHROPIC_API_KEY)
 //   cf:@cf/google/gemma-4-26b-a4b-it  Workers AI
 // Když komerční volání selže (výpadek, došel kredit, chybí klíč), úloha se zopakuje
-// na AI_FALLBACK_MODEL. Každé volání se zapíše do ai_usage kvůli nákladům.
+// na AI_FALLBACK_MODEL. Každé volání se zapíše do ai_usage kvůli nákladům a –
+// jsou-li nastavené klíče – i do Langfuse jako trasa (viz langfuse.ts).
 //
 // Výstup AI je vždy jen NÁVRH: volající ho validuje a člověk potvrzuje.
 
 import type { Env } from './env';
 import { nowIso } from './env';
+import { endTrace, recordGeneration, startTrace, type TraceContext } from './langfuse';
 import { toBase64 } from './util';
 
 export type AiTask = 'triage' | 'attachment' | 'extract' | 'text';
@@ -251,20 +253,61 @@ export async function runText(env: Env, o: CallOpts): Promise<string> {
   const attempts = [...new Set(specs)];
   if (attempts.length === 0) throw new Error('Není nastavený žádný AI model.');
 
+  const trace = startTrace(env, {
+    name: `ai.${o.task}`,
+    sessionId: o.quoteId ? `nabidka-${o.quoteId}` : null,
+    tags: [o.task],
+    metadata: { quoteId: o.quoteId ?? undefined },
+  });
   let lastError: unknown;
   for (const spec of attempts) {
     const started = Date.now();
     try {
       const result = await dispatch(env, spec, o);
       await logUsage(env, o, spec, started, result, null);
+      traceAttempt(env, trace, o, spec, started, result, null);
+      endTrace(env, trace, { output: result.text });
       return result.text;
     } catch (err) {
       lastError = err;
-      await logUsage(env, o, spec, started, null, err instanceof Error ? err.message : String(err));
-      console.warn(`AI (${o.task}) přes ${spec} selhala:`, err instanceof Error ? err.message : err);
+      const message = err instanceof Error ? err.message : String(err);
+      await logUsage(env, o, spec, started, null, message);
+      traceAttempt(env, trace, o, spec, started, null, message);
+      console.warn(`AI (${o.task}) přes ${spec} selhala:`, message);
     }
   }
+  endTrace(env, trace, { error: lastError instanceof Error ? lastError.message : 'AI selhala.' });
   throw lastError instanceof Error ? lastError : new Error('AI selhala.');
+}
+
+/** Vstup pro Langfuse: obrázky jen jako popis (data by trasu zbytečně nafoukla). */
+function traceInput(o: CallOpts) {
+  const images = (o.images ?? []).map((img) => `[obrázek ${img.mediaType}, ${Math.round(img.data.byteLength / 1024)} kB]`);
+  return [
+    { role: 'system', content: o.system },
+    { role: 'user', content: images.length ? [o.user, ...images].join('\n') : o.user },
+  ];
+}
+
+function traceAttempt(env: Env, trace: TraceContext, o: CallOpts, spec: string, started: number, result: CallResult | null, error: string | null) {
+  try {
+    const { provider, model } = parseSpec(spec);
+    recordGeneration(env, trace, {
+      name: `${o.task}:${provider}`,
+      model,
+      provider,
+      input: traceInput(o),
+      output: result?.text ?? null,
+      inputTokens: result?.inputTokens,
+      outputTokens: result?.outputTokens,
+      startMs: started,
+      endMs: Date.now(),
+      error,
+      modelParameters: { max_tokens: o.maxTokens ?? null, think: o.think ?? false },
+    });
+  } catch {
+    // trasování je jen evidence – nesmí shodit samotnou úlohu
+  }
 }
 
 /** Zavolá model a z odpovědi vytáhne první JSON objekt (modely občas přidají ```json nebo text okolo). */

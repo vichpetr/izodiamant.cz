@@ -10,6 +10,7 @@ import { getFile, getItems, getQuote, getState, logQuoteMessage, updateQuote } f
 import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
 import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } from './generate';
 import { pollInbox } from './inbox';
+import { flushLangfuse } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
 import { pdfToImages } from './plans';
 
@@ -259,13 +260,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     try {
       return await handle(request, env);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (!(err instanceof UserError)) console.error('quotes-worker:', err);
       return json({ error: message }, err instanceof UserError ? 400 : 500);
+    } finally {
+      ctx.waitUntil(flushLangfuse(env));
     }
   },
 
@@ -282,6 +285,7 @@ export default {
         message.retry();
       }
     }
+    await flushLangfuse(env);
   },
 
   async scheduled(_event, env, ctx): Promise<void> {
@@ -289,7 +293,7 @@ export default {
       pollInbox(env, { manual: false }).then(
         (r) => console.log('Čtení schránky:', JSON.stringify(r)),
         (err) => console.error('Čtení schránky selhalo:', err),
-      ),
+      ).finally(() => flushLangfuse(env)),
     );
   },
 } satisfies ExportedHandler<Env, Job>;
