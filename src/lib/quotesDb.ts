@@ -5,6 +5,7 @@
 import { getDB } from './db';
 import { fingerprintHash, missingInputs } from './quotes/calc';
 import { PRICING_KEY, loadPricing, siteConditions, transportCalcFor, type Pricing } from './quotes/pricing';
+import { bestEffort, ensureQuoteJob } from './quotes/jobs';
 import {
   fillableVykazIds,
   type Quote,
@@ -115,7 +116,10 @@ export async function createQuote(input: {
       now,
     )
     .run();
-  return Number(res.meta.last_row_id);
+  const id = Number(res.meta.last_row_id);
+  // Model zakázky: nabídka se připojí k živé poptávce zákazníka (např. z webu), jinak vznikne nová zakázka.
+  await bestEffort('nová nabídka', () => ensureQuoteJob(db, id, input.createdBy));
+  return id;
 }
 
 export type QuoteFormFields = Pick<

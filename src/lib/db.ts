@@ -6,6 +6,7 @@
 
 import { getCfEnv } from './cfEnv';
 import { appendInquiry, findContact, normalizeEmail, type ContactMatch } from './quotes/contact';
+import { bestEffort, createJob, openJobOf, recordMessage } from './quotes/jobs';
 
 // Minimální typ D1, ať nemusíme přidávat @cloudflare/workers-types.
 interface D1Result<T> {
@@ -60,6 +61,12 @@ export function getDB(): D1Database | null {
 export function isDbAvailable(): boolean {
   return getDB() !== null;
 }
+
+const SOURCE_TITLE: Record<string, string> = {
+  kontakt: 'Poptávka z kontaktního formuláře',
+  kalkulacka: 'Poptávka z kalkulačky',
+  zednictvi: 'Poptávka zednických prací',
+};
 
 const SOURCE_LABEL: Record<string, string> = {
   kontakt: 'Další poptávka (kontaktní formulář)',
@@ -119,25 +126,45 @@ export async function insertLead(input: {
   if (!db) return;
   try {
     const match = await findContact(db, input);
+    let customerId: number;
     if (match) {
       await mergeIntoCustomer(db, match, input, input.source);
-      return;
+      customerId = match.id;
+    } else {
+      const res = await db
+        .prepare(
+          `INSERT INTO customers (name, email, phone, project, job_size, source, created_at, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'system')`,
+        )
+        .bind(
+          input.name,
+          input.email || null,
+          input.phone || null,
+          input.project || null,
+          input.jobSize || null,
+          input.source,
+          new Date().toISOString(),
+        )
+        .run();
+      customerId = Number(res.meta.last_row_id);
     }
-    await db
-      .prepare(
-        `INSERT INTO customers (name, email, phone, project, job_size, source, created_at, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'system')`,
-      )
-      .bind(
-        input.name,
-        input.email || null,
-        input.phone || null,
-        input.project || null,
-        input.jobSize || null,
-        input.source,
-        new Date().toISOString(),
-      )
-      .run();
+    // Model zakázky: poptávka se připojí k živé zakázce téhož člověka, jinak založí novou.
+    await bestEffort('poptávka z webu', async () => {
+      const jobId =
+        (await openJobOf(db, customerId)) ??
+        (await createJob(db, { customerId, title: SOURCE_TITLE[input.source], stage: 'poptavka', source: input.source, createdBy: 'system' }));
+      await recordMessage(db, {
+        jobId,
+        direction: 'in',
+        kind: 'poptavka',
+        fromEmail: input.email || null,
+        fromName: input.name,
+        subject: SOURCE_TITLE[input.source],
+        bodyText: [input.project, input.phone && `Telefon: ${input.phone}`, input.jobSize && `Odhad: ${input.jobSize}`].filter(Boolean).join('\n\n') || null,
+        matchRule: 'web',
+        createdBy: 'system',
+      });
+    });
   } catch (err) {
     console.warn('insertLead selhal (D1):', err instanceof Error ? err.message : String(err));
   }
@@ -280,4 +307,43 @@ export async function listEmailLog(): Promise<EmailLogRow[]> {
     .prepare(`SELECT * FROM email_log ORDER BY sent_at DESC LIMIT 500`)
     .all<EmailLogRow>();
   return results;
+}
+
+/**
+ * Poděkování do modelu zakázky (best-effort): k živé, jinak poslední zakázce zákazníka;
+ * zákazník bez zakázky dostane zakázku ve stavu „hotovo“ s datem realizace.
+ */
+export async function recordThankYouMessage(input: {
+  customerId: number;
+  realizedAt: string | null;
+  toEmail: string;
+  subject: string;
+  messageId: string | null;
+  status: 'ok' | 'error';
+  error?: string | null;
+  sentBy: string;
+}): Promise<void> {
+  const db = getDB();
+  if (!db) return;
+  await bestEffort('poděkování', async () => {
+    const last = await db
+      .prepare('SELECT id FROM jobs WHERE customer_id = ? ORDER BY updated_at DESC LIMIT 1')
+      .bind(input.customerId)
+      .first<{ id: number }>();
+    const jobId =
+      (await openJobOf(db, input.customerId)) ??
+      last?.id ??
+      (await createJob(db, { customerId: input.customerId, stage: 'hotovo', source: 'manual', realizedAt: input.realizedAt, createdBy: input.sentBy }));
+    await recordMessage(db, {
+      jobId,
+      direction: 'out',
+      kind: 'podekovani',
+      messageId: input.messageId,
+      toEmail: input.toEmail,
+      subject: input.subject,
+      status: input.status,
+      error: input.error ?? null,
+      createdBy: input.sentBy,
+    });
+  });
 }

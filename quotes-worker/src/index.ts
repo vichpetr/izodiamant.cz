@@ -13,6 +13,7 @@ import { addDatasetItem, runEvalJob, startExperiment } from './evals';
 import { pollInbox } from './inbox';
 import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
+import { bestEffort, ensureQuoteJob, recordMessage } from '../../src/lib/quotes/jobs';
 import { pdfToImages } from './plans';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -269,10 +270,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (action === 'draft') {
         const { messageId, folder } = await saveDraft(env, mail);
         await logQuoteMessage(env, { ...log, kind: 'draft', messageId, status: 'ok' });
+        await recordOutbound(env, quoteId, mail, log.subject, messageId, 'koncept', admin);
         return json({ ok: true, folder, version: version?.version ?? null, attachments: attachments.map((a) => a.filename) });
       }
       const { messageId } = await sendMail(env, mail);
       await logQuoteMessage(env, { ...log, kind: 'sent', messageId, status: 'ok' });
+      await recordOutbound(env, quoteId, mail, log.subject, messageId, 'nabidka', admin);
       await updateQuote(env, quoteId, { status: 'odeslano' });
       if (version) await env.DB.prepare('UPDATE quote_versions SET sent_at = ? WHERE id = ?').bind(nowIso(), version.id).run();
       return json({ ok: true, version: version?.version ?? null });
@@ -284,6 +287,32 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   return json({ error: 'Nenalezeno.' }, 404);
+}
+
+/** Odeslaná nabídka / koncept i do modelu zakázky (best-effort, crm/zapis-zakazek). */
+async function recordOutbound(
+  env: Env,
+  quoteId: number,
+  mail: OutgoingMail,
+  subject: string,
+  messageId: string | null,
+  kind: 'nabidka' | 'koncept',
+  admin: string | null,
+): Promise<void> {
+  await bestEffort(`odchozí ${kind}`, async () => {
+    const jobId = await ensureQuoteJob(env.DB, quoteId, admin);
+    await recordMessage(env.DB, {
+      jobId,
+      direction: 'out',
+      kind,
+      messageId,
+      inReplyTo: mail.inReplyTo ?? null,
+      toEmail: mail.to,
+      subject,
+      bodyText: mail.text ?? null,
+      createdBy: admin,
+    });
+  });
 }
 
 export default {
