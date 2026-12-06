@@ -27,6 +27,7 @@ import {
 } from '../../src/lib/quotes/model';
 import { runJson, str, type AiImage } from './ai';
 import { getSystemPrompt } from './prompts';
+import { currentTrace, setTraceSession } from './langfuse';
 import { getFile, getItems, getQuote, updateQuote } from './db';
 import { nowIso, type Env, type Job } from './env';
 import { generateQuote } from './generate';
@@ -63,6 +64,8 @@ export async function queueAttachment(env: Env, fileId: number, hint: string | n
 export async function runAttachmentJob(env: Env, job: Extract<Job, { type: 'attachment' | 'plan' }>): Promise<void> {
   let file = await getFile(env, job.fileId);
   if (!file) return;
+  const trace = currentTrace();
+  if (trace) setTraceSession(trace, `nabidka-${file.quote_id}`);
   const force = job.type === 'plan' || Boolean(job.force);
 
   let analysis: FileAnalysis | null = null;

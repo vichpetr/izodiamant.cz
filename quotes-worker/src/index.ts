@@ -10,7 +10,7 @@ import { getFile, getItems, getQuote, getState, logQuoteMessage, updateQuote } f
 import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
 import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } from './generate';
 import { pollInbox } from './inbox';
-import { flushLangfuse } from './langfuse';
+import { currentTrace, flushLangfuse, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
 import { pdfToImages } from './plans';
 
@@ -25,6 +25,9 @@ function uploadType(file: File): string | null {
 }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
+
+/** Název trasy pro Langfuse: metoda + cesta s čísly nahrazenými :id. */
+const routeName = (request: Request) => `${request.method} ${new URL(request.url).pathname.replace(/\/\d+(?=\/|$)/g, '/:id')}`;
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -142,6 +145,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (parts[0] !== 'quotes' || !parts[1]) return json({ error: 'Nenalezeno.' }, 404);
   const quoteId = Number(parts[1]);
   if (!Number.isInteger(quoteId)) return json({ error: 'Neplatné id.' }, 400);
+  const trace = currentTrace();
+  if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
   const action = parts[2];
 
   if (method === 'POST' && action === 'generate') {
@@ -262,7 +267,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     try {
-      return await handle(request, env);
+      return await withTrace(env, { name: routeName(request), tags: ['admin'] }, () => handle(request, env));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (!(err instanceof UserError)) console.error('quotes-worker:', err);
@@ -277,8 +282,11 @@ export default {
     for (const message of batch.messages) {
       try {
         const job = message.body;
-        if (job?.type === 'attachment' || job?.type === 'plan') await runAttachmentJob(env, job);
-        else if (job?.type === 'autogen') await maybeAutoGenerate(env, job.quoteId);
+        if (job?.type === 'attachment' || job?.type === 'plan') {
+          await withTrace(env, { name: 'priloha', tags: ['fronta'], metadata: { fileId: job.fileId, force: Boolean(job.force) } }, () => runAttachmentJob(env, job));
+        } else if (job?.type === 'autogen') {
+          await withTrace(env, { name: 'autogen', tags: ['fronta'], sessionId: `nabidka-${job.quoteId}` }, () => maybeAutoGenerate(env, job.quoteId));
+        }
         message.ack();
       } catch (err) {
         console.error('Úloha z fronty selhala:', err);
