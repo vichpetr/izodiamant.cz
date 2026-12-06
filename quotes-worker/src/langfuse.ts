@@ -353,30 +353,52 @@ export function parseScores(raw: unknown): FeedbackScore[] {
     );
 }
 
+function scoreBody(env: Env, s: FeedbackScore) {
+  return {
+    id: s.id,
+    name: s.name,
+    value: s.value,
+    dataType: 'NUMERIC',
+    sessionId: `nabidka-${s.quoteId}`,
+    environment: env.ENVIRONMENT || 'default',
+    comment: s.comment ? statusMessage(env, s.comment) : undefined,
+    metadata: s.metadata,
+  };
+}
+
+async function postScores(env: Env, body: unknown): Promise<Response> {
+  return fetch(`${langfuseBaseUrl(env)}/api/public/scores`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: langfuseAuthHeader(env) },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(EXPORT_TIMEOUT_MS),
+  });
+}
+
 /**
  * Pošle skóre k session nabídky (`nabidka-<id>`) přes /api/public/scores.
- * Vrací počet přijatých; chyby se jen zalogují.
+ * Dokumentace Langfuse posílá pole skóre (dávka, 202/207); kdyby server dávku
+ * odmítl (400/422), pošlou se jednotlivě jako objekt. Chyby se jen zalogují.
+ * Skóre se stejným id, názvem a dnem se v Langfuse přepíše, jindy vznikne nové.
  */
 export async function sendScores(env: Env, scores: FeedbackScore[]): Promise<number> {
   if (!langfuseEnabled(env) || scores.length === 0) return 0;
+  try {
+    const res = await postScores(env, scores.map((s) => scoreBody(env, s)));
+    if (res.ok && res.status !== 207) return scores.length;
+    const detail = (await res.text().catch(() => '')).slice(0, 300);
+    if (res.status !== 400 && res.status !== 422) {
+      console.warn(`Langfuse skóre: ${res.status} ${detail}`);
+      return 0;
+    }
+  } catch (err) {
+    console.warn('Langfuse skóre selhalo:', err instanceof Error ? err.message : err);
+    return 0;
+  }
   const results = await Promise.all(
     scores.map(async (s) => {
       try {
-        const res = await fetch(`${langfuseBaseUrl(env)}/api/public/scores`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: langfuseAuthHeader(env) },
-          body: JSON.stringify({
-            id: s.id,
-            name: s.name,
-            value: s.value,
-            dataType: 'NUMERIC',
-            sessionId: `nabidka-${s.quoteId}`,
-            environment: env.ENVIRONMENT || 'default',
-            comment: s.comment ? statusMessage(env, s.comment) : undefined,
-            metadata: s.metadata,
-          }),
-          signal: AbortSignal.timeout(EXPORT_TIMEOUT_MS),
-        });
+        const res = await postScores(env, scoreBody(env, s));
         if (!res.ok) console.warn(`Langfuse skóre ${s.name} selhalo: ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
         return res.ok;
       } catch (err) {

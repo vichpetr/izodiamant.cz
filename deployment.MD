@@ -497,7 +497,7 @@ z adminu (např. text e-mailu). Postup bez volání AI se neposílá. Session `n
 doplní, jakmile je nabídka známá.
 
 **Zpětná vazba (skóre).** Admin posílá přes `POST /feedback` quotes-workeru skóre k session
-nabídky (`/api/public/scores`, stabilní `id` = poslední stav vyhrává):
+nabídky (`/api/public/scores`; stabilní `id` – skóre se stejným id, názvem a dnem se přepíše, jiný den přibude nové):
 `ai_udaj_ponechan` (0 = člověk přepsal údaj od AI, 1 = ponechal a vygeneroval přílohy; po poli,
 metadata `field`, `source` email/priloha), `ai_relevance_prilohy` (0 = relevance přehlasovaná,
 1 = vráceno na hodnocení AI) a `ai_poptavka_smazana` (nabídka z e-mailu smazaná bez odeslání).
