@@ -220,6 +220,7 @@ export async function listCustomers(): Promise<Customer[]> {
               (SELECT status  FROM email_log e WHERE e.customer_id = c.id ORDER BY e.sent_at DESC LIMIT 1) AS last_email_status,
               (SELECT sent_by FROM email_log e WHERE e.customer_id = c.id ORDER BY e.sent_at DESC LIMIT 1) AS last_email_by
        FROM customers c
+       WHERE c.merged_into_id IS NULL
        ORDER BY c.created_at DESC
        LIMIT 500`,
     )

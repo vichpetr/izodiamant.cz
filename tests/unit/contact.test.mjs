@@ -46,12 +46,12 @@ test('findContact: e-mail má přednost, pak telefon', async () => {
   const byEmail = fakeDb((q) => (q.includes('lower(trim(email))') ? row : null));
   assert.equal((await findContact(byEmail, { email: 'A@x.cz', phone: '777123456' })).matchedBy, 'email');
   assert.equal(byEmail.calls.length, 1);
-  assert.deepEqual([...byEmail.calls[0].v], ['a@x.cz']);
+  assert.deepEqual([...byEmail.calls[0].v], ['a@x.cz', 'a@x.cz']);
 
   const byPhone = fakeDb((q) => (q.includes('substr(') ? row : null));
   const m = await findContact(byPhone, { email: 'jiny@x.cz', phone: '+420 777 123 456' });
   assert.equal(m.matchedBy, 'phone');
-  assert.deepEqual([...byPhone.calls[1].v], ['777123456']);
+  assert.deepEqual([...byPhone.calls[1].v], ['777123456', '777123456']);
 
   const none = fakeDb(() => null);
   assert.equal(await findContact(none, { email: null, phone: '123' }), null);

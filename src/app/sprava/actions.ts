@@ -9,7 +9,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { safeAuth, isAllowed } from '@/auth';
-import { addCustomer, deleteCustomer, getCustomer, logEmail, recordThankYouMessage, thankYouAlreadySent, updateRealizedAt } from '@/lib/db';
+import { addCustomer, deleteCustomer, getCustomer, getDB, logEmail, recordThankYouMessage, thankYouAlreadySent, updateRealizedAt } from '@/lib/db';
+import { mergeCustomers, type MergeDb } from '@/lib/quotes/merge';
 import { isMailerAvailable, sendWebMail } from '@/lib/mailer';
 import { thankYouHtml, thankYouSubject } from '@/lib/thankYouEmail';
 import { isValidEmail, isValidPhone, isValidDate } from '@/lib/validators';
@@ -134,5 +135,21 @@ export async function sendThankYouAction(_prev: ActionState, formData: FormData)
       }
     } catch { /* logování chyby je best-effort */ }
     return { ok: false, message: `Odeslání selhalo: ${message}` };
+  }
+}
+
+export async function mergeCustomersAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const keepId = Number(formData.get('keep_id'));
+    const dupId = Number(formData.get('dup_id'));
+    if (!Number.isInteger(keepId) || !Number.isInteger(dupId)) return { ok: false, message: 'Chybí kontakty ke sloučení.' };
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const { keepName, dupName } = await mergeCustomers(db as unknown as MergeDb, keepId, dupId, admin);
+    revalidatePath('/sprava');
+    return { ok: true, message: `„${dupName}" sloučen do „${keepName}".` };
+  } catch (err) {
+    return fail(err);
   }
 }
