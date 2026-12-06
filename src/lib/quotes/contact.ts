@@ -32,7 +32,11 @@ export interface ContactMatch {
   matchedBy: 'email' | 'phone';
 }
 
-/** Nejnovější zákazník se stejným e-mailem, jinak se stejným telefonem. Nic → null. */
+/**
+ * Nejnovější zákazník se stejným e-mailem, jinak se stejným telefonem. Nic → null.
+ * Hledá i v dalších adresách kontaktu (contact_identities, např. po sloučení) a sloučené
+ * duplikáty přeskočí – vrátí hlavní záznam.
+ */
 export async function findContact(
   db: Db,
   contact: { email?: string | null; phone?: string | null },
@@ -41,16 +45,24 @@ export async function findContact(
   const email = normalizeEmail(contact.email);
   if (email) {
     const row = await db
-      .prepare(`SELECT ${cols} FROM customers WHERE lower(trim(email)) = ? ORDER BY created_at DESC LIMIT 1`)
-      .bind(email)
+      .prepare(
+        `SELECT ${cols} FROM customers WHERE merged_into_id IS NULL AND (lower(trim(email)) = ?
+           OR id IN (SELECT customer_id FROM contact_identities WHERE kind = 'email' AND value_norm = ?))
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(email, email)
       .first<Omit<ContactMatch, 'matchedBy'>>();
     if (row) return { ...row, matchedBy: 'email' };
   }
   const phone = phoneKey(contact.phone);
   if (phone) {
     const row = await db
-      .prepare(`SELECT ${cols} FROM customers WHERE ${PHONE_SQL} = ? ORDER BY created_at DESC LIMIT 1`)
-      .bind(phone)
+      .prepare(
+        `SELECT ${cols} FROM customers WHERE merged_into_id IS NULL AND (${PHONE_SQL} = ?
+           OR id IN (SELECT customer_id FROM contact_identities WHERE kind = 'phone' AND value_norm = ?))
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(phone, phone)
       .first<Omit<ContactMatch, 'matchedBy'>>();
     if (row) return { ...row, matchedBy: 'phone' };
   }

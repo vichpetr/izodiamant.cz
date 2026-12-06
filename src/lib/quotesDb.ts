@@ -301,7 +301,7 @@ export async function listCustomerOptions(): Promise<{ id: number; name: string;
   const db = getDB();
   if (!db) return [];
   const { results } = await db
-    .prepare('SELECT id, name, email, phone FROM customers ORDER BY created_at DESC LIMIT 500')
+    .prepare('SELECT id, name, email, phone FROM customers WHERE merged_into_id IS NULL ORDER BY created_at DESC LIMIT 500')
     .all<{ id: number; name: string; email: string | null; phone: string | null }>();
   return results;
 }

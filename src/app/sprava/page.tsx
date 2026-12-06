@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
-import { isDbAvailable, listCustomers } from '@/lib/db';
-import { addCustomerAction, deleteCustomerAction, sendThankYouAction, updateRealizedAtAction } from './actions';
+import { getDB, isDbAvailable, listCustomers } from '@/lib/db';
+import { findDuplicateGroups, type MergeDb } from '@/lib/quotes/merge';
+import { addCustomerAction, deleteCustomerAction, mergeCustomersAction, sendThankYouAction, updateRealizedAtAction } from './actions';
+import DuplicatesPanel from './DuplicatesPanel';
 import SpravaNav from './SpravaNav';
 import AddCustomerModal from './AddCustomerModal';
 import CustomerTable from './CustomerTable';
@@ -18,6 +20,8 @@ export default async function SpravaPage() {
 
   const dbReady = isDbAvailable();
   const customers = await listCustomers();
+  const db = getDB();
+  const duplicates = db ? await findDuplicateGroups(db as unknown as MergeDb).catch(() => []) : [];
 
   return (
     <main className="min-h-screen bg-neutral-light">
@@ -35,6 +39,8 @@ export default async function SpravaPage() {
           <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Zákazníci</h1>
           <AddCustomerModal action={addCustomerAction} />
         </div>
+
+        <DuplicatesPanel groups={duplicates} mergeAction={mergeCustomersAction} />
 
         <CustomerTable
           customers={customers}
