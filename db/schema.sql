@@ -164,7 +164,7 @@ CREATE INDEX IF NOT EXISTS idx_quote_versions_quote ON quote_versions(quote_id, 
 CREATE TABLE IF NOT EXISTS ai_usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   task TEXT NOT NULL,                     -- triage | attachment | extract | text
-  provider TEXT NOT NULL,                 -- zen | anthropic | cf
+  provider TEXT NOT NULL,                 -- zen | anthropic | or | cf
   model TEXT NOT NULL,
   input_tokens INTEGER,
   output_tokens INTEGER,

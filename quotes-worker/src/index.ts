@@ -53,7 +53,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
         fallback: env.AI_FALLBACK_MODEL,
       },
       // Jen jestli klíč je – hodnota secretu nikdy neopustí worker.
-      aiKeyConfigured: Boolean(env.OPENCODE_API_KEY || env.ANTHROPIC_API_KEY),
+      aiKeyConfigured: Boolean(env.OPENCODE_API_KEY || env.ANTHROPIC_API_KEY || env.OPENROUTER_API_KEY),
       lastPoll: last ? JSON.parse(last) : null,
     });
   }

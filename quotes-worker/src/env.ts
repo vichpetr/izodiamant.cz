@@ -26,7 +26,7 @@ export interface Env {
   JOBS: Queue<Job>;
 
   ENVIRONMENT: string;
-  /** Model pro každou úlohu ve tvaru "zen:…", "anthropic:…" nebo "cf:…" (viz ai.ts). */
+  /** Model pro každou úlohu ve tvaru "zen:…", "anthropic:…", "or:…" nebo "cf:…" (viz ai.ts). */
   AI_TRIAGE_MODEL: string;
   AI_ATTACHMENT_MODEL: string;
   AI_EXTRACT_MODEL: string;
@@ -37,6 +37,8 @@ export interface Env {
   OPENCODE_API_KEY?: string;
   /** Secret – volitelně Claude API přímo. */
   ANTHROPIC_API_KEY?: string;
+  /** Secret – volitelně OpenRouter (ovladač or:). */
+  OPENROUTER_API_KEY?: string;
   /** Secrety Langfuse – bez nich se LLM volání netrasují (viz langfuse.ts). */
   LANGFUSE_PUBLIC_KEY?: string;
   LANGFUSE_SECRET_KEY?: string;

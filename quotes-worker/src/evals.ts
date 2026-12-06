@@ -125,7 +125,7 @@ interface DatasetItem {
 export async function startExperiment(env: Env, opts: { name?: string | null; model?: string | null }): Promise<{ runName: string; queued: number }> {
   requireLangfuse(env);
   const model = opts.model?.trim() || null;
-  if (model && !/^(zen|anthropic|cf):[\w@./-]+$/.test(model)) throw new UserError('Model zadejte ve tvaru zen:…, anthropic:… nebo cf:….');
+  if (model && !/^(zen|anthropic|cf|or):[\w@./:-]+$/.test(model)) throw new UserError('Model zadejte ve tvaru zen:…, anthropic:…, or:… nebo cf:….');
   const datasetId = await ensureDataset(env);
   const res = await api<{ data?: DatasetItem[] }>(env, `/dataset-items?datasetName=${encodeURIComponent(DATASET_NAME)}&page=1&limit=${MAX_ITEMS_PER_RUN}`);
   const items = (res.data?.data ?? []).filter(

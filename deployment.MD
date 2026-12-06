@@ -468,7 +468,9 @@ Víc modelů čárkou = zkouší se popořadě, nakonec záloha. V Zen jde `clau
 přes `/responses` (Bearer), ostatní přes `/chat/completions` (Bearer).
 
 Ovladače: `zen:` = OpenCode Zen (hlavní brána, secret `OPENCODE_API_KEY`), `anthropic:` =
-Claude API přímo (secret `ANTHROPIC_API_KEY`), `cf:` = Workers AI (bez klíče). Bez klíče
+Claude API přímo (secret `ANTHROPIC_API_KEY`), `or:` = OpenRouter (volitelně, secret
+`OPENROUTER_API_KEY`, model v zápisu OpenRouteru, např. `or:anthropic/claude-sonnet-5`;
+OpenAI tvar `/chat/completions`, skutečná cena z `usage.cost` jde do Langfuse), `cf:` = Workers AI (bez klíče). Bez klíče
 worker funguje dál na záloze (Gemma), jen hůř čte výkresy.
 
 ```bash
@@ -518,6 +520,13 @@ znovu bez zápisu do D1, trasa nese atributy `langfuse.experiment.*` a skóre `e
 (podíl údajů v toleranci 5 %). Výsledky v Langfuse → Datasets. Položky jsou po prostředích
 (`metadata.environment`), soubory se čtou z R2 daného prostředí. Náklady experimentu nejdou
 na žádnou nabídku (`ai_usage.quote_id` NULL).
+
+**OpenRouter a Langfuse.** Trasy z ovladače `or:` posílá do Langfuse náš export stejně jako
+u Zenu. OpenRouter Broadcast (Settings → Observability) proto **nechte vypnutý** – jinak
+bude každé volání v Langfuse dvakrát. Kdyby se zapnul, požadavek nese `session_id` a `trace`
+(`trace_id` + `parent_span_id` naší trasy), takže se jeho generace aspoň zařadí pod správnou
+trasu. Ovladač je připravený pro srovnání (např. experiment z `/sprava/prompty` s modelem
+`or:…`) nebo jako záloha; výchozí modely zůstávají na Zenu.
 
 ```bash
 cd quotes-worker
