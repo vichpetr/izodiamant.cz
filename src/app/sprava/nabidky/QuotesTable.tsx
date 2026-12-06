@@ -102,6 +102,7 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
                     <div className="text-[11px] text-neutral-dark/40">
                       {fmtDateTime(q.created_at)}
                       {q.source === 'email' && ' · z e-mailu'}
+                      {q.source === 'kalkulacka' && ' · z kalkulačky'}
                     </div>
                   </td>
                   <td className="px-4 py-3">

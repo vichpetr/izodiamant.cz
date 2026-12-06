@@ -9,6 +9,7 @@ import servicesData from '@/data/services.json';
 import { cutAreaM2 } from '@/lib/pricing';
 import { trackLead } from '@/lib/analytics';
 import Turnstile, { TURNSTILE_ENABLED } from './Turnstile';
+import { getAttribution } from '@/lib/attribution';
 
 // Ceny v calculator.json jsou sazby za m² řezné plochy (cutAreaM2 v lib/pricing –
 // stejný model používají i strukturovaná data na stránkách služeb). Plocha se
@@ -146,7 +147,7 @@ export default function PricingCalculator() {
       const response = await fetch('/api/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, turnstileToken: captchaToken }),
+        body: JSON.stringify({ ...payload, turnstileToken: captchaToken, attribution: getAttribution() }),
       });
 
       // Bez kontroly stavu hlásila kalkulačka „odesláno“ i při chybě serveru –

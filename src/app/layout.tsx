@@ -2,6 +2,7 @@ import { FACEBOOK_URL } from '@/lib/social';
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import DeferredAnalytics from "@/components/DeferredAnalytics";
+import AttributionCapture from "@/components/AttributionCapture";
 import MotionProvider from "@/components/MotionProvider";
 import WebMCP from "@/components/WebMCP";
 import regionsData from "@/data/regions.json";
@@ -201,6 +202,7 @@ export default function RootLayout({
       </head>
       <body className={`${inter.variable} antialiased font-sans`}>
         <WebMCP />
+        <AttributionCapture />
         <MotionProvider>
           {children}
         </MotionProvider>

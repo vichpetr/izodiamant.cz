@@ -51,7 +51,7 @@ async function insertId(db: JobsDb, sql: string, values: unknown[]): Promise<num
   return id;
 }
 
-async function logEvent(db: JobsDb, jobId: number, type: string, payload: unknown, actor: string | null, at?: string | null): Promise<void> {
+export async function logEvent(db: JobsDb, jobId: number, type: string, payload: unknown, actor: string | null, at?: string | null): Promise<void> {
   await db
     .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)')
     .bind(jobId, type, JSON.stringify(payload), actor, at || nowIso())

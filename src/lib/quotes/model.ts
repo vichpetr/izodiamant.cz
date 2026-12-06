@@ -79,7 +79,7 @@ export interface Quote {
   note: string | null;
   status: QuoteStatus;
   missing: string | null;
-  source: 'manual' | 'email';
+  source: 'manual' | 'email' | 'kalkulacka';
   inbox_message_id: number | null;
   pdf_key: string | null;
   pdf_generated_at: string | null;

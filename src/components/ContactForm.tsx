@@ -5,6 +5,7 @@ import { Icons } from './Icons';
 import { cn } from '@/lib/utils';
 import { trackLead } from '@/lib/analytics';
 import Turnstile, { TURNSTILE_ENABLED } from './Turnstile';
+import { getAttribution } from '@/lib/attribution';
 
 interface FormErrors {
   name?: string;
@@ -54,6 +55,7 @@ export default function ContactForm() {
           length: 0,
           price: 0,
           turnstileToken: captchaToken,
+          attribution: getAttribution(),
         }),
       });
 
