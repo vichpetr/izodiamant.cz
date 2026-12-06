@@ -63,7 +63,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, result: await pollInbox(env, { manual: true }) });
   }
 
-  // POST /mail/send { to, subject, html, replyTo?, saveToSent? } – e-maily z webu přes SMTP schránky.
+  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm? } – e-maily z webu přes SMTP schránky.
   if (method === 'POST' && url.pathname === '/mail/send') {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const isEmail = (v: unknown): v is string => typeof v === 'string' && v.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v);
@@ -78,6 +78,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       html,
       replyTo: (replyTo as string | null | undefined) || null,
       saveToSent: body.saveToSent !== false,
+      webForm: body.webForm === true,
     });
     return json({ ok: true, ...result });
   }

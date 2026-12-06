@@ -26,7 +26,18 @@ export interface BackfillCounts {
   zpravyKNabidkam: number;
   podekovani: number;
   podkladyKZakazce: number;
+  aktivitaZakazek: number;
 }
+
+/**
+ * Skutečná poslední aktivita zakázky: vznik, poslední zpráva, změna nabídky, realizace.
+ * Přenos historie dřív psal do updated_at čas běhu, takže staré zakázky vypadaly 90 dní
+ * jako živé a nové poptávky téhož člověka se k nim připojovaly.
+ */
+const ACTIVITY_SQL = `max(jobs.created_at,
+  coalesce((SELECT max(m.created_at) FROM messages m WHERE m.job_id = jobs.id AND m.status = 'ok'), jobs.created_at),
+  coalesce((SELECT max(q.updated_at) FROM quotes q WHERE q.job_id = jobs.id), jobs.created_at),
+  coalesce(jobs.realized_at, jobs.created_at))`;
 
 const DIGITS_SQL = `replace(replace(replace(replace(replace(replace(coalesce(phone, ''), ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), '/', '')`;
 
@@ -128,6 +139,7 @@ export async function backfillPreview(db: BackfillDb): Promise<BackfillCounts> {
       db,
       'SELECT count(*) AS n FROM quote_files f JOIN quotes q ON q.id = f.quote_id WHERE f.job_id IS NULL',
     ),
+    aktivitaZakazek: await count(db, `SELECT count(*) AS n FROM jobs WHERE updated_at > ${ACTIVITY_SQL}`),
   };
 }
 
@@ -147,6 +159,7 @@ export async function runBackfill(rawDb: BackfillDb, actor: string, budget = QUE
     zpravyKNabidkam: 0,
     podekovani: 0,
     podkladyKZakazce: 0,
+    aktivitaZakazek: 0,
   };
   try {
     await steps(db, actor, out, checkpoint);
@@ -243,7 +256,7 @@ async function steps(db: BackfillDb, actor: string, out: BackfillCounts, checkpo
       .bind(c.id)
       .first<{ id: number }>();
     if (!job) continue;
-    await db.prepare(`UPDATE jobs SET stage = 'hotovo', realized_at = ?, updated_at = ? WHERE id = ?`).bind(c.realized_at, now, job.id).run();
+    await db.prepare(`UPDATE jobs SET stage = 'hotovo', realized_at = ?, updated_at = max(updated_at, ?) WHERE id = ?`).bind(c.realized_at, c.realized_at, job.id).run();
     await db
       .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)')
       .bind(job.id, 'stage', JSON.stringify({ to: 'hotovo', source: 'backfill' }), actor, now)
@@ -366,4 +379,8 @@ async function steps(db: BackfillDb, actor: string, out: BackfillCounts, checkpo
     .prepare('UPDATE quote_files SET job_id = (SELECT job_id FROM quotes q WHERE q.id = quote_files.quote_id) WHERE job_id IS NULL')
     .bind()
     .run();
+
+  // 9) Poslední aktivita zakázky podle skutečných zpráv a nabídek (jen snižuje).
+  out.aktivitaZakazek = await count(db, `SELECT count(*) AS n FROM jobs WHERE updated_at > ${ACTIVITY_SQL}`);
+  await db.prepare(`UPDATE jobs SET updated_at = ${ACTIVITY_SQL} WHERE updated_at > ${ACTIVITY_SQL}`).bind().run();
 }

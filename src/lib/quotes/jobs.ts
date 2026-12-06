@@ -51,7 +51,7 @@ async function insertId(db: JobsDb, sql: string, values: unknown[]): Promise<num
   return id;
 }
 
-async function logEvent(db: JobsDb, jobId: number, type: string, payload: unknown, actor: string | null, at?: string | null): Promise<void> {
+export async function logEvent(db: JobsDb, jobId: number, type: string, payload: unknown, actor: string | null, at?: string | null): Promise<void> {
   await db
     .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)')
     .bind(jobId, type, JSON.stringify(payload), actor, at || nowIso())
@@ -240,7 +240,8 @@ export async function recordMessage(
       .prepare('UPDATE threads SET last_message_at = ?, last_direction = ? WHERE id = ? AND (last_message_at IS NULL OR last_message_at <= ?)')
       .bind(at, input.direction, thread.id, at)
       .run();
-    if (jobId) await db.prepare('UPDATE jobs SET updated_at = ? WHERE id = ?').bind(nowIso(), jobId).run();
+    // Aktivita = čas zprávy (u přenosu historie starý), nikdy ne posun dozadu.
+    if (jobId) await db.prepare('UPDATE jobs SET updated_at = ? WHERE id = ? AND updated_at < ?').bind(at, jobId, at).run();
   }
   return id;
 }

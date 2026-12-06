@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS quotes (
   note TEXT,                              -- interní poznámka (do PDF nejde)
   status TEXT NOT NULL DEFAULT 'koncept', -- koncept | ceka_na_udaje | pripraveno | vygenerovano | odeslano | prijato | odmitnuto
   missing TEXT,                           -- JSON pole chybějících údajů (u nabídek z e-mailu)
-  source TEXT NOT NULL DEFAULT 'manual',  -- manual | email
+  source TEXT NOT NULL DEFAULT 'manual',  -- manual | email | kalkulacka
   inbox_message_id INTEGER,               -- zdrojový e-mail (inbox_messages.id)
   pdf_key TEXT,                           -- klíč v R2
   pdf_generated_at TEXT,

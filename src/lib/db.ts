@@ -7,6 +7,9 @@
 import { getCfEnv } from './cfEnv';
 import { appendInquiry, findContact, normalizeEmail, type ContactMatch } from './quotes/contact';
 import { bestEffort, createJob, openJobOf, recordMessage } from './quotes/jobs';
+import { cutArea, missingInputs } from './quotes/calc';
+import { loadPricing, regionalPrice, siteConditions, transportCalcFor } from './quotes/pricing';
+import { applyAttribution, createWebQuote, recentWebJob, type Attribution, type CalculatorSpec } from './quotes/webLead';
 
 // Minimální typ D1, ať nemusíme přidávat @cloudflare/workers-types.
 interface D1Result<T> {
@@ -121,6 +124,10 @@ export async function insertLead(input: {
   project?: string | null;
   jobSize?: string | null;
   source: 'kontakt' | 'kalkulacka' | 'zednictvi';
+  /** Původ návštěvy (UTM, gclid) – uloží se k zakázce. */
+  attribution?: Attribution | null;
+  /** Z kalkulačky: založí nabídku s předvyplněnou položkou. */
+  calculator?: CalculatorSpec | null;
 }): Promise<void> {
   const db = getDB();
   if (!db) return;
@@ -148,10 +155,10 @@ export async function insertLead(input: {
         .run();
       customerId = Number(res.meta.last_row_id);
     }
-    // Model zakázky: poptávka se připojí k živé zakázce téhož člověka, jinak založí novou.
-    await bestEffort('poptávka z webu', async () => {
+    // Model zakázky: každá poptávka z webu je nová zakázka (klient jich může mít víc).
+    const jobId = await bestEffort('poptávka z webu', async () => {
       const jobId =
-        (await openJobOf(db, customerId)) ??
+        (await recentWebJob(db, customerId, input.source)) ??
         (await createJob(db, { customerId, title: SOURCE_TITLE[input.source], stage: 'poptavka', source: input.source, createdBy: 'system' }));
       await recordMessage(db, {
         jobId,
@@ -164,10 +171,57 @@ export async function insertLead(input: {
         matchRule: 'web',
         createdBy: 'system',
       });
+      return jobId;
     });
+    if (jobId) {
+      await bestEffort('původ poptávky', () => applyAttribution(db, jobId, input.attribution ?? null));
+      const spec = input.calculator;
+      if (spec) await bestEffort('nabídka z kalkulačky', () => createCalculatorQuote(db, jobId, customerId, input, spec));
+    }
   } catch (err) {
     console.warn('insertLead selhal (D1):', err instanceof Error ? err.message : String(err));
   }
+}
+
+/** Nabídka z kalkulačky: materiál, technologie a rozměry, cena z ceníku v adminu. */
+async function createCalculatorQuote(
+  db: D1Database,
+  jobId: number,
+  customerId: number,
+  lead: { name: string; email?: string | null; phone?: string | null; project?: string | null; jobSize?: string | null },
+  spec: CalculatorSpec,
+): Promise<void> {
+  const pricing = await loadPricing(db);
+  const area = cutArea(spec.lengthM, spec.thicknessCm);
+  const items = spec.technology && area
+    ? [{ position: 0, technology: spec.technology, length_m: spec.lengthM, thickness_cm: spec.thicknessCm, area_m2: area, price_per_m2: regionalPrice(pricing, spec.technology, null) }]
+    : [];
+  const transportCalc = JSON.stringify(transportCalcFor(pricing, null));
+  const draft = {
+    client_name: lead.name,
+    client_email: lead.email || null,
+    client_phone: lead.phone || null,
+    site_address: null,
+    city: null,
+    mode: 'kombinace' as const,
+    transport_price: 0,
+    distance_km: null,
+    transport_calc: transportCalc,
+  };
+  const missing = missingInputs(draft, items);
+  if (!spec.technology) missing.push('technologie (v kalkulačce nevybrána)');
+  await createWebQuote(db, jobId, {
+    customerId,
+    clientName: lead.name,
+    clientEmail: lead.email || null,
+    clientPhone: lead.phone || null,
+    spec,
+    items,
+    transportCalc,
+    conditions: JSON.stringify(siteConditions(pricing, spec.technology ? [spec.technology] : [])),
+    missing: [...new Set(missing)],
+    note: ['Z kalkulačky na webu.', lead.jobSize && `Odhad zákazníkovi: ${lead.jobSize}`, lead.project].filter(Boolean).join('\n'),
+  });
 }
 
 /**
