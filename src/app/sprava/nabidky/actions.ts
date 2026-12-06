@@ -19,7 +19,7 @@ import {
   setQuoteStatus,
   type QuoteFormFields,
 } from '@/lib/quotesDb';
-import { callQuotesWorker } from '@/lib/quotesWorker';
+import { aiFieldScores, callQuotesWorker, sendAiFeedback } from '@/lib/quotesWorker';
 import {
   RELEVANCE_ORDER,
   RELEVANT,
@@ -196,7 +196,10 @@ export async function saveQuoteAction(_prev: ActionState, formData: FormData): P
     } catch {
       /* bez štítků se nic nerozbije */
     }
-    const { missing } = await saveQuote(id, fields, items, sources);
+    const { missing, aiFields } = await saveQuote(id, fields, items, sources);
+    // Přepsané údaje od AI hlásíme hned; ponechané až při generování (tehdy je člověk potvrdil).
+    const generating = formData.get('intent') === 'generate' && missing.length === 0;
+    if (!generating) await sendAiFeedback(aiFieldScores(id, aiFields, false));
 
     if (formData.get('intent') === 'generate') {
       if (missing.length) {
@@ -207,6 +210,7 @@ export async function saveQuoteAction(_prev: ActionState, formData: FormData): P
         method: 'POST',
         admin,
       });
+      await sendAiFeedback(aiFieldScores(id, aiFields, true));
       revalidatePath(PATH);
       const what = res.vykazCount ? `PDF + ${res.vykazCount === 1 ? 'vyplněný výkaz' : `${res.vykazCount} vyplněné výkazy`}` : 'PDF';
       return {
@@ -285,6 +289,20 @@ export async function setRelevanceAction(_prev: ActionState, formData: FormData)
     const relevance = RELEVANCE_ORDER.includes(raw as Relevance) ? (raw as Relevance) : null;
     const file = await setFileRelevance(fileId, relevance);
     if (!file) return { ok: false, message: 'Soubor nenalezen.' };
+    if (file.relevance) {
+      // Přehlasování relevance = AI se spletla (0); návrat k hodnocení AI = souhlas (1).
+      const agrees = !relevance || relevance === file.relevance;
+      await sendAiFeedback([
+        {
+          id: `soubor-${file.id}-relevance`,
+          name: 'ai_relevance_prilohy',
+          value: agrees ? 1 : 0,
+          quoteId: file.quote_id,
+          comment: `AI: ${file.relevance}${relevance ? `, člověk: ${relevance}` : ''} (${file.filename})`,
+          metadata: { ai: file.relevance, human: relevance, docKind: file.doc_kind },
+        },
+      ]);
+    }
     const effective = effectiveRelevance(file);
     let message = relevance ? 'Relevance změněna.' : 'Vráceno na hodnocení AI.';
     if (!file.analysis && effective && RELEVANT.includes(effective)) {
@@ -402,7 +420,15 @@ export async function setStatusAction(_prev: ActionState, formData: FormData): P
 export async function deleteQuoteAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
     const admin = await requireAdmin();
-    const keys = await deleteQuote(quoteId(formData));
+    const id = quoteId(formData);
+    const before = await getDB()?.prepare('SELECT source, status FROM quotes WHERE id = ?').bind(id).first<{ source: string | null; status: string }>();
+    const keys = await deleteQuote(id);
+    if (before?.source === 'email' && !['odeslano', 'prijato', 'odmitnuto'].includes(before.status)) {
+      // Nabídka z e-mailu smazaná bez odeslání – signál, že třídění pošty poptávku nejspíš vyhodnotilo špatně.
+      await sendAiFeedback([
+        { id: `nabidka-${id}-smazana`, name: 'ai_poptavka_smazana', value: 1, quoteId: id, comment: `smazáno ve stavu ${before.status}`, metadata: { status: before.status } },
+      ]);
+    }
     if (keys.length) {
       await callQuotesWorker('/files/delete', {
         method: 'POST',

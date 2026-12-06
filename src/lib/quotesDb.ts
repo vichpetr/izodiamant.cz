@@ -153,7 +153,7 @@ export async function saveQuote(
   fields: QuoteFormFields,
   items: QuoteItem[],
   clientSources: Record<string, string> | null = null,
-): Promise<{ missing: string[] }> {
+): Promise<{ missing: string[]; aiFields: AiFieldReview }> {
   const db = requireDB();
   const current = await db.prepare('SELECT * FROM quotes WHERE id = ?').bind(id).first<Quote>();
   if (!current) throw new Error('Nabídka neexistuje.');
@@ -186,6 +186,16 @@ export async function saveQuote(
   const itemsJustApplied = clientSources && clientSources.items !== parseSources(current.field_sources).items;
   if (sources.items && !itemsJustApplied && areas(oldItems.results) !== areas(items)) delete sources.items;
 
+  // Údaje od AI, které uživatel přepsal (štítek zmizel) – zpětná vazba do Langfuse.
+  const before = parseSources(current.field_sources);
+  const aiFields: AiFieldReview = { kept: {}, corrected: {} };
+  for (const [key, label] of Object.entries(before)) {
+    if (typeof label !== 'string') continue;
+    if (sources[key]) aiFields.kept[key] = sources[key];
+    else aiFields.corrected[key] = label;
+  }
+  for (const [key, label] of Object.entries(sources)) if (!before[key]) aiFields.kept[key] = label;
+
   const entries = Object.entries(fields);
   await db.batch([
     db
@@ -198,7 +208,13 @@ export async function saveQuote(
         .bind(id, position, item.technology, item.length_m ?? null, item.thickness_cm ?? null, item.area_m2, item.price_per_m2),
     ),
   ]);
-  return { missing };
+  return { missing, aiFields };
+}
+
+/** Pole nabídky vyplněná AI (klíč → odkud, např. „e-mail“ / „příloha: plan.pdf“) – ponechaná a přepsaná člověkem. */
+export interface AiFieldReview {
+  kept: Record<string, string>;
+  corrected: Record<string, string>;
 }
 
 export function parseSources(raw: string | null): Record<string, string> {

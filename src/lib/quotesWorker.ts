@@ -69,6 +69,49 @@ export async function rawQuotesWorker(path: string, init: RequestInit & { admin?
   return service.fetch(`https://quotes.internal${path}`, { ...rest, headers });
 }
 
+export interface AiFeedbackScore {
+  /** Stabilní id – nové skóre se stejným id v Langfuse přepíše staré. */
+  id: string;
+  name: string;
+  value: number;
+  quoteId: number;
+  comment?: string | null;
+  metadata?: Record<string, string | number | boolean | null>;
+}
+
+/**
+ * Zpětná vazba k výstupům AI (Langfuse skóre přes quotes-worker). Je to jen evidence:
+ * bez bindingu nebo při chybě se tiše nic nestane, akce uživatele nesmí spadnout.
+ */
+export async function sendAiFeedback(scores: AiFeedbackScore[]): Promise<void> {
+  if (!scores.length || !getService()) return;
+  try {
+    await rawQuotesWorker('/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scores }),
+    });
+  } catch (err) {
+    console.warn('Zpětná vazba AI se neodeslala:', err instanceof Error ? err.message : err);
+  }
+}
+
+/** Skóre „AI údaj ponechán“ (1) / „přepsán člověkem“ (0) pro pole nabídky; id = nabídka + pole. */
+export function aiFieldScores(quoteId: number, review: { kept: Record<string, string>; corrected: Record<string, string> }, includeKept: boolean): AiFeedbackScore[] {
+  const score = (field: string, label: string, value: number): AiFeedbackScore => ({
+    id: `nabidka-${quoteId}-pole-${field}`,
+    name: 'ai_udaj_ponechan',
+    value,
+    quoteId,
+    comment: `${field} (${label})`,
+    metadata: { field, source: label.startsWith('e-mail') ? 'email' : 'priloha' },
+  });
+  return [
+    ...Object.entries(review.corrected).map(([field, label]) => score(field, label, 0)),
+    ...(includeKept ? Object.entries(review.kept).map(([field, label]) => score(field, label, 1)) : []),
+  ];
+}
+
 export async function getWorkerStatus(): Promise<WorkerStatus | null> {
   if (!getService()) return null;
   try {
