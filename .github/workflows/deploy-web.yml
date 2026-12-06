@@ -23,7 +23,12 @@ on:
       - '.github/workflows/deploy-logo-manual.yml'
   schedule:
     - cron: '10 4 * * *'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      recreate_preview:
+        description: 'Preview větve nejdřív smazat a založit znovu (převezme secrety z base-config)'
+        type: boolean
+        default: false
 
 concurrency:
   group: web-${{ github.ref == 'refs/heads/master' && 'production' || github.ref }}
@@ -90,6 +95,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BRANCH: ${{ github.ref_name }}
+          RECREATE_PREVIEW: ${{ inputs.recreate_preview || false }}
         # opennextjs-cloudflare deploy/upload = wrangler deploy / versions upload + naplnění cache
         # předrenderovaných stránek (bez něj by se každá SSG stránka renderovala při požadavku).
         run: |
@@ -99,6 +105,11 @@ jobs:
             # Název Preview = větev: malá písmena, jen [a-z0-9-], max. 30 znaků.
             PREVIEW=$(echo "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//' | cut -c1-30 | sed -E 's/-+$//')
             echo "PREVIEW=$PREVIEW" >> "$GITHUB_ENV"
+            # Secrety z `wrangler preview base-config` dostane jen nově založený Preview,
+            # další nasazení drží secrety předchozí verze. Ruční běh s recreate_preview to srovná.
+            if [ "$RECREATE_PREVIEW" = true ]; then
+              npx wrangler preview delete --name "$PREVIEW" --skip-confirmation || echo "Preview $PREVIEW neexistoval."
+            fi
             # Build už proběhl v předchozím kroku, `wrangler preview` jen nahraje .open-next.
             npx wrangler preview --name "$PREVIEW" --message "$GITHUB_SHA" --json > "$RUNNER_TEMP/preview-output.txt"
             sed -n '/^{/,$p' "$RUNNER_TEMP/preview-output.txt" > "$RUNNER_TEMP/preview.json"

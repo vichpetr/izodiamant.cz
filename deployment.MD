@@ -128,7 +128,11 @@ npx wrangler preview base-config secret put <NÁZEV>          # všechny budouc�
 npx wrangler preview secret put <NÁZEV> --name <větev>       # jen jeden konkrétní Preview
 ```
 Preview mají vlastní sadu secretů – produkční se do nich nepropisují. Base config platí pro
-Preview, které vzniknou později, takže ho nastavte dřív, než pustíte první větev.
+Preview, které vzniknou později, takže ho nastavte dřív, než pustíte první větev. Už
+existující Preview si nový secret nevezme ani při dalším nasazení – spusťte ručně workflow
+*Deploy Web (Workers)* na dané větvi se zaškrtnutým `recreate_preview` (Preview smaže a
+založí znovu; preview D1 zůstane). Každou adresu Preview, na které se má jít přihlásit, je
+navíc nutné přidat do redirect URI Google OAuth klienta (Google nebere zástupné znaky).
 
 `ADMIN_EMAILS` (povolené Google účty, čárkami) **není secret** – je v `wrangler.toml` → `[vars]` a `[previews.vars]`; přidání správce = úprava tam a deploy (hodnotu z dashboardu by deploy přepsal).
 
