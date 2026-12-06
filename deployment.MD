@@ -503,6 +503,11 @@ metadata `field`, `source` email/priloha), `ai_relevance_prilohy` (0 = relevance
 1 = vráceno na hodnocení AI) a `ai_poptavka_smazana` (nabídka z e-mailu smazaná bez odeslání).
 V Langfuse z nich jde sledovat přesnost podle úlohy a modelu. Chyba odeslání akci v adminu neshodí.
 
+**Verze promptů.** Každé volání nese v metadatech `prompt` (klíč z registru) a `promptVersion`
+– SHA-256 otisk složeného promptu (8 znaků, `promptFingerprint()` v `src/lib/quotes/prompts.ts`).
+Stejný otisk ukazuje `/sprava/prompty` u každého promptu (`#a1b2c3d4`), takže v Langfuse jde
+filtrovat a porovnat výsledky před a po úpravě. Správa promptů zůstává v adminu (D1 `ai_prompts`).
+
 ```bash
 cd quotes-worker
 npx wrangler secret put LANGFUSE_PUBLIC_KEY                 # pk-lf-… z Langfuse (Settings → API Keys)

@@ -141,7 +141,7 @@ export async function analyzePlan(
   quoteId: number,
 ): Promise<PlanAnalysis> {
   // `think` platí jen pro zálohu na Workers AI (Gemma) – komerční modely ho ignorují.
-  const call = { task: 'extract' as const, system: await getSystemPrompt(env, 'plan'), think: true, quoteId };
+  const call = { task: 'extract' as const, prompt: 'plan' as const, system: await getSystemPrompt(env, 'plan'), think: true, quoteId };
   const userText = `Podklad: ${file.name}.${hint ? `\nPokyn od rozpočtáře: ${hint}` : ''}`;
 
   let raw: Record<string, unknown>;

@@ -257,6 +257,7 @@ export async function draftEmailText(
   try {
     const raw = await runJson<{ subject?: unknown; body?: unknown }>(env, {
       task: 'text',
+      prompt: 'email',
       quoteId: quote.id,
       system: await getSystemPrompt(env, 'email'),
       user: `Klient: ${quote.client_name}
@@ -286,6 +287,7 @@ ${priceSummary(quote, items)}${quote.intro?.trim() ? `\nÚvodní text v PDF (e-m
 export async function rewriteIntro(env: Env, quote: Quote, items: QuoteItem[], draft: string): Promise<string> {
   const text = await runText(env, {
     task: 'text',
+    prompt: 'intro',
     quoteId: quote.id,
     maxTokens: 1500,
     system: await getSystemPrompt(env, 'intro'),

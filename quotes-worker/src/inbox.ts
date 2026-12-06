@@ -282,6 +282,7 @@ export async function handleEmail(
 
   const extracted = await runJson<Extracted>(env, {
     task: 'triage',
+    prompt: 'triage',
     system: await getSystemPrompt(env, 'triage'),
     user: `Od: ${fromName ?? ''} <${fromEmail}>\nPředmět: ${subject}\nPřílohy: ${attachments.map((a) => a.filename).join(', ') || 'žádné'}\n\n--- TEXT E-MAILU ---\n${text}\n--- KONEC ---`,
   });
