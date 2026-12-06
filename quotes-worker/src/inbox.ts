@@ -14,6 +14,7 @@
 
 import PostalMime, { type Email as ParsedEmail } from 'postal-mime';
 import type { ImapFlow } from 'imapflow';
+import { findContact } from '../../src/lib/quotes/contact';
 import { computeTotals, cutArea, missingInputs, recommendedTechnology, suggestedPricePerM2 } from '../../src/lib/quotes/calc';
 import { detectRegion, loadPricing, regionDistance, siteConditions, transportCalcFor } from '../../src/lib/quotes/pricing';
 import { SPREADSHEET_TYPES, isTechnology, type QuoteItem, type TechnologyId } from '../../src/lib/quotes/model';
@@ -374,10 +375,8 @@ async function createQuoteFromEmail(
   const transportCalc = JSON.stringify(transportCalcFor(pricing, region));
   const mode = uniqueTech.length > 1 ? 'varianty' : 'kombinace';
 
-  // Zákazník do CRM (stejná tabulka jako /sprava), existující podle e-mailu použijeme.
-  let customer = await env.DB.prepare('SELECT id FROM customers WHERE lower(email) = ? ORDER BY created_at DESC LIMIT 1')
-    .bind(fromEmail)
-    .first<{ id: number }>();
+  // Zákazník do CRM (stejná tabulka jako /sprava), existující podle e-mailu, jinak telefonu použijeme.
+  let customer: { id: number } | null = await findContact(env.DB, { email: fromEmail, phone });
   if (!customer) {
     const res = await env.DB.prepare(
       `INSERT INTO customers (name, email, phone, project, job_size, source, created_at, created_by) VALUES (?, ?, ?, ?, ?, 'email', ?, 'system')`,
