@@ -39,7 +39,23 @@ routes = [
 directory = ".open-next/assets"
 binding = "ASSETS"
 
+# Logy a Issues (detekce chyb) v dashboardu Workers – stejné jako u Preview níže.
 [observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = false
+head_sampling_rate = 1
+persist = true
+
+[observability.issues]
 enabled = true
 
 [vars]
@@ -55,7 +71,7 @@ binding = "QUOTES"
 service = "izodiamant-quotes"
 
 # Rate limit stránek na jednoho klienta (src/lib/rateLimit.ts, volá src/middleware.ts).
-# Mimo produkci binding není – kód pak nic neomezuje.
+# Preview má vlastní binding se stejným limitem ([[previews.ratelimits]]).
 [[ratelimits]]
 name = "RATE_LIMITER"
 namespace_id = "1001"
@@ -71,6 +87,21 @@ ADMIN_EMAILS = "vichpetr@gmail.com,lcervenak843@gmail.com,vaclavropek31@gmail.co
 
 [previews.observability]
 enabled = true
+head_sampling_rate = 1
+
+[previews.observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[previews.observability.traces]
+enabled = false
+head_sampling_rate = 1
+persist = true
+
+[previews.observability.issues]
+enabled = true
 
 [[previews.d1_databases]]
 binding = "DB"
@@ -82,3 +113,9 @@ database_id = "fb43aba4-c91a-4d90-8758-e473815ddee1"
 [[previews.services]]
 binding = "QUOTES"
 service = "izodiamant-quotes-preview"
+
+# Stejný rate limit jako produkce (src/lib/rateLimit.ts), ať se Preview chová stejně.
+[[previews.ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 200, period = 60 }
