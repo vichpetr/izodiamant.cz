@@ -5,6 +5,7 @@
 // (prázdný seznam), aby web nespadl. Zápisy (insertLead) jsou best-effort.
 
 import { getCfEnv } from './cfEnv';
+import { appendInquiry, findContact, normalizeEmail, type ContactMatch } from './quotes/contact';
 
 // Minimální typ D1, ať nemusíme přidávat @cloudflare/workers-types.
 interface D1Result<T> {
@@ -32,6 +33,7 @@ export interface Customer {
   realized_at: string | null;    // datum realizace zakázky
   created_at: string;
   created_by: string | null;
+  last_contact_at?: string | null; // poslední další poptávka téhož člověka (NULL = jen ta první)
   last_email_at?: string | null;
   last_email_status?: string | null;
   last_email_by?: string | null;   // kdo odeslal poslední poděkování
@@ -59,7 +61,52 @@ export function isDbAvailable(): boolean {
   return getDB() !== null;
 }
 
-/** Best-effort zápis poptávky z webu (kontaktní formulář / kalkulačka). Nikdy nevyhodí. */
+const SOURCE_LABEL: Record<string, string> = {
+  kontakt: 'Další poptávka (kontaktní formulář)',
+  kalkulacka: 'Další poptávka (kalkulačka)',
+  zednictvi: 'Další poptávka (zednické práce)',
+  manual: 'Doplněno ručně',
+};
+
+/**
+ * Doplní existujícího zákazníka o údaje z další poptávky: prázdná pole vyplní, popis
+ * zakázky připojí (nepřepíše) a zaznamená čas posledního kontaktu. Jméno nemění.
+ */
+async function mergeIntoCustomer(
+  db: D1Database,
+  match: ContactMatch,
+  input: { email?: string | null; phone?: string | null; project?: string | null; jobSize?: string | null; realized_at?: string | null },
+  source: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+  const label = SOURCE_LABEL[source] ?? 'Další poptávka';
+  let project = appendInquiry(match.project, input.project, label, now);
+  // Jiný kontakt téhož člověka (druhý e-mail / telefon) neztratíme – zatím do popisu.
+  const otherEmail = normalizeEmail(input.email);
+  if (otherEmail && match.email && normalizeEmail(match.email) !== otherEmail) {
+    project = appendInquiry(project, `Další e-mail: ${input.email!.trim()}`, label, now);
+  }
+  const values = [
+    match.email || input.email || null,
+    match.phone || input.phone || null,
+    project,
+    match.job_size || input.jobSize || null,
+    match.realized_at || input.realized_at || null,
+  ];
+  const base = 'UPDATE customers SET email = ?, phone = ?, project = ?, job_size = ?, realized_at = ?';
+  try {
+    await db.prepare(`${base}, last_contact_at = ? WHERE id = ?`).bind(...values, now, match.id).run();
+  } catch (err) {
+    // Sloupec přidává migrace 2026-12-06-crm-model.sql; web se může nasadit dřív než ona.
+    if (!/no such column/i.test(err instanceof Error ? err.message : String(err))) throw err;
+    await db.prepare(`${base} WHERE id = ?`).bind(...values, match.id).run();
+  }
+}
+
+/**
+ * Best-effort zápis poptávky z webu (kontaktní formulář / kalkulačka). Nikdy nevyhodí.
+ * Známého člověka (stejný e-mail, jinak telefon) nezakládá znovu, jen ho doplní.
+ */
 export async function insertLead(input: {
   name: string;
   email?: string | null;
@@ -71,6 +118,11 @@ export async function insertLead(input: {
   const db = getDB();
   if (!db) return;
   try {
+    const match = await findContact(db, input);
+    if (match) {
+      await mergeIntoCustomer(db, match, input, input.source);
+      return;
+    }
     await db
       .prepare(
         `INSERT INTO customers (name, email, phone, project, job_size, source, created_at, created_by)
@@ -91,7 +143,10 @@ export async function insertLead(input: {
   }
 }
 
-/** Ruční přidání zákazníka z admin UI. */
+/**
+ * Ruční přidání zákazníka z admin UI. Když už člověk v evidenci je (e-mail, jinak
+ * telefon), doplní se a vrátí se jeho id s `existing` – nový záznam nevzniká.
+ */
 export async function addCustomer(input: {
   name: string;
   email?: string | null;
@@ -100,9 +155,14 @@ export async function addCustomer(input: {
   jobSize?: string | null;
   realized_at?: string | null;
   createdBy: string;
-}): Promise<number> {
+}): Promise<{ id: number; existing: ContactMatch | null }> {
   const db = getDB();
   if (!db) throw new Error('Databáze není dostupná (chybí binding DB).');
+  const match = await findContact(db, input);
+  if (match) {
+    await mergeIntoCustomer(db, match, input, 'manual');
+    return { id: match.id, existing: match };
+  }
   const res = await db
     .prepare(
       `INSERT INTO customers (name, email, phone, project, job_size, source, realized_at, created_at, created_by)
@@ -119,7 +179,7 @@ export async function addCustomer(input: {
       input.createdBy,
     )
     .run();
-  return Number(res.meta.last_row_id);
+  return { id: Number(res.meta.last_row_id), existing: null };
 }
 
 /** Seznam zákazníků + stav posledního odeslaného e-mailu. */
@@ -137,7 +197,9 @@ export async function listCustomers(): Promise<Customer[]> {
        LIMIT 500`,
     )
     .all<Customer>();
-  return results;
+  // Kdo poptal znovu, patří nahoru. Řazení v JS, ať dotaz funguje i před migrací last_contact_at.
+  const activity = (c: Customer) => (c.last_contact_at && c.last_contact_at > c.created_at ? c.last_contact_at : c.created_at);
+  return results.sort((a, b) => activity(b).localeCompare(activity(a)));
 }
 
 export async function getCustomer(id: number): Promise<Customer | null> {
@@ -149,7 +211,12 @@ export async function getCustomer(id: number): Promise<Customer | null> {
 export async function deleteCustomer(id: number): Promise<void> {
   const db = getDB();
   if (!db) throw new Error('Databáze není dostupná.');
-  await db.prepare(`DELETE FROM customers WHERE id = ?`).bind(id).run();
+  // email_log.customer_id nemá ON DELETE – bez odpojení by smazání zákazníka
+  // s odeslaným poděkováním spadlo na cizím klíči. Záznam v logu zůstane (adresa, předmět).
+  await db.batch([
+    db.prepare(`UPDATE email_log SET customer_id = NULL WHERE customer_id = ?`).bind(id),
+    db.prepare(`DELETE FROM customers WHERE id = ?`).bind(id),
+  ]);
 }
 
 /** Doplnění/změna data realizace u existujícího zákazníka (lead → hotová zakázka). */

@@ -32,6 +32,7 @@ import {
   type Relevance,
 } from '@/lib/quotes/model';
 import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
+import { findContact } from '@/lib/quotes/contact';
 import { isRegion, parsePricing, parseTransportCalc } from '@/lib/quotes/pricing';
 import { isValidEmail } from '@/lib/validators';
 import type { ActionState } from '../ActionForm';
@@ -93,16 +94,13 @@ export async function createQuoteAction(_prev: ActionState, formData: FormData):
       if (email && !isValidEmail(email)) return { ok: false, message: 'E-mail nemá platný formát.' };
       // Nový klient rovnou i do evidence zákazníků, ať je nabídka svázaná s CRM.
       if (formData.get('add_to_crm') === 'on') {
-        linkedCustomer = await addCustomer({ name, email, phone, project: 'Cenová nabídka', createdBy: admin });
+        linkedCustomer = (await addCustomer({ name, email, phone, project: 'Cenová nabídka', createdBy: admin })).id;
       }
     }
 
-    if (!linkedCustomer && email) {
-      const row = await getDB()
-        ?.prepare('SELECT id FROM customers WHERE lower(email) = lower(?) ORDER BY created_at DESC LIMIT 1')
-        .bind(email)
-        .first<{ id: number }>();
-      linkedCustomer = row?.id ?? null;
+    if (!linkedCustomer && (email || phone)) {
+      const db = getDB();
+      linkedCustomer = db ? ((await findContact(db, { email, phone }))?.id ?? null) : null;
     }
 
     id = await createQuote({ customerId: linkedCustomer, clientName: name!, clientEmail: email, clientPhone: phone, createdBy: admin });

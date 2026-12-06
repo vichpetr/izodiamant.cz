@@ -43,9 +43,12 @@ export default function CustomerTable({
 
   const filtered = useMemo(() => {
     return customers.filter((c) => {
-      const created = (c.created_at || '').slice(0, 10);
-      if (createdFrom && created < createdFrom) return false;
-      if (createdTo && created > createdTo) return false;
+      // Člověk, který poptal znovu, se ve filtru ukáže i podle data poslední poptávky.
+      const inRange = (iso?: string | null) => {
+        const d = (iso || '').slice(0, 10);
+        return !!d && (!createdFrom || d >= createdFrom) && (!createdTo || d <= createdTo);
+      };
+      if ((createdFrom || createdTo) && !inRange(c.created_at) && !inRange(c.last_contact_at)) return false;
 
       const rz = (c.realized_at || '').slice(0, 10);
       if (realizedFrom && (!rz || rz < realizedFrom)) return false;
@@ -163,7 +166,12 @@ export default function CustomerTable({
                     {!c.email && !c.phone && '—'}
                   </td>
                   <td className="py-4 pr-4 text-neutral-dark/70 whitespace-nowrap">{c.job_size || '—'}</td>
-                  <td className="py-4 pr-4 text-neutral-dark/60 whitespace-nowrap">{fmt(c.created_at)}</td>
+                  <td className="py-4 pr-4 text-neutral-dark/60 whitespace-nowrap">
+                    {fmt(c.created_at)}
+                    {c.last_contact_at && c.last_contact_at > c.created_at && (
+                      <div className="text-xs text-primary-ink">znovu poptal {fmt(c.last_contact_at)}</div>
+                    )}
+                  </td>
                   <td className="py-4 pr-4">
                     {/* Datum realizace lze doplnit/změnit i dodatečně (lead → hotová zakázka). */}
                     <ActionForm action={updateRealizedAtAction} className="flex items-center gap-1">

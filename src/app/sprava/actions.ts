@@ -43,7 +43,7 @@ export async function addCustomerAction(_prev: ActionState, formData: FormData):
     if (!isValidPhone(phone)) return { ok: false, message: 'Telefon musí mít 9 číslic, volitelně s předvolbou (např. +420).' };
     if (realized && !isValidDate(realized)) return { ok: false, message: 'Datum realizace nemá platný formát.' };
 
-    await addCustomer({
+    const { existing } = await addCustomer({
       name,
       email,
       phone,
@@ -53,6 +53,10 @@ export async function addCustomerAction(_prev: ActionState, formData: FormData):
       createdBy: admin,
     });
     revalidatePath('/sprava');
+    if (existing) {
+      const by = existing.matchedBy === 'email' ? 'stejný e-mail' : 'stejný telefon';
+      return { ok: true, message: `„${existing.name}" už v evidenci je (${by}), doplnil jsem chybějící údaje.` };
+    }
     return { ok: true, message: `Zákazník „${name}" uložen.` };
   } catch (err) {
     return fail(err);

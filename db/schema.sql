@@ -11,7 +11,14 @@ CREATE TABLE IF NOT EXISTS customers (
   source TEXT NOT NULL DEFAULT 'manual',  -- 'manual' | 'kontakt' | 'kalkulacka'
   realized_at TEXT,           -- datum realizace (volitelné, ISO)
   created_at TEXT NOT NULL,   -- ISO čas vzniku záznamu
-  created_by TEXT             -- e-mail admina, nebo 'system' u automatických poptávek
+  created_by TEXT,            -- e-mail admina, nebo 'system' u automatických poptávek
+  -- Model zakázky (crm/model-zakazky). U existující DB je přidává db/migrations/2026-12-06-crm-model.sql.
+  last_contact_at TEXT,       -- poslední další poptávka téhož člověka (insertLead ho nezakládá znovu)
+  organization_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
+  email_norm TEXT,            -- lower(trim(email)); doplní backfill (crm/backfill-zakazek)
+  phone_norm TEXT,            -- posledních 9 číslic telefonu (src/lib/quotes/contact.ts phoneKey)
+  merged_into_id INTEGER REFERENCES customers(id) ON DELETE SET NULL, -- sloučený duplikát → hlavní záznam
+  updated_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_customers_created_at ON customers(created_at DESC);
@@ -29,6 +36,123 @@ CREATE TABLE IF NOT EXISTS email_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_email_log_sent_at ON email_log(sent_at DESC);
+
+-- ─── Model zakázky (crm/model-zakazky) ─────────────────────────────────────
+-- Fáze „expand“: tabulky existují, kód do nich zatím nepíše (crm/zapis-zakazek),
+-- historii přenese crm/backfill-zakazek. Návrh: https://claude.ai/artifact/QRWq8Q8sisskboopqGAwAg
+
+-- Firma / SVJ / obec, ke které patří víc kontaktů. Soukromá osoba firmu nemá.
+CREATE TABLE IF NOT EXISTS organizations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  ico TEXT,
+  domain TEXT,                            -- e-mailová doména firmy (ne freemail), pro přiřazení kolegů
+  kind TEXT NOT NULL DEFAULT 'firma',     -- firma | svj | obec | jine
+  note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_organizations_domain ON organizations(domain);
+
+-- Další e-maily a telefony téhož kontaktu (manžel, firemní adresa…).
+CREATE TABLE IF NOT EXISTS contact_identities (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,                     -- email | phone
+  value_norm TEXT NOT NULL,               -- normalizovaná hodnota (contact.ts)
+  source TEXT,                            -- odkud: web, email, manual, merge
+  created_at TEXT NOT NULL,
+  UNIQUE (kind, value_norm)
+);
+
+CREATE INDEX IF NOT EXISTS idx_contact_identities_customer ON contact_identities(customer_id);
+
+-- Zakázka: objekt + konverzace + nabídky + realizace + hodnocení. Kontakt jich může mít víc.
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  organization_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
+  title TEXT,
+  site_address TEXT,
+  city TEXT,
+  region TEXT,
+  stage TEXT NOT NULL DEFAULT 'poptavka', -- poptavka | podklady | nabidka | odeslano | prijato | realizace | hotovo | hodnoceni | odmitnuto | dotaz
+  value_czk INTEGER,
+  realized_at TEXT,
+  review_status TEXT,                     -- nevyzadano | vyzadano | kliknuto | napsano | odmitl
+  owner TEXT,
+  lost_reason TEXT,
+  next_step TEXT,
+  next_step_at TEXT,
+  source TEXT NOT NULL DEFAULT 'manual',  -- manual | kontakt | kalkulacka | zednictvi | email
+  utm_source TEXT,
+  utm_medium TEXT,
+  utm_campaign TEXT,
+  gclid TEXT,
+  landing_page TEXT,
+  created_at TEXT NOT NULL,
+  created_by TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_customer ON jobs(customer_id);
+CREATE INDEX IF NOT EXISTS idx_jobs_stage ON jobs(stage, updated_at DESC);
+
+-- Vlákno konverzace. job_id NULL = zpráva čeká ve frontě „K zařazení“.
+CREATE TABLE IF NOT EXISTS threads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  root_message_id TEXT,                   -- RFC 5322 Message-ID první zprávy
+  subject_norm TEXT,                      -- předmět bez Re:/Odp:/Fwd:
+  last_message_at TEXT,
+  last_direction TEXT,                    -- in | out („čeká na naši odpověď“ = in)
+  status TEXT NOT NULL DEFAULT 'open',    -- open | closed
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_threads_job ON threads(job_id, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS idx_threads_root ON threads(root_message_id);
+
+-- Jedna osa zpráv: nahradí quote_messages, email_log a obsah inbox_messages (crm/contract-stare-tabulky).
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id INTEGER REFERENCES threads(id) ON DELETE SET NULL,
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  direction TEXT NOT NULL,                -- in | out | internal
+  kind TEXT NOT NULL,                     -- poptavka | odpoved | nabidka | podekovani | pripominka | koncept | interni
+  message_id TEXT UNIQUE,                 -- RFC 5322 Message-ID (NULL u interních poznámek)
+  in_reply_to TEXT,
+  references_ids TEXT,                    -- hlavička References (mezerou oddělená ID)
+  from_email TEXT,
+  from_name TEXT,
+  to_email TEXT,
+  subject TEXT,
+  body_text TEXT,
+  ai_label TEXT,                          -- doplneni | souhlas | odmitnuti | termin | dotaz | reklamace
+  match_rule TEXT,                        -- které pravidlo zprávu přiřadilo (hlavicky | cislo_nabidky | odesilatel | ai | rucne)
+  match_confidence REAL,
+  status TEXT NOT NULL DEFAULT 'ok',      -- ok | error
+  error TEXT,
+  created_at TEXT NOT NULL,
+  created_by TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_job ON messages(job_id, created_at DESC);
+
+-- Historie zakázky: změny stavu, verze PDF, sloučení kontaktů. Zdroj pro konverzní metriky.
+CREATE TABLE IF NOT EXISTS job_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,                     -- stage | quote_version | merge | review | note
+  payload TEXT,                           -- JSON
+  actor TEXT,                             -- e-mail admina nebo 'system'
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_job_events_job ON job_events(job_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_job_events_type ON job_events(type, created_at DESC);
 
 -- ─── Cenové nabídky (/sprava/nabidky + quotes-worker) ───────────────────────
 -- Klient je ve snapshotu (client_*), aby nabídka zůstala čitelná i po úpravě nebo
@@ -65,6 +189,7 @@ CREATE TABLE IF NOT EXISTS quotes (
   email_body TEXT,
   email_version INTEGER,                  -- verze PDF k odeslání (NULL = poslední)
   field_sources TEXT,                     -- JSON {pole: "odkud"} – původ údajů z AI (e-mail, plánek…)
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL, -- zakázka (model zakázky, zatím se nevyplňuje)
   created_at TEXT NOT NULL,
   created_by TEXT,
   updated_at TEXT NOT NULL
@@ -99,6 +224,8 @@ CREATE TABLE IF NOT EXISTS quote_files (
   relevance_reason TEXT,                  -- proč (např. „půdorys 1.PP s kótami“)
   doc_kind TEXT,                          -- pudorys | rez | pohled | situace | foto | vykaz | logo | jine
   include_in_email INTEGER NOT NULL DEFAULT 0, -- vyplněný výkaz přiložit k e-mailu
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,          -- podklad zakázky (model zakázky)
+  message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,  -- zpráva, se kterou přišel
   created_at TEXT NOT NULL
 );
 
@@ -137,6 +264,7 @@ CREATE TABLE IF NOT EXISTS inbox_messages (
   quote_id INTEGER REFERENCES quotes(id) ON DELETE SET NULL,
   error TEXT,
   processed_at TEXT NOT NULL,
+  msg_id INTEGER REFERENCES messages(id) ON DELETE SET NULL, -- zpráva v modelu zakázky
   UNIQUE (mailbox, message_id)
 );
 
