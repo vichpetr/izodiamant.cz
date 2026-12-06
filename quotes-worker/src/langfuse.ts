@@ -69,6 +69,8 @@ export interface GenerationRecord {
   output?: string | null;
   inputTokens?: number | null;
   outputTokens?: number | null;
+  /** Cena v USD od poskytovatele; jinak ji Langfuse dopočítá podle modelu. */
+  costUsd?: number | null;
   startMs: number;
   endMs: number;
   error?: string | null;
@@ -278,6 +280,7 @@ export function recordGeneration(env: Env, trace: TraceContext, g: GenerationRec
     'langfuse.observation.input': content(env, g.input),
     'langfuse.observation.output': content(env, g.output),
     'langfuse.observation.usage_details': Object.keys(usage).length ? JSON.stringify(usage) : undefined,
+    'langfuse.observation.cost_details': g.costUsd != null ? JSON.stringify({ total: g.costUsd }) : undefined,
     'langfuse.observation.model.parameters': g.modelParameters ? JSON.stringify(g.modelParameters) : undefined,
     'langfuse.observation.metadata.provider': g.provider,
   };

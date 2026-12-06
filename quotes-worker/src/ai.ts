@@ -7,6 +7,7 @@
 //   zen:claude-sonnet-5               OpenCode Zen – hlavní brána (secret OPENCODE_API_KEY)
 //   zen:gpt-5-nano                    GPT modely v Zen (Responses API)
 //   anthropic:claude-opus-5           Claude API přímo (secret ANTHROPIC_API_KEY)
+//   or:anthropic/claude-sonnet-5      OpenRouter (secret OPENROUTER_API_KEY) – volitelný, OpenAI tvar
 //   cf:@cf/google/gemma-4-26b-a4b-it  Workers AI
 // Když komerční volání selže (výpadek, došel kredit, chybí klíč), úloha se zopakuje
 // na AI_FALLBACK_MODEL. Každé volání se zapíše do ai_usage kvůli nákladům a –
@@ -48,11 +49,14 @@ interface CallResult {
   text: string;
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Skutečná cena v USD, když ji poskytovatel vrátí (OpenRouter `usage.cost`). */
+  costUsd?: number | null;
 }
 
-type Provider = 'zen' | 'anthropic' | 'cf';
+type Provider = 'zen' | 'anthropic' | 'cf' | 'or';
 
 const ZEN_BASE = 'https://opencode.ai/zen/v1';
+const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 const ANTHROPIC_BASE = 'https://api.anthropic.com/v1';
 const TIMEOUT_MS = 240_000;
 
@@ -66,8 +70,8 @@ const TASK_VARS: Record<AiTask, keyof Env> = {
 function parseSpec(spec: string): { provider: Provider; model: string } {
   const i = spec.indexOf(':');
   const provider = spec.slice(0, i) as Provider;
-  if (i < 1 || !['zen', 'anthropic', 'cf'].includes(provider)) {
-    throw new Error(`Neplatné nastavení modelu „${spec}“ – čekám tvar zen:…, anthropic:… nebo cf:…`);
+  if (i < 1 || !['zen', 'anthropic', 'cf', 'or'].includes(provider)) {
+    throw new Error(`Neplatné nastavení modelu „${spec}“ – čekám tvar zen:…, anthropic:…, or:… nebo cf:…`);
   }
   return { provider, model: spec.slice(i + 1) };
 }
@@ -107,8 +111,18 @@ async function callMessages(url: string, headers: Record<string, string>, model:
   return { text, inputTokens: data?.usage?.input_tokens ?? null, outputTokens: data?.usage?.output_tokens ?? null };
 }
 
-/** Tvar OpenAI Chat Completions – ostatní modely v OpenCode Zen. */
-async function callChat(url: string, key: string, model: string, o: CallOpts): Promise<CallResult> {
+/**
+ * Tvar OpenAI Chat Completions – ostatní modely v OpenCode Zen a OpenRouter.
+ * `extra` = pole navíc v těle požadavku (OpenRouter: session_id, trace).
+ */
+async function callChat(
+  url: string,
+  key: string,
+  model: string,
+  o: CallOpts,
+  extra: Record<string, unknown> = {},
+  extraHeaders: Record<string, string> = {},
+): Promise<CallResult> {
   const content = o.images?.length
     ? [
         { type: 'text', text: o.user },
@@ -117,7 +131,7 @@ async function callChat(url: string, key: string, model: string, o: CallOpts): P
     : o.user;
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, ...extraHeaders },
     body: JSON.stringify({
       model,
       max_tokens: o.maxTokens ?? 16_000,
@@ -125,18 +139,24 @@ async function callChat(url: string, key: string, model: string, o: CallOpts): P
         { role: 'system', content: o.system },
         { role: 'user', content },
       ],
+      ...extra,
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const data = (await res.json().catch(() => null)) as {
     choices?: { message?: { content?: string }; finish_reason?: string }[];
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
     error?: { message?: string };
   } | null;
   if (!res.ok) throw new Error(`${res.status}: ${data?.error?.message ?? 'chyba modelu'}`);
   const text = data?.choices?.[0]?.message?.content?.trim();
-  if (!text) throw new Error('Model nevrátil text.');
-  return { text, inputTokens: data?.usage?.prompt_tokens ?? null, outputTokens: data?.usage?.completion_tokens ?? null };
+  if (!text) throw new Error(data?.choices?.[0]?.finish_reason === 'length' ? 'Model nestihl odpovědět (limit tokenů).' : 'Model nevrátil text.');
+  return {
+    text,
+    inputTokens: data?.usage?.prompt_tokens ?? null,
+    outputTokens: data?.usage?.completion_tokens ?? null,
+    costUsd: typeof data?.usage?.cost === 'number' ? data.usage.cost : null,
+  };
 }
 
 /**
@@ -216,9 +236,26 @@ async function callCf(env: Env, model: string, o: CallOpts): Promise<CallResult>
   return { text: text.trim(), inputTokens: result?.usage?.prompt_tokens ?? null, outputTokens: result?.usage?.completion_tokens ?? null };
 }
 
-async function dispatch(env: Env, spec: string, o: CallOpts): Promise<CallResult> {
+async function dispatch(env: Env, spec: string, o: CallOpts, trace?: TraceContext): Promise<CallResult> {
   const { provider, model } = parseSpec(spec);
   if (provider === 'cf') return callCf(env, model, o);
+  if (provider === 'or') {
+    if (!env.OPENROUTER_API_KEY) throw new Error('Chybí secret OPENROUTER_API_KEY.');
+    // session_id a trace použije OpenRouter Broadcast (je-li zapnutý) – generace se pak
+    // v Langfuse připojí pod naši trasu místo samostatné. Bez Broadcastu se ignorují.
+    return callChat(
+      `${OPENROUTER_BASE}/chat/completions`,
+      env.OPENROUTER_API_KEY,
+      model,
+      o,
+      {
+        usage: { include: true },
+        ...(o.quoteId ? { session_id: `nabidka-${o.quoteId}` } : {}),
+        ...(trace ? { trace: { trace_id: trace.traceId, parent_span_id: trace.spanId, generation_name: `${o.task}:or`, environment: env.ENVIRONMENT } } : {}),
+      },
+      { 'X-Title': 'izodiamant-quotes' },
+    );
+  }
   if (provider === 'anthropic') {
     if (!env.ANTHROPIC_API_KEY) throw new Error('Chybí secret ANTHROPIC_API_KEY.');
     return callMessages(`${ANTHROPIC_BASE}/messages`, { 'x-api-key': env.ANTHROPIC_API_KEY }, model, o);
@@ -273,7 +310,7 @@ export async function runText(env: Env, o: CallOpts): Promise<string> {
   for (const spec of attempts) {
     const started = Date.now();
     try {
-      const result = await dispatch(env, spec, o);
+      const result = await dispatch(env, spec, o, trace);
       await logUsage(env, o, spec, started, result, null);
       traceAttempt(env, trace, o, spec, started, result, null, promptVersion);
       endTrace(env, trace, { output: result.text });
@@ -319,6 +356,7 @@ function traceAttempt(
       output: result?.text ?? null,
       inputTokens: result?.inputTokens,
       outputTokens: result?.outputTokens,
+      costUsd: result?.costUsd,
       startMs: started,
       endMs: Date.now(),
       error,
