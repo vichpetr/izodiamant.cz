@@ -72,7 +72,10 @@ async function sitemapUrls() {
   let xml = null;
   for (const url of sources) {
     xml = await fetchSitemap(url);
-    if (xml !== null) break;
+    if (xml !== null) {
+      console.log(`Sitemapa načtena z ${url}`);
+      break;
+    }
   }
   if (xml === null) {
     console.error(`Sitemapu se nepodařilo načíst z žádné adresy: ${sources.join(', ')}`);
