@@ -40,7 +40,7 @@
     "tailwind-merge": "^2.6.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.2",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^20.19.35",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -58,7 +58,8 @@
       "glob": "14.0.6"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.8"
-    }
+      "minimatch": "11.0.10"
+    },
+    "terser": "5.51.4"
   }
 }

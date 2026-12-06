@@ -24,7 +24,7 @@ export default function Footer() {
   }
 
   const content = {
-    desc: "Sanace, diamantové řezání, řezání pilou a chemická injektáž po celé ČR. Cena, doprava a prohlídka individuálně po dohodě.",
+    desc: "Podřezání a sanace vlhkého zdiva, diamantové řezání, řezání pilou a chemická injektáž po celé ČR. Cena, doprava a prohlídka individuálně po dohodě. Vracíme zdraví vaší stavbě.",
     nav: "Navigace",
     services: "Služby",
     contact: "Kontakt",
