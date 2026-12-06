@@ -1,0 +1,227 @@
+'use client';
+
+// „Dnes udělat“ (crm/follow-up): komu se ozvat, ruční další kroky s dnešním termínem
+// a zprávy čekající na zařazení. Koncept připomínky napíše AI, odešle ho až člověk.
+
+import Link from 'next/link';
+import { useState, useTransition } from 'react';
+import { FOLLOW_UP_LABELS, type FollowUp, type NextStep } from '@/lib/quotes/followup';
+import { toast } from '../toast';
+import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, primarySmall } from './ui';
+import { submitWithoutReset, useToastAction, type Action } from './useToastAction';
+
+type DraftAction = (id: number, kind: string) => Promise<{ ok: true; subject: string; body: string; threaded: boolean } | { ok: false; message: string }>;
+
+const SHOWN = 8;
+
+export default function TodayPanel({
+  followUps,
+  nextSteps,
+  toSort,
+  sendEnabled,
+  draftAction,
+  sendAction,
+  snoozeAction,
+  lostAction,
+  nextStepAction,
+}: {
+  followUps: FollowUp[];
+  nextSteps: NextStep[];
+  /** Zprávy ve schránce, které čekají na ruční zařazení. */
+  toSort: number;
+  sendEnabled: boolean;
+  draftAction: DraftAction;
+  sendAction: Action;
+  snoozeAction: Action;
+  lostAction: Action;
+  nextStepAction: Action;
+}) {
+  const [all, setAll] = useState(false);
+  const total = followUps.length + nextSteps.length + (toSort ? 1 : 0);
+  const shown = all ? followUps : followUps.slice(0, SHOWN);
+
+  return (
+    <section className={cardCls}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className={headingCls}>Dnes udělat</h2>
+        <span className="text-xs text-neutral-dark/40">{total ? `${total} ${total === 1 ? 'položka' : total < 5 ? 'položky' : 'položek'}` : 'nic nečeká'}</span>
+      </div>
+      {total === 0 && <p className="text-sm text-neutral-dark/50 mt-2">Všichni klienti mají odpověď a žádná nabídka nečeká na připomínku.</p>}
+
+      <ul className="mt-3 divide-y divide-neutral-light text-sm">
+        {toSort > 0 && (
+          <li className="py-3 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>{toSort}</strong> {toSort === 1 ? 'zpráva čeká' : toSort < 5 ? 'zprávy čekají' : 'zpráv čeká'} na zařazení k nabídce
+            </span>
+            <a href="#schranka" className={ghostBtn}>
+              Zařadit
+            </a>
+          </li>
+        )}
+        {nextSteps.map((s) => (
+          <NextStepRow key={`ns-${s.jobId}`} step={s} action={nextStepAction} />
+        ))}
+        {shown.map((f) => (
+          <FollowUpRow
+            key={`fu-${f.quoteId}`}
+            item={f}
+            sendEnabled={sendEnabled}
+            draftAction={draftAction}
+            sendAction={sendAction}
+            snoozeAction={snoozeAction}
+            lostAction={lostAction}
+          />
+        ))}
+      </ul>
+      {followUps.length > SHOWN && (
+        <button type="button" onClick={() => setAll((v) => !v)} className={`${ghostBtn} mt-2`}>
+          {all ? 'Zobrazit méně' : `Zobrazit všech ${followUps.length} připomínek`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function NextStepRow({ step, action }: { step: NextStep; action: Action }) {
+  const [formAction, pending] = useToastAction(action);
+  return (
+    <li className="py-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <span className="text-[10px] font-black uppercase tracking-widest text-primary-ink mr-2">Další krok</span>
+        <strong>{step.nextStep}</strong>
+        <span className="block text-xs text-neutral-dark/50">
+          {[step.customerName, step.title].filter(Boolean).join(' · ')} · termín {fmtDateTime(step.nextStepAt)}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        {step.quoteId && (
+          <Link href={`/sprava/nabidky?id=${step.quoteId}`} className={ghostBtn}>
+            Nabídka
+          </Link>
+        )}
+        <form onSubmit={submitWithoutReset(formAction)}>
+          <input type="hidden" name="job_id" value={step.jobId} />
+          <input type="hidden" name="next_step" value="" />
+          <button type="submit" disabled={pending} className={primarySmall}>
+            Hotovo
+          </button>
+        </form>
+      </div>
+    </li>
+  );
+}
+
+function FollowUpRow({
+  item,
+  sendEnabled,
+  draftAction,
+  sendAction,
+  snoozeAction,
+  lostAction,
+}: {
+  item: FollowUp;
+  sendEnabled: boolean;
+  draftAction: DraftAction;
+  sendAction: Action;
+  snoozeAction: Action;
+  lostAction: Action;
+}) {
+  const [draft, setDraft] = useState<{ subject: string; body: string; threaded: boolean } | null>(null);
+  const [drafting, startDrafting] = useTransition();
+  const [losing, setLosing] = useState(item.kind === 'ztraceno');
+  const [sendFormAction, sending] = useToastAction(sendAction, () => setDraft(null));
+  const [snoozeFormAction, snoozing] = useToastAction(snoozeAction);
+  const [lostFormAction, markingLost] = useToastAction(lostAction);
+  const sendable = item.kind !== 'ztraceno';
+
+  const writeDraft = () =>
+    startDrafting(async () => {
+      const res = await draftAction(item.quoteId, item.kind);
+      if (res.ok) setDraft({ subject: res.subject, body: res.body, threaded: res.threaded });
+      else toast(res.message, 'error');
+    });
+
+  return (
+    <li className="py-3 space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <span className={`text-[10px] font-black uppercase tracking-widest mr-2 ${item.kind === 'ztraceno' ? 'text-red-700' : 'text-amber-700'}`}>
+            {FOLLOW_UP_LABELS[item.kind]}
+          </span>
+          <Link href={`/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
+            {item.clientName}
+          </Link>
+          <span className="block text-xs text-neutral-dark/50">
+            {[item.number, item.place].filter(Boolean).join(' · ')}
+            {item.number || item.place ? ' · ' : ''}
+            {item.status === 'odeslano' ? 'nabídka odeslána' : 'čeká na údaje'}, bez reakce {item.days} {item.days === 1 ? 'den' : item.days < 5 ? 'dny' : 'dní'}
+            {item.kind === 'podklady' && item.missing.length > 0 && ` · chybí: ${item.missing.join(', ')}`}
+            {!item.clientEmail && ' · bez e-mailu – zavolejte'}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {sendable && item.clientEmail && !draft && (
+            <button type="button" onClick={writeDraft} disabled={drafting} className={primarySmall}>
+              {drafting ? 'Píšu…' : 'Napsat koncept'}
+            </button>
+          )}
+          {item.jobId && (
+            <form onSubmit={submitWithoutReset(snoozeFormAction)}>
+              <input type="hidden" name="job_id" value={item.jobId} />
+              <button type="submit" disabled={snoozing} className={ghostBtn} title="Připomenout znovu za týden">
+                Odložit
+              </button>
+            </form>
+          )}
+          {!losing && (
+            <button type="button" onClick={() => setLosing(true)} className={ghostBtn}>
+              Ztraceno
+            </button>
+          )}
+        </div>
+      </div>
+
+      {losing && (
+        <form onSubmit={submitWithoutReset(lostFormAction)} className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="id" value={item.quoteId} />
+          <input name="reason" placeholder="Důvod (např. bez reakce, cena, jiná firma)" defaultValue={item.kind === 'ztraceno' ? 'bez reakce klienta' : ''} className={`${inputCls} flex-1 min-w-[14rem] !py-1.5 text-sm`} maxLength={300} />
+          <button type="submit" disabled={markingLost} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-red-100 text-red-800 hover:bg-red-200 disabled:opacity-50">
+            Označit jako ztracené
+          </button>
+          {item.kind !== 'ztraceno' && (
+            <button type="button" onClick={() => setLosing(false)} className={ghostBtn}>
+              Zrušit
+            </button>
+          )}
+        </form>
+      )}
+
+      {draft && (
+        <form onSubmit={submitWithoutReset(sendFormAction)} className="space-y-2 rounded-2xl bg-neutral-light p-3">
+          <input type="hidden" name="id" value={item.quoteId} />
+          <input type="hidden" name="kind" value={item.kind} />
+          <input name="subject" defaultValue={draft.subject} className={`${inputCls} !py-1.5 text-sm`} maxLength={200} required />
+          <textarea name="body" defaultValue={draft.body} rows={9} className={`${inputCls} text-sm font-normal`} required />
+          <p className="text-xs text-neutral-dark/50">
+            Komu: {item.clientEmail}
+            {draft.threaded ? ' · odpověď ve vlákně poslední zprávy' : ' · nové vlákno (původní zpráva není ve schránce)'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {sendEnabled && (
+              <button type="submit" name="mode" value="send" disabled={sending} className={primarySmall}>
+                {sending ? 'Odesílám…' : 'Odeslat'}
+              </button>
+            )}
+            <button type="submit" name="mode" value="draft" disabled={sending} className={ghostBtn}>
+              Uložit do schránky jako koncept
+            </button>
+            <button type="button" onClick={() => setDraft(null)} className={ghostBtn}>
+              Zahodit
+            </button>
+          </div>
+        </form>
+      )}
+    </li>
+  );
+}

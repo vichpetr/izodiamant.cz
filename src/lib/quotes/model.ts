@@ -79,6 +79,8 @@ export interface Quote {
   note: string | null;
   status: QuoteStatus;
   missing: string | null;
+  /** Zakázka (model zakázky); u starých řádků může chybět. */
+  job_id?: number | null;
   source: 'manual' | 'email' | 'kalkulacka';
   inbox_message_id: number | null;
   pdf_key: string | null;
@@ -213,7 +215,7 @@ export interface QuoteMessage {
   id: number;
   quote_id: number;
   direction: 'out' | 'in';
-  kind: 'draft' | 'sent' | 'reply';
+  kind: 'draft' | 'sent' | 'reply' | 'pripominka';
   subject: string | null;
   counterpart: string | null;
   message_id: string | null;

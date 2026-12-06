@@ -48,7 +48,7 @@ export default function InboxPanel({
 
   const last = status.lastPoll;
   return (
-    <section className={cardCls}>
+    <section id="schranka" className={`${cardCls} scroll-mt-24`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className={headingCls}>Schránka {status.mailbox ?? '(nenastavena)'}</h2>

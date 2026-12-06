@@ -81,7 +81,7 @@ function withBudget(db: BackfillDb, budget: number): { db: BackfillDb; checkpoin
 }
 
 const INBOX_KIND: Record<string, MessageKind> = { nabidka: 'poptavka', dotaz: 'dotaz', odpoved: 'odpoved' };
-const QUOTE_MESSAGE_KIND: Record<string, MessageKind> = { draft: 'koncept', sent: 'nabidka', reply: 'odpoved' };
+const QUOTE_MESSAGE_KIND: Record<string, MessageKind> = { draft: 'koncept', sent: 'nabidka', reply: 'odpoved', pripominka: 'pripominka' };
 
 async function all<T>(db: BackfillDb, sql: string, ...values: unknown[]): Promise<T[]> {
   return (await db.prepare(sql).bind(...values).all<T>()).results ?? [];

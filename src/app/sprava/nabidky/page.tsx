@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
-import { isDbAvailable } from '@/lib/db';
+import { getDB, isDbAvailable } from '@/lib/db';
+import { dueFollowUps, dueNextSteps } from '@/lib/quotes/followup';
 import { getPricing, getQuoteBundle, listCustomerOptions, listInbox, listQuotes, pricingUpdatedInfo } from '@/lib/quotesDb';
 import { getWorkerStatus } from '@/lib/quotesWorker';
 import { computeTotals, fingerprintHash, formatArea, formatCzk, formatNumber } from '@/lib/quotes/calc';
@@ -25,7 +26,12 @@ import {
   createQuoteAction,
   deleteQuoteAction,
   draftEmailAction,
+  followUpDraftAction,
+  followUpSendAction,
+  markLostAction,
   pollInboxAction,
+  setNextStepAction,
+  snoozeFollowUpAction,
   reanalyzeFileAction,
   addToDatasetAction,
   regenerateEmailAction,
@@ -45,12 +51,14 @@ import AttachmentsPanel from './AttachmentsPanel';
 import EmailPanel from './EmailPanel';
 import InboxPanel from './InboxPanel';
 import NewQuoteModal from './NewQuoteModal';
+import NextStepCard from './NextStepCard';
 import OutputPanel from './OutputPanel';
 import PricingSettings from './PricingSettings';
 import QuoteActions from './QuoteActions';
 import QuoteEditor from './QuoteEditor';
 import QuoteWizard, { NextStepButton, type Step } from './QuoteWizard';
 import QuotesTable from './QuotesTable';
+import TodayPanel from './TodayPanel';
 import VersionsPanel from './VersionsPanel';
 import { StatusBadge, cardCls, fmtDateTime, headingCls } from './ui';
 
@@ -89,7 +97,14 @@ export default async function NabidkyPage({ searchParams }: { searchParams: Prom
 }
 
 async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
-  const [quotes, customers, inbox] = await Promise.all([listQuotes(), listCustomerOptions(), listInbox()]);
+  const db = getDB();
+  const [quotes, customers, inbox, followUps, nextSteps] = await Promise.all([
+    listQuotes(),
+    listCustomerOptions(),
+    listInbox(),
+    db ? dueFollowUps(db).catch(() => []) : [],
+    db ? dueNextSteps(db).catch(() => []) : [],
+  ]);
   return (
     <>
       <div className="flex items-center justify-between gap-4">
@@ -104,6 +119,17 @@ async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWork
           <NewQuoteModal customers={customers} action={createQuoteAction} />
         </div>
       </div>
+      <TodayPanel
+        followUps={followUps}
+        nextSteps={nextSteps}
+        toSort={inbox.filter((m) => m.status === 'dotaz' && !m.quote_id).length}
+        sendEnabled={Boolean(status?.sendEnabled)}
+        draftAction={followUpDraftAction}
+        sendAction={followUpSendAction}
+        snoozeAction={snoozeFollowUpAction}
+        lostAction={markLostAction}
+        nextStepAction={setNextStepAction}
+      />
       <InboxPanel
         status={status}
         inbox={inbox}
@@ -143,6 +169,13 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
     );
   }
   const { quote, items, files, messages, versions, source } = bundle;
+  const job = quote.job_id
+    ? await getDB()
+        ?.prepare('SELECT next_step, next_step_at, lost_reason FROM jobs WHERE id = ?')
+        .bind(quote.job_id)
+        .first<{ next_step: string | null; next_step_at: string | null; lost_reason: string | null }>()
+        .catch(() => null)
+    : null;
   const missing = parseJsonArray(quote.missing);
   const latest = versions[0] ?? null;
   // Změnily se údaje od poslední verze? (Verze 1 převzatá z doby před verzováním nemá otisk.)
@@ -194,6 +227,16 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-sm text-amber-900">
           Služba nabídek (quotes-worker) není připojená – formulář lze ukládat, ale PDF, čtení příloh a e-maily nepůjdou.
         </div>
+      )}
+
+      {quote.job_id && (
+        <NextStepCard
+          jobId={quote.job_id}
+          nextStep={job?.next_step ?? null}
+          nextStepAt={job?.next_step_at ?? null}
+          lostReason={job?.lost_reason ?? null}
+          action={setNextStepAction}
+        />
       )}
 
       <QuoteWizard
@@ -256,7 +299,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
                     {messages.map((m) => (
                       <li key={m.id}>
                         <div className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40">
-                          {fmtDateTime(m.created_at)} · {m.kind === 'draft' ? 'koncept do schránky' : m.kind === 'sent' ? 'odesláno' : 'odpověď klienta'}
+                          {fmtDateTime(m.created_at)} · {m.kind === 'draft' ? 'koncept do schránky' : m.kind === 'sent' ? 'odesláno' : m.kind === 'pripominka' ? 'připomínka' : 'odpověď klienta'}
                         </div>
                         <div className={m.status === 'error' ? 'text-red-700' : ''}>
                           {m.subject}
