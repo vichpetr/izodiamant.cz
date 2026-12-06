@@ -133,6 +133,7 @@ export async function analyzeVykaz(
 
   const raw = await runJson<Record<string, unknown>>(env, {
     task: 'extract',
+    prompt: 'vykaz',
     system: await getSystemPrompt(env, 'vykaz'),
     user: `Soubor: ${file.name}${hint ? `\nPokyn od rozpočtáře: ${hint}` : ''}\n\n--- VÝKAZ ---\n${text}\n--- KONEC ---`,
     think: true,

@@ -17,6 +17,7 @@
 import type { Env } from './env';
 import { nowIso } from './env';
 import { endTrace, recordGeneration, startTrace, type TraceContext } from './langfuse';
+import { promptFingerprint, type PromptKey } from '../../src/lib/quotes/prompts';
 import { toBase64 } from './util';
 
 export type AiTask = 'triage' | 'attachment' | 'extract' | 'text';
@@ -35,7 +36,13 @@ interface CallOpts {
   /** Jen Workers AI (Gemma 4): zapnout „přemýšlení“ – pomalejší, ale přesnější. */
   think?: boolean;
   quoteId?: number | null;
+  /** Klíč promptu z registru (src/lib/quotes/prompts.ts) – do Langfuse se zapíše s otiskem textu. */
+  prompt?: PromptKey;
+  /** Nastavuje runJson: k systémovému promptu se přidá pokyn odpovědět jen JSONem. */
+  json?: boolean;
 }
+
+const JSON_ONLY = '\n\nOdpověz VÝHRADNĚ jedním platným JSON objektem, bez dalšího textu a bez markdownu.';
 
 interface CallResult {
   text: string;
@@ -253,11 +260,14 @@ export async function runText(env: Env, o: CallOpts): Promise<string> {
   const attempts = [...new Set(specs)];
   if (attempts.length === 0) throw new Error('Není nastavený žádný AI model.');
 
+  // Otisk se počítá ze složeného promptu (bez JSON pokynu) – stejně ho ukazuje /sprava/prompty.
+  const promptVersion = await promptFingerprint(o.system);
+  if (o.json) o = { ...o, system: `${o.system}${JSON_ONLY}` };
   const trace = startTrace(env, {
     name: `ai.${o.task}`,
     sessionId: o.quoteId ? `nabidka-${o.quoteId}` : null,
     tags: [o.task],
-    metadata: { quoteId: o.quoteId ?? undefined },
+    metadata: { quoteId: o.quoteId ?? undefined, prompt: o.prompt, promptVersion },
   });
   let lastError: unknown;
   for (const spec of attempts) {
@@ -265,14 +275,14 @@ export async function runText(env: Env, o: CallOpts): Promise<string> {
     try {
       const result = await dispatch(env, spec, o);
       await logUsage(env, o, spec, started, result, null);
-      traceAttempt(env, trace, o, spec, started, result, null);
+      traceAttempt(env, trace, o, spec, started, result, null, promptVersion);
       endTrace(env, trace, { output: result.text });
       return result.text;
     } catch (err) {
       lastError = err;
       const message = err instanceof Error ? err.message : String(err);
       await logUsage(env, o, spec, started, null, message);
-      traceAttempt(env, trace, o, spec, started, null, message);
+      traceAttempt(env, trace, o, spec, started, null, message, promptVersion);
       console.warn(`AI (${o.task}) přes ${spec} selhala:`, message);
     }
   }
@@ -289,7 +299,16 @@ function traceInput(o: CallOpts) {
   ];
 }
 
-function traceAttempt(env: Env, trace: TraceContext, o: CallOpts, spec: string, started: number, result: CallResult | null, error: string | null) {
+function traceAttempt(
+  env: Env,
+  trace: TraceContext,
+  o: CallOpts,
+  spec: string,
+  started: number,
+  result: CallResult | null,
+  error: string | null,
+  promptVersion: string,
+) {
   try {
     const { provider, model } = parseSpec(spec);
     recordGeneration(env, trace, {
@@ -304,6 +323,7 @@ function traceAttempt(env: Env, trace: TraceContext, o: CallOpts, spec: string, 
       endMs: Date.now(),
       error,
       modelParameters: { max_tokens: o.maxTokens ?? null, think: o.think ?? false },
+      metadata: { prompt: o.prompt, promptVersion },
     });
   } catch {
     // trasování je jen evidence – nesmí shodit samotnou úlohu
@@ -312,10 +332,7 @@ function traceAttempt(env: Env, trace: TraceContext, o: CallOpts, spec: string, 
 
 /** Zavolá model a z odpovědi vytáhne první JSON objekt (modely občas přidají ```json nebo text okolo). */
 export async function runJson<T>(env: Env, o: CallOpts): Promise<T> {
-  const text = await runText(env, {
-    ...o,
-    system: `${o.system}\n\nOdpověz VÝHRADNĚ jedním platným JSON objektem, bez dalšího textu a bez markdownu.`,
-  });
+  const text = await runText(env, { ...o, json: true });
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start === -1 || end <= start) throw new Error(`AI nevrátila JSON: ${text.slice(0, 200)}`);

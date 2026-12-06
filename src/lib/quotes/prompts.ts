@@ -159,6 +159,16 @@ export function isPromptKey(key: string): key is PromptKey {
 }
 
 /** Celý systémový prompt: (upravené nebo výchozí) pokyny + pevné schéma výstupu. */
+/**
+ * Krátký otisk složeného promptu (SHA-256, prvních 8 hex znaků). Worker ho zapisuje
+ * k trasám v Langfuse a admin /sprava/prompty ho ukazuje – podle něj se v Langfuse
+ * dají porovnat výsledky před a po úpravě promptu.
+ */
+export async function promptFingerprint(composed: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(composed));
+  return Array.from(new Uint8Array(digest).slice(0, 4), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function composePrompt(key: PromptKey, override?: string | null): string {
   const def = PROMPT_BY_KEY[key];
   const instructions = override?.trim() ? override.trim() : def.instructions;

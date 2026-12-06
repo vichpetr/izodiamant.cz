@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { isDbAvailable } from '@/lib/db';
 import { listPromptOverrides } from '@/lib/promptsDb';
-import { PROMPTS } from '@/lib/quotes/prompts';
+import { composePrompt, MAX_PROMPT_LENGTH, PROMPTS, promptFingerprint } from '@/lib/quotes/prompts';
 import { getWorkerStatus } from '@/lib/quotesWorker';
 import SpravaNav from '../SpravaNav';
 import { cardCls, headingCls } from '../nabidky/ui';
@@ -20,6 +20,10 @@ export default async function PromptsPage() {
 
   const [overrides, status] = await Promise.all([listPromptOverrides(), getWorkerStatus()]);
   const areas = [...new Set(PROMPTS.map((p) => p.area))];
+  // Stejný otisk zapisuje quotes-worker k trasám v Langfuse (metadata promptVersion).
+  const fingerprints = Object.fromEntries(
+    await Promise.all(PROMPTS.map(async (p) => [p.key, await promptFingerprint(composePrompt(p.key, overrides[p.key]?.content?.slice(0, MAX_PROMPT_LENGTH)))] as const)),
+  );
 
   return (
     <main className="min-h-screen bg-neutral-light">
@@ -44,7 +48,7 @@ export default async function PromptsPage() {
               <article key={def.key} className={cardCls}>
                 <h3 className="font-black text-neutral-dark">{def.title}</h3>
                 <p className="text-sm text-neutral-dark/60 font-medium mt-1 mb-4">{def.description}</p>
-                <PromptEditor def={def} override={overrides[def.key] ?? null} model={status?.models?.[def.task] ?? null} />
+                <PromptEditor def={def} override={overrides[def.key] ?? null} model={status?.models?.[def.task] ?? null} fingerprint={fingerprints[def.key]} />
               </article>
             ))}
           </section>

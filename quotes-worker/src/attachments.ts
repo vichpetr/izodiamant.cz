@@ -129,7 +129,7 @@ async function rateAttachment(env: Env, file: QuoteFile, data: ArrayBuffer): Pro
   let raw: Record<string, unknown>;
   if (isSpreadsheet(file)) {
     const text = workbookText(data).slice(0, 8000);
-    raw = await runJson(env, { task: 'attachment', system: rateSystem, user: `${user}\n\n--- OBSAH TABULKY ---\n${text}\n--- KONEC ---`, quoteId: file.quote_id, maxTokens: 400 });
+    raw = await runJson(env, { task: 'attachment', prompt: 'attachment', system: rateSystem, user: `${user}\n\n--- OBSAH TABULKY ---\n${text}\n--- KONEC ---`, quoteId: file.quote_id, maxTokens: 400 });
   } else {
     let images: AiImage[];
     if (file.content_type === 'application/pdf') {
@@ -141,7 +141,7 @@ async function rateAttachment(env: Env, file: QuoteFile, data: ArrayBuffer): Pro
       images = [await fitImage(env, { mediaType: file.content_type, data })];
     }
     if (images.length === 0) throw new Error('Přílohu se nepodařilo zobrazit.');
-    raw = await runJson(env, { task: 'attachment', system: rateSystem, user, images, quoteId: file.quote_id, maxTokens: 400 });
+    raw = await runJson(env, { task: 'attachment', prompt: 'attachment', system: rateSystem, user, images, quoteId: file.quote_id, maxTokens: 400 });
   }
 
   const relevance = RELEVANCES.includes(raw.relevance as Relevance) ? (raw.relevance as Relevance) : 'stredni';

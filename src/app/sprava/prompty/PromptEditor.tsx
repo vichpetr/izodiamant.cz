@@ -13,9 +13,11 @@ interface Props {
   /** Uložený přepis; null = platí výchozí. */
   override: { content: string; updated_at: string; updated_by: string | null } | null;
   model: string | null;
+  /** Otisk aktuálního textu – pod ním jsou trasy v Langfuse (metadata promptVersion). */
+  fingerprint?: string;
 }
 
-export default function PromptEditor({ def, override, model }: Props) {
+export default function PromptEditor({ def, override, model, fingerprint }: Props) {
   const saved = override?.content ?? def.instructions;
   const [value, setValue] = useState(saved);
   const [save, saving] = useToastAction(savePromptAction);
@@ -56,6 +58,11 @@ export default function PromptEditor({ def, override, model }: Props) {
           <span className="text-neutral-dark/50">
             {fmtDateTime(override.updated_at)}
             {override.updated_by ? ` · ${override.updated_by}` : ''}
+          </span>
+        )}
+        {fingerprint && (
+          <span className="text-neutral-dark/40 font-mono" title="Otisk textu – v Langfuse metadata promptVersion">
+            #{fingerprint}
           </span>
         )}
         {model && <span className="text-neutral-dark/40 ml-auto">Model: {model}</span>}
