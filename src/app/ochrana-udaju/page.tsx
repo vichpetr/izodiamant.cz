@@ -68,7 +68,7 @@ export default function PrivacyPolicy() {
               <ul className="list-disc pl-6 space-y-2">
                 <li>Poskytovatelé technického řešení webu a cloudového hostingu (Cloudflare, GitHub). Cloudflare zajišťuje také ochranu formuláře před roboty (Turnstile) a zabezpečení webu proti zneužití.</li>
                 <li>Poskytovatel odesílání e-mailů z kontaktního formuláře (Resend) a poskytovatel e-mailové schránky, kam poptávky doručujeme.</li>
-                <li>Poskytovatelé nástrojů pro zpracování poptávek: AI asistent pro třídění došlé pošty a přípravu cenových nabídek (OpenCode Zen, Cloudflare Workers AI). Nabídku vždy kontroluje a schvaluje člověk.</li>
+                <li>Poskytovatelé nástrojů pro zpracování poptávek: AI asistent pro třídění došlé pošty a přípravu cenových nabídek (OpenCode Zen, Cloudflare Workers AI) a nástroj pro kontrolu a ladění kvality jeho výstupů (Langfuse, data uložená v EU; e-mailové adresy a telefonní čísla se před předáním skrývají). AI asistenta používáme jen interně v administraci, na veřejném webu s ním nekomunikujete. Nabídku vždy kontroluje a schvaluje člověk.</li>
                 <li>Poskytovatelé analytických a měřicích služeb (Google LLC), a to jen pokud udělíte souhlas s analytickými cookies.</li>
                 <li>Externí účetní kancelář (pouze v případě smluvního vztahu).</li>
               </ul>

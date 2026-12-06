@@ -77,6 +77,8 @@ AI_TEXT_MODEL = "zen:claude-sonnet-5"
 AI_FALLBACK_MODEL = "cf:@cf/google/gemma-4-26b-a4b-it"
 # Langfuse (trasování AI) – region EU. Bez secretů LANGFUSE_PUBLIC_KEY/SECRET_KEY se nic neposílá.
 LANGFUSE_BASE_URL = "https://cloud.langfuse.com"
+# masked = e-maily a telefony skryté (výchozí), none = jen metadata, full = vše (jen testovací data)
+LANGFUSE_CAPTURE_IO = "masked"
 # Schránka, ze které se čtou poptávky a do které se ukládají koncepty odpovědí.
 MAILBOX_USER = "info@izodiamant.cz"
 MAILBOX_SENDER_NAME = "Václav Ropek – IZODIAMANT"
@@ -139,6 +141,7 @@ AI_EXTRACT_MODEL = "zen:claude-opus-5-5"
 AI_TEXT_MODEL = "zen:claude-sonnet-5"
 AI_FALLBACK_MODEL = "cf:@cf/google/gemma-4-26b-a4b-it"
 LANGFUSE_BASE_URL = "https://cloud.langfuse.com"
+LANGFUSE_CAPTURE_IO = "masked"
 # TESTOVACÍ schránka (heslo: wrangler secret put MAILBOX_PASSWORD --env preview).
 MAILBOX_USER = "tesquotes-test@izodiamant.cz"
 MAILBOX_SENDER_NAME = "Václav Ropek – IZODIAMANT (TEST)"
