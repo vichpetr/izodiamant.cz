@@ -34,6 +34,8 @@ export interface Env {
   LANGFUSE_SECRET_KEY?: string;
   /** Region Langfuse, výchozí EU https://cloud.langfuse.com. */
   LANGFUSE_BASE_URL?: string;
+  /** Co z obsahu AI volání posílat do Langfuse: masked (výchozí) | full | none. */
+  LANGFUSE_CAPTURE_IO?: string;
 
   MAILBOX_USER: string;
   MAILBOX_PASSWORD?: string;

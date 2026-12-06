@@ -499,6 +499,13 @@ npx wrangler secret put LANGFUSE_SECRET_KEY --env preview
 ```
 
 Region je ve `wrangler.toml` (`LANGFUSE_BASE_URL`, výchozí EU `https://cloud.langfuse.com`).
+
+**Osobní údaje v trasách** řídí `LANGFUSE_CAPTURE_IO` ve `wrangler.toml`: `masked` (výchozí)
+posílá obsah, ale e-mailové adresy a telefonní čísla nahradí `[e-mail]` / `[telefon]`;
+`none` posílá jen metadata (model, tokeny, doba, chyba); `full` vše beze změny – jen pro
+preview s testovací schránkou. Jména a adresy staveb zůstávají, jsou potřeba k ladění.
+Před zapnutím v produkci: Langfuse projekt v EU regionu, podepsaná DPA s Langfuse a Langfuse
+uvedený mezi zpracovateli v `/ochrana-udaju`. Hobby tarif drží data 30 dní.
 `ai_usage` zůstává jako zdroj pro náklady v adminu.
 
 ### 3.4 Lokální vývoj

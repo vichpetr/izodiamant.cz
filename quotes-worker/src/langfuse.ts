@@ -8,6 +8,12 @@
 // volají handlery v index.ts přes ctx.waitUntil (fetch, cron) nebo na konci dávky (queue).
 // Bez secretů LANGFUSE_PUBLIC_KEY + LANGFUSE_SECRET_KEY se nic nesbírá ani neposílá.
 // Chyba exportu se jen zaloguje – trasování nesmí shodit samotnou úlohu.
+//
+// Ochrana osobních údajů (LANGFUSE_CAPTURE_IO):
+//   masked (výchozí) – vstupy a výstupy se posílají, ale e-maily a telefonní čísla
+//                      se nahradí značkou [e-mail] / [telefon]
+//   full             – posílá se vše beze změny (jen na preview s testovacími daty)
+//   none             – žádný obsah, jen model, tokeny, doba a chyba
 
 import type { Env } from './env';
 
@@ -57,6 +63,22 @@ export interface GenerationRecord {
 
 let pending: OtlpSpan[] = [];
 
+export type CaptureMode = 'masked' | 'full' | 'none';
+
+export function captureMode(env: Env): CaptureMode {
+  const mode = env.LANGFUSE_CAPTURE_IO?.trim().toLowerCase();
+  return mode === 'full' || mode === 'none' ? mode : 'masked';
+}
+
+const EMAIL_RE = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
+// Česká a slovenská čísla: volitelná předvolba +420/+421/00420, pak 9 číslic po skupinách.
+const PHONE_RE = /(?<!\d|\d[.,\s-])(?:(?:\+|00)42[01][\s-]?)?(?:\d{3}[\s-]?){2}\d{3}(?!\d|[.,\s-]\d)/g;
+
+/** Skryje e-mailové adresy a telefonní čísla (jména a adresy staveb zůstávají – potřebujeme je k ladění). */
+export function maskPersonalData(text: string): string {
+  return text.replace(EMAIL_RE, '[e-mail]').replace(PHONE_RE, '[telefon]');
+}
+
 export function langfuseEnabled(env: Env): boolean {
   return Boolean(env.LANGFUSE_PUBLIC_KEY && env.LANGFUSE_SECRET_KEY);
 }
@@ -74,6 +96,19 @@ export function clip(text: string, max = MAX_TEXT): string {
 
 function toJson(value: unknown): string {
   return typeof value === 'string' ? clip(value) : clip(JSON.stringify(value));
+}
+
+/** Obsah (vstup, výstup, chybová hláška) podle režimu LANGFUSE_CAPTURE_IO; undefined = neposílat. */
+function content(env: Env, value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const mode = captureMode(env);
+  if (mode === 'none') return undefined;
+  const text = toJson(value);
+  return mode === 'full' ? text : maskPersonalData(text);
+}
+
+function statusMessage(env: Env, error: string): string {
+  return captureMode(env) === 'full' ? clip(error, 1000) : maskPersonalData(clip(error, 1000));
 }
 
 function otlpValue(value: Exclude<AttrValue, null | undefined>): Record<string, unknown> {
@@ -113,7 +148,7 @@ export function startTrace(
     'langfuse.trace.tags': opts.tags?.length ? opts.tags : undefined,
   };
   for (const [k, v] of Object.entries(opts.metadata ?? {})) attributes[`langfuse.trace.metadata.${k}`] = v;
-  if (opts.input !== undefined && langfuseEnabled(env)) attributes['langfuse.trace.input'] = toJson(opts.input);
+  if (langfuseEnabled(env)) attributes['langfuse.trace.input'] = content(env, opts.input);
   return { traceId: randomHex(16), spanId: randomHex(8), name: opts.name, startMs: Date.now(), attributes };
 }
 
@@ -123,11 +158,11 @@ export function endTrace(env: Env, trace: TraceContext, result: { output?: unkno
   const attrs: Record<string, AttrValue> = {
     ...traceAttributes(env, trace),
     'langfuse.observation.type': 'span',
-    'langfuse.trace.output': result.output !== undefined ? toJson(result.output) : undefined,
+    'langfuse.trace.output': content(env, result.output),
   };
   if (result.error) {
     attrs['langfuse.observation.level'] = 'ERROR';
-    attrs['langfuse.observation.status_message'] = clip(result.error, 1000);
+    attrs['langfuse.observation.status_message'] = statusMessage(env, result.error);
   }
   push({
     traceId: trace.traceId,
@@ -137,7 +172,7 @@ export function endTrace(env: Env, trace: TraceContext, result: { output?: unkno
     startTimeUnixNano: nanos(trace.startMs),
     endTimeUnixNano: nanos(Date.now()),
     attributes: otlpAttributes(attrs),
-    status: result.error ? { code: 2, message: clip(result.error, 1000) } : { code: 1 },
+    status: result.error ? { code: 2, message: statusMessage(env, result.error) } : { code: 1 },
   });
 }
 
@@ -151,8 +186,8 @@ export function recordGeneration(env: Env, trace: TraceContext, g: GenerationRec
     ...traceAttributes(env, trace),
     'langfuse.observation.type': 'generation',
     'langfuse.observation.model.name': g.model,
-    'langfuse.observation.input': toJson(g.input),
-    'langfuse.observation.output': g.output != null ? clip(g.output) : undefined,
+    'langfuse.observation.input': content(env, g.input),
+    'langfuse.observation.output': content(env, g.output),
     'langfuse.observation.usage_details': Object.keys(usage).length ? JSON.stringify(usage) : undefined,
     'langfuse.observation.model.parameters': g.modelParameters ? JSON.stringify(g.modelParameters) : undefined,
     'langfuse.observation.metadata.provider': g.provider,
@@ -160,7 +195,7 @@ export function recordGeneration(env: Env, trace: TraceContext, g: GenerationRec
   for (const [k, v] of Object.entries(g.metadata ?? {})) attrs[`langfuse.observation.metadata.${k}`] = v;
   if (g.error) {
     attrs['langfuse.observation.level'] = 'ERROR';
-    attrs['langfuse.observation.status_message'] = clip(g.error, 1000);
+    attrs['langfuse.observation.status_message'] = statusMessage(env, g.error);
   }
   push({
     traceId: trace.traceId,
@@ -171,7 +206,7 @@ export function recordGeneration(env: Env, trace: TraceContext, g: GenerationRec
     startTimeUnixNano: nanos(g.startMs),
     endTimeUnixNano: nanos(g.endMs),
     attributes: otlpAttributes(attrs),
-    status: g.error ? { code: 2, message: clip(g.error, 1000) } : { code: 1 },
+    status: g.error ? { code: 2, message: statusMessage(env, g.error) } : { code: 1 },
   });
 }
 
