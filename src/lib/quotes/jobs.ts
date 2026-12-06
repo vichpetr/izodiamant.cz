@@ -12,7 +12,7 @@ export interface JobsDb {
   };
 }
 
-export type JobStage = 'poptavka' | 'nabidka' | 'hotovo';
+export type JobStage = 'poptavka' | 'nabidka' | 'odeslano' | 'prijato' | 'odmitnuto' | 'hotovo';
 export type MessageKind = 'poptavka' | 'odpoved' | 'dotaz' | 'nabidka' | 'koncept' | 'podekovani';
 export type MatchRule = 'web' | 'nova_poptavka' | 'hlavicky' | 'odesilatel' | 'nabidka' | 'rucne';
 
@@ -51,10 +51,10 @@ async function insertId(db: JobsDb, sql: string, values: unknown[]): Promise<num
   return id;
 }
 
-async function logEvent(db: JobsDb, jobId: number, type: string, payload: unknown, actor: string | null): Promise<void> {
+async function logEvent(db: JobsDb, jobId: number, type: string, payload: unknown, actor: string | null, at?: string | null): Promise<void> {
   await db
     .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(jobId, type, JSON.stringify(payload), actor, nowIso())
+    .bind(jobId, type, JSON.stringify(payload), actor, at || nowIso())
     .run();
 }
 
@@ -70,9 +70,11 @@ export async function createJob(
     source: string;
     realizedAt?: string | null;
     createdBy: string | null;
+    /** Čas vzniku (backfill historie); jinak teď. */
+    at?: string | null;
   },
 ): Promise<number> {
-  const now = nowIso();
+  const now = input.at || nowIso();
   const id = await insertId(
     db,
     `INSERT INTO jobs (customer_id, title, site_address, city, region, stage, realized_at, source, created_at, created_by, updated_at)
@@ -91,7 +93,7 @@ export async function createJob(
       now,
     ],
   );
-  await logEvent(db, id, 'stage', { to: input.stage, source: input.source }, input.createdBy);
+  await logEvent(db, id, 'stage', { to: input.stage, source: input.source }, input.createdBy, now);
   return id;
 }
 
