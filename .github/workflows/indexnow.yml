@@ -16,11 +16,22 @@ on:
       - 'src/app/**'
       - 'public/**'
       - 'next.config.ts'
+  # Změna skriptu nebo workflow v PR: jen dry run z GitHub runneru (ověří, že se
+  # sitemapa načte i přes ochranu zóny), do IndexNow se nic neposílá.
+  pull_request:
+    paths:
+      - 'scripts/indexnow.mjs'
+      - '.github/workflows/indexnow.yml'
   schedule:
     # 04:40 UTC – půl hodiny po denním rebuildu v deploy-web.yml (04:10), ať je nový článek
     # už živý, než ho ohlásíme.
     - cron: '40 4 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Jen vypsat URL, nic do IndexNow neposílat'
+        type: boolean
+        default: false
 
 jobs:
   submit:
@@ -39,4 +50,5 @@ jobs:
         env:
           TZ: Europe/Prague
           INDEXNOW_TODAY_ONLY: ${{ github.event_name == 'schedule' && '1' || '0' }}
+          INDEXNOW_DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '1' || '0' }}
         run: node scripts/indexnow.mjs

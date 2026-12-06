@@ -28,6 +28,13 @@ const HOST = 'izodiamant.cz';
 const KEY = '5a7b7dac7ea6b06b7a750e65bcce0206';
 const KEY_LOCATION = `https://${HOST}/${KEY}.txt`;
 const SITEMAP_URL = `https://${HOST}/sitemap.xml`;
+// Záložní adresa téhož produkčního workeru (workers_dev = true ve wrangler.toml).
+// Bot Fight Mode na zóně izodiamant.cz občas vrátí GitHub runnerům (IP z Azure/AWS)
+// managed challenge = 403. Na Free plánu ho nejde pro jednoho klienta vypnout pravidlem
+// WAF a vypínat ho celý nechceme. workers.dev pod zónu nespadá, obsah je stejný
+// (sitemap.ts má pevně https://izodiamant.cz, takže <loc> sedí).
+const SITEMAP_FALLBACK_URL =
+  process.env.INDEXNOW_SITEMAP_FALLBACK ?? 'https://izodiamant.petr-c3c.workers.dev/sitemap.xml';
 
 const TODAY_ONLY = process.env.INDEXNOW_TODAY_ONLY === '1';
 const DRY = process.env.INDEXNOW_DRY_RUN === '1';
@@ -48,15 +55,33 @@ function todaysArticleUrls() {
     .map((a) => `https://${HOST}/clanky/${a.slug}`);
 }
 
+async function fetchSitemap(url) {
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': 'izodiamant-indexnow' } });
+    if (res.ok) return await res.text();
+    console.warn(`Sitemapa ${url}: ${res.status} ${res.statusText}`);
+  } catch (err) {
+    console.warn(`Sitemapa ${url}: ${err.message}`);
+  }
+  return null;
+}
+
 /** Všechny URL z živé sitemapy (statické stránky, služby, články, reference). */
 async function sitemapUrls() {
-  const res = await fetch(SITEMAP_URL, { headers: { 'User-Agent': 'izodiamant-indexnow' } });
-  if (!res.ok) {
-    console.error(`Sitemapu se nepodařilo načíst: ${res.status} ${res.statusText}`);
+  const sources = [SITEMAP_URL, SITEMAP_FALLBACK_URL].filter(Boolean);
+  let xml = null;
+  for (const url of sources) {
+    xml = await fetchSitemap(url);
+    if (xml !== null) {
+      console.log(`Sitemapa načtena z ${url}`);
+      break;
+    }
+  }
+  if (xml === null) {
+    console.error(`Sitemapu se nepodařilo načíst z žádné adresy: ${sources.join(', ')}`);
     process.exit(1);
   }
 
-  const xml = await res.text();
   const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)]
     .map((m) => m[1].trim().replace(/&amp;/g, '&'))
     .filter((u) => u.startsWith(`https://${HOST}`));
