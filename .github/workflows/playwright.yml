@@ -18,7 +18,9 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/setup-node@v7
       with:
-        node-version: lts/*
+        # Stejně jako deploy workflowy. lts/* = Node 26, kde `playwright install`
+        # visel po stažení prohlížeče (microsoft/playwright#41133).
+        node-version: 22
         cache: 'npm'
     - name: Install dependencies
       run: npm ci
@@ -41,6 +43,7 @@ jobs:
           ${{ runner.os }}-playwright-
     - name: Install Playwright Browsers
       if: steps.playwright-cache.outputs.cache-hit != 'true'
+      timeout-minutes: 10
       run: npx playwright install chromium --with-deps
     - name: Install Playwright system dependencies
       if: steps.playwright-cache.outputs.cache-hit == 'true'
