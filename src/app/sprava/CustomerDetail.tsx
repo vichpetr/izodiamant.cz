@@ -66,25 +66,31 @@ export default function CustomerDetail({ customer: c }: { customer: Customer }) 
               <button type="button" onClick={() => setOpen(false)} aria-label="Zavřít" className="text-neutral-dark/40 hover:text-neutral-dark text-2xl leading-none px-2">×</button>
             </div>
 
-            <dl>
-              <Row label="E-mail">{c.email || '—'}</Row>
-              <Row label="Telefon">{c.phone || '—'}</Row>
-              <Row label="Velikost / hodnota zakázky">{c.job_size || '—'}</Row>
-              <Row label="Zakázka / poznámka">{c.project || '—'}</Row>
-              <Row label="Datum zadání">{fmt(c.created_at)}</Row>
-              <Row label="Datum realizace">{fmt(c.realized_at)}</Row>
-              <Row label="Zdroj">{c.source}</Row>
-              <Row label="Zadal">{createdByLabel(c.created_by)}</Row>
-              <Row label="Poděkování">
-                {c.last_email_at
-                  ? `${c.last_email_status === 'sent' ? 'Odesláno' : 'Chyba'} · ${fmt(c.last_email_at)}${c.last_email_by ? ` · ${c.last_email_by}` : ''}`
-                  : 'Neodesláno'}
-              </Row>
-            </dl>
+            <CustomerFields customer={c} />
           </div>
         </div>,
         document.body,
       )}
     </>
+  );
+}
+
+export function CustomerFields({ customer: c }: { customer: Customer }) {
+  return (
+    <dl>
+      <Row label="E-mail">{c.email || '—'}</Row>
+      <Row label="Telefon">{c.phone || '—'}</Row>
+      <Row label="Velikost / hodnota zakázky">{c.job_size || '—'}</Row>
+      <Row label="Zakázka / poznámka">{c.project || '—'}</Row>
+      <Row label="Datum zadání">{fmt(c.created_at)}</Row>
+      <Row label="Datum realizace">{fmt(c.realized_at)}</Row>
+      <Row label="Zdroj">{c.source}</Row>
+      <Row label="Zadal">{createdByLabel(c.created_by)}</Row>
+      <Row label="Poděkování">
+        {c.last_email_at
+          ? `${c.last_email_status === 'sent' ? 'Odesláno' : 'Chyba'} · ${fmt(c.last_email_at)}${c.last_email_by ? ` · ${c.last_email_by}` : ''}`
+          : 'Neodesláno'}
+      </Row>
+    </dl>
   );
 }

@@ -58,7 +58,7 @@ export async function addCustomerAction(_prev: ActionState, formData: FormData):
       const jdb = db as unknown as JobsDb;
       await confirmRealization(jdb, await realizationJobFor(jdb, id, admin), realized, admin);
     }
-    revalidatePath('/sprava');
+    revalidatePath('/sprava', 'layout');
     if (existing) {
       const by = existing.matchedBy === 'email' ? 'stejný e-mail' : 'stejný telefon';
       return { ok: true, message: `„${existing.name}" už v evidenci je (${by}), doplnil jsem chybějící údaje.` };
@@ -75,7 +75,7 @@ export async function deleteCustomerAction(_prev: ActionState, formData: FormDat
     const id = Number(formData.get('id'));
     if (!Number.isFinite(id)) return { ok: false, message: 'Neplatné id.' };
     await deleteCustomer(id);
-    revalidatePath('/sprava');
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Záznam smazán.' };
   } catch (err) {
     return fail(err);
@@ -98,7 +98,7 @@ export async function updateRealizedAtAction(_prev: ActionState, formData: FormD
     } else {
       await updateRealizedAt(id, realized || null);
     }
-    revalidatePath('/sprava');
+    revalidatePath('/sprava', 'layout');
     revalidatePath('/sprava/nabidky');
     return { ok: true, message: realized ? 'Realizace uložena, poděkování najdete v Nabídky → Dnes udělat.' : 'Datum realizace smazáno.' };
   } catch (err) {
@@ -115,7 +115,7 @@ export async function mergeCustomersAction(_prev: ActionState, formData: FormDat
     const db = getDB();
     if (!db) return { ok: false, message: 'Databáze není dostupná.' };
     const { keepName, dupName } = await mergeCustomers(db as unknown as MergeDb, keepId, dupId, admin);
-    revalidatePath('/sprava');
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: `„${dupName}" sloučen do „${keepName}".` };
   } catch (err) {
     return fail(err);

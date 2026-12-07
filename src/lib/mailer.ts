@@ -14,6 +14,7 @@ export interface WebMail {
   webForm?: boolean;
   /** Message-ID zprávy, na kterou e-mail odpovídá (vlákno zakázky). */
   inReplyTo?: string | null;
+  references?: string | null;
 }
 
 export const isMailerAvailable = isQuotesWorkerAvailable;
