@@ -12,6 +12,7 @@ import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } 
 import { addDatasetItem, runEvalJob, startExperiment } from './evals';
 import { draftFollowUp, isSendableKind, sendFollowUp } from './followup';
 import { pollInbox } from './inbox';
+import { autoSendReviews } from './reviews';
 import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
 import { bestEffort, ensureQuoteJob, recordMessage } from '../../src/lib/quotes/jobs';
@@ -64,15 +65,16 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, result: await pollInbox(env, { manual: true }) });
   }
 
-  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm? } – e-maily z webu přes SMTP schránky.
+  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm?, inReplyTo? } – e-maily z webu přes SMTP schránky.
   if (method === 'POST' && url.pathname === '/mail/send') {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const isEmail = (v: unknown): v is string => typeof v === 'string' && v.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v);
-    const { to, subject, html, replyTo } = body;
+    const { to, subject, html, replyTo, inReplyTo } = body;
     if (!isEmail(to)) return json({ error: 'Neplatný příjemce.' }, 400);
     if (typeof subject !== 'string' || !subject.trim() || subject.length > 300) return json({ error: 'Neplatný předmět.' }, 400);
     if (typeof html !== 'string' || !html.trim() || html.length > 200_000) return json({ error: 'Chybí text e-mailu.' }, 400);
     if (replyTo != null && replyTo !== '' && !isEmail(replyTo)) return json({ error: 'Neplatná adresa pro odpověď.' }, 400);
+    if (inReplyTo != null && !(typeof inReplyTo === 'string' && /^<[^<>\s]{3,250}>$/.test(inReplyTo))) return json({ error: 'Neplatné In-Reply-To.' }, 400);
     const result = await sendTransactional(env, {
       to,
       subject: subject.replace(/[\r\n]+/g, ' ').trim(),
@@ -80,6 +82,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       replyTo: (replyTo as string | null | undefined) || null,
       saveToSent: body.saveToSent !== false,
       webForm: body.webForm === true,
+      inReplyTo: (inReplyTo as string | null | undefined) ?? null,
     });
     return json({ ok: true, ...result });
   }
@@ -377,10 +380,17 @@ export default {
 
   async scheduled(_event, env, ctx): Promise<void> {
     ctx.waitUntil(
-      pollInbox(env, { manual: false }).then(
-        (r) => console.log('Čtení schránky:', JSON.stringify(r)),
-        (err) => console.error('Čtení schránky selhalo:', err),
-      ).finally(() => flushLangfuse(env)),
+      pollInbox(env, { manual: false })
+        .then(
+          (r) => console.log('Čtení schránky:', JSON.stringify(r)),
+          (err) => console.error('Čtení schránky selhalo:', err),
+        )
+        .then(() => autoSendReviews(env))
+        .then(
+          (r) => r && console.log('Poděkování:', JSON.stringify(r)),
+          (err) => console.error('Automatická poděkování selhala:', err),
+        )
+        .finally(() => flushLangfuse(env)),
     );
   },
 } satisfies ExportedHandler<Env, Job>;

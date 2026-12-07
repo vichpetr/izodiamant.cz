@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { FOLLOW_UP_LABELS, type FollowUp, type NextStep } from '@/lib/quotes/followup';
+import { REALIZATION_STEP, reviewEmail, type ReviewRequest } from '@/lib/quotes/reviews';
 import { toast } from '../toast';
 import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, primarySmall } from './ui';
 import { submitWithoutReset, useToastAction, type Action } from './useToastAction';
@@ -24,9 +25,16 @@ export default function TodayPanel({
   snoozeAction,
   lostAction,
   nextStepAction,
+  reviews,
+  reviewsAuto,
+  reviewActions,
 }: {
   followUps: FollowUp[];
   nextSteps: NextStep[];
+  /** Hotové zakázky, kterým je čas poděkovat / připomenout hodnocení. */
+  reviews: ReviewRequest[];
+  reviewsAuto: boolean;
+  reviewActions: { send: Action; status: Action; realize: Action; auto: Action };
   /** Zprávy ve schránce, které čekají na ruční zařazení. */
   toSort: number;
   sendEnabled: boolean;
@@ -37,7 +45,8 @@ export default function TodayPanel({
   nextStepAction: Action;
 }) {
   const [all, setAll] = useState(false);
-  const total = followUps.length + nextSteps.length + (toSort ? 1 : 0);
+  const total = followUps.length + nextSteps.length + reviews.length + (toSort ? 1 : 0);
+  const [autoFormAction, autoPending] = useToastAction(reviewActions.auto);
   const shown = all ? followUps : followUps.slice(0, SHOWN);
 
   return (
@@ -60,7 +69,10 @@ export default function TodayPanel({
           </li>
         )}
         {nextSteps.map((s) => (
-          <NextStepRow key={`ns-${s.jobId}`} step={s} action={nextStepAction} />
+          <NextStepRow key={`ns-${s.jobId}`} step={s} action={nextStepAction} realizeAction={reviewActions.realize} />
+        ))}
+        {reviews.map((r) => (
+          <ReviewRow key={`rv-${r.jobId}`} item={r} sendAction={reviewActions.send} statusAction={reviewActions.status} snoozeAction={snoozeAction} />
         ))}
         {shown.map((f) => (
           <FollowUpRow
@@ -79,12 +91,23 @@ export default function TodayPanel({
           {all ? 'Zobrazit méně' : `Zobrazit všech ${followUps.length} připomínek`}
         </button>
       )}
+      <form onSubmit={submitWithoutReset(autoFormAction)} className="mt-4 pt-3 border-t border-neutral-light flex flex-wrap items-center gap-2 text-xs text-neutral-dark/50">
+        <input type="hidden" name="on" value={reviewsAuto ? '0' : '1'} />
+        <span>
+          Poděkování s prosbou o hodnocení: <strong className="text-neutral-dark/70">{reviewsAuto ? 'odcházejí automaticky' : 'jen po potvrzení'}</strong>
+        </span>
+        <button type="submit" disabled={autoPending} className="font-black uppercase tracking-widest text-primary-ink hover:underline disabled:opacity-40">
+          {reviewsAuto ? 'Vypnout automatiku' : 'Zapnout automatiku'}
+        </button>
+      </form>
     </section>
   );
 }
 
-function NextStepRow({ step, action }: { step: NextStep; action: Action }) {
+function NextStepRow({ step, action, realizeAction }: { step: NextStep; action: Action; realizeAction: Action }) {
   const [formAction, pending] = useToastAction(action);
+  const [realizeFormAction, realizing] = useToastAction(realizeAction);
+  const isRealization = step.nextStep === REALIZATION_STEP;
   return (
     <li className="py-3 flex flex-wrap items-center justify-between gap-2">
       <div>
@@ -100,13 +123,23 @@ function NextStepRow({ step, action }: { step: NextStep; action: Action }) {
             Nabídka
           </Link>
         )}
-        <form onSubmit={submitWithoutReset(formAction)}>
-          <input type="hidden" name="job_id" value={step.jobId} />
-          <input type="hidden" name="next_step" value="" />
-          <button type="submit" disabled={pending} className={primarySmall}>
-            Hotovo
-          </button>
-        </form>
+        {isRealization ? (
+          <form onSubmit={submitWithoutReset(realizeFormAction)} className="flex items-center gap-2">
+            <input type="hidden" name="job_id" value={step.jobId} />
+            <input type="date" name="realized_at" defaultValue={new Date().toISOString().slice(0, 10)} className={`${inputCls} !w-auto !py-1.5 text-sm`} />
+            <button type="submit" disabled={realizing} className={primarySmall}>
+              Potvrdit realizaci
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={submitWithoutReset(formAction)}>
+            <input type="hidden" name="job_id" value={step.jobId} />
+            <input type="hidden" name="next_step" value="" />
+            <button type="submit" disabled={pending} className={primarySmall}>
+              Hotovo
+            </button>
+          </form>
+        )}
       </div>
     </li>
   );
@@ -224,4 +257,68 @@ function FollowUpRow({
       )}
     </li>
   );
+}
+
+function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: ReviewRequest; sendAction: Action; statusAction: Action; snoozeAction: Action }) {
+  const [sendFormAction, sending] = useToastAction(sendAction);
+  const [statusFormAction, settingStatus] = useToastAction(statusAction);
+  const [snoozeFormAction, snoozing] = useToastAction(snoozeAction);
+  const preview = reviewEmail(item.customerName, item.attempt);
+  const stop = (status: string, label: string) => (
+    <form onSubmit={submitWithoutReset(statusFormAction)}>
+      <input type="hidden" name="job_id" value={item.jobId} />
+      <input type="hidden" name="review_status" value={status} />
+      <button type="submit" disabled={settingStatus} className={ghostBtn}>
+        {label}
+      </button>
+    </form>
+  );
+  return (
+    <li className="py-3 space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <span className="text-[10px] font-black uppercase tracking-widest mr-2 text-emerald-700">
+            {item.attempt > 1 ? 'Připomenout hodnocení' : 'Poděkovat a požádat o hodnocení'}
+          </span>
+          {item.quoteId ? (
+            <Link href={`/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
+              {item.customerName}
+            </Link>
+          ) : (
+            <strong>{item.customerName}</strong>
+          )}
+          <span className="block text-xs text-neutral-dark/50">
+            {[item.title, `realizace ${fmtDate(item.realizedAt)}`].filter(Boolean).join(' · ')}
+            {item.lastSentAt && ` · poděkování ${fmtDate(item.lastSentAt)}`} · {item.email}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <form onSubmit={submitWithoutReset(sendFormAction)}>
+            <input type="hidden" name="job_id" value={item.jobId} />
+            <button type="submit" disabled={sending} className={primarySmall}>
+              {sending ? 'Odesílám…' : 'Odeslat'}
+            </button>
+          </form>
+          <form onSubmit={submitWithoutReset(snoozeFormAction)}>
+            <input type="hidden" name="job_id" value={item.jobId} />
+            <button type="submit" disabled={snoozing} className={ghostBtn} title="Připomenout znovu za týden">
+              Odložit
+            </button>
+          </form>
+          {stop('napsano', 'Už hodnotil')}
+          {stop('reklamace', 'Reklamace')}
+          {stop('odmitl', 'Neposílat')}
+        </div>
+      </div>
+      <details className="text-xs">
+        <summary className="cursor-pointer text-neutral-dark/50">Náhled e-mailu: {preview.subject}</summary>
+        <pre className="mt-2 whitespace-pre-wrap font-sans text-neutral-dark/70 bg-neutral-light rounded-2xl p-3">{preview.text}</pre>
+      </details>
+    </li>
+  );
+}
+
+function fmtDate(iso: string): string {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString('cs-CZ', { timeZone: 'Europe/Prague' });
 }

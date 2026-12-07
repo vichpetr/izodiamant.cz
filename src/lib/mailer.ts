@@ -12,6 +12,8 @@ export interface WebMail {
   saveToSent?: boolean;
   /** Upozornění na poptávku z webu – čtení schránky ho nezpracuje jako novou poptávku. */
   webForm?: boolean;
+  /** Message-ID zprávy, na kterou e-mail odpovídá (vlákno zakázky). */
+  inReplyTo?: string | null;
 }
 
 export const isMailerAvailable = isQuotesWorkerAvailable;

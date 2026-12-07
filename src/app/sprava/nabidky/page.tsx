@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable } from '@/lib/db';
 import { dueFollowUps, dueNextSteps } from '@/lib/quotes/followup';
+import { REVIEWS_AUTO_KEY, dueReviewRequests } from '@/lib/quotes/reviews';
 import { getPricing, getQuoteBundle, listCustomerOptions, listInbox, listQuotes, pricingUpdatedInfo } from '@/lib/quotesDb';
 import { getWorkerStatus } from '@/lib/quotesWorker';
 import { computeTotals, fingerprintHash, formatArea, formatCzk, formatNumber } from '@/lib/quotes/calc';
@@ -25,8 +26,13 @@ import SpravaNav from '../SpravaNav';
 import {
   createQuoteAction,
   deleteQuoteAction,
+  acceptJobAction,
   draftEmailAction,
   followUpDraftAction,
+  realizeJobAction,
+  reviewSendAction,
+  reviewStatusAction,
+  reviewsAutoAction,
   followUpSendAction,
   markLostAction,
   pollInboxAction,
@@ -98,12 +104,16 @@ export default async function NabidkyPage({ searchParams }: { searchParams: Prom
 
 async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
   const db = getDB();
-  const [quotes, customers, inbox, followUps, nextSteps] = await Promise.all([
+  const [quotes, customers, inbox, followUps, nextSteps, reviews, reviewsAuto] = await Promise.all([
     listQuotes(),
     listCustomerOptions(),
     listInbox(),
     db ? dueFollowUps(db).catch(() => []) : [],
     db ? dueNextSteps(db).catch(() => []) : [],
+    db ? dueReviewRequests(db).catch(() => []) : [],
+    db
+      ? db.prepare('SELECT value FROM settings WHERE key = ?').bind(REVIEWS_AUTO_KEY).first<{ value: string }>().then((r) => r?.value === '1', () => false)
+      : false,
   ]);
   return (
     <>
@@ -129,6 +139,9 @@ async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWork
         snoozeAction={snoozeFollowUpAction}
         lostAction={markLostAction}
         nextStepAction={setNextStepAction}
+        reviews={reviews}
+        reviewsAuto={reviewsAuto}
+        reviewActions={{ send: reviewSendAction, status: reviewStatusAction, realize: realizeJobAction, auto: reviewsAutoAction }}
       />
       <InboxPanel
         status={status}
@@ -171,9 +184,9 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
   const { quote, items, files, messages, versions, source } = bundle;
   const job = quote.job_id
     ? await getDB()
-        ?.prepare('SELECT next_step, next_step_at, lost_reason FROM jobs WHERE id = ?')
+        ?.prepare('SELECT stage, realized_at, review_status, next_step, next_step_at, lost_reason FROM jobs WHERE id = ?')
         .bind(quote.job_id)
-        .first<{ next_step: string | null; next_step_at: string | null; lost_reason: string | null }>()
+        .first<{ stage: string; realized_at: string | null; review_status: string | null; next_step: string | null; next_step_at: string | null; lost_reason: string | null }>()
         .catch(() => null)
     : null;
   const missing = parseJsonArray(quote.missing);
@@ -236,6 +249,11 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
           nextStepAt={job?.next_step_at ?? null}
           lostReason={job?.lost_reason ?? null}
           action={setNextStepAction}
+          stage={job?.stage ?? null}
+          realizedAt={job?.realized_at ?? null}
+          reviewStatus={job?.review_status ?? null}
+          acceptAction={acceptJobAction}
+          realizeAction={realizeJobAction}
         />
       )}
 

@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   stage TEXT NOT NULL DEFAULT 'poptavka', -- poptavka | podklady | nabidka | odeslano | prijato | realizace | hotovo | hodnoceni | odmitnuto | dotaz
   value_czk INTEGER,
   realized_at TEXT,
-  review_status TEXT,                     -- nevyzadano | vyzadano | kliknuto | napsano | odmitl
+  review_status TEXT,                     -- nevyzadano | vyzadano | kliknuto | napsano | odmitl | reklamace
   owner TEXT,
   lost_reason TEXT,
   next_step TEXT,

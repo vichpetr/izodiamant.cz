@@ -35,6 +35,9 @@ import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
 import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
 import { assignInboxMessage } from '@/lib/quotes/matching';
+import { REVIEWS_AUTO_KEY, acceptJob, confirmRealization, sendReviewRequest, setReviewStatus, type ReviewStatus } from '@/lib/quotes/reviews';
+import { isMailerAvailable, sendWebMail } from '@/lib/mailer';
+import { reviewUrls } from '@/lib/thankYouEmail';
 import { isRegion, parsePricing, parseTransportCalc } from '@/lib/quotes/pricing';
 import { isValidEmail } from '@/lib/validators';
 import type { ActionState } from '../ActionForm';
@@ -602,6 +605,97 @@ export async function setNextStepAction(_prev: ActionState, formData: FormData):
     await setNextStep(db, jobId(formData), step || null, step ? new Date(`${date}T06:00:00Z`).toISOString() : null, admin);
     revalidatePath(PATH);
     return { ok: true, message: step ? 'Další krok uložen.' : 'Další krok odškrtnut.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ─── Realizace a hodnocení (crm/realizace-a-hodnoceni) ──────────────────────
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Klient nabídku přijal; s datem je realizace rovnou naplánovaná (ukáže se v Dnes udělat). */
+export async function acceptJobAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const date = String(formData.get('planned_at') ?? '').trim();
+    if (date && !DATE_RE.test(date)) return { ok: false, message: 'Neplatné datum realizace.' };
+    await acceptJob(db, jobId(formData), date ? new Date(`${date}T06:00:00Z`).toISOString() : null, admin);
+    revalidatePath(PATH);
+    return { ok: true, message: date ? 'Přijato, realizace naplánovaná.' : 'Zakázka přijata.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function realizeJobAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const date = String(formData.get('realized_at') ?? '').trim() || new Date().toISOString().slice(0, 10);
+    if (!DATE_RE.test(date)) return { ok: false, message: 'Neplatné datum realizace.' };
+    await confirmRealization(db, jobId(formData), date, admin);
+    revalidatePath(PATH);
+    revalidatePath('/sprava');
+    return { ok: true, message: 'Realizace potvrzena – poděkování s prosbou o hodnocení čeká v Dnes udělat.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Odešle poděkování / připomínku hodnocení ze schránky, ve vlákně zakázky. */
+export async function reviewSendAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    if (!isMailerAvailable()) return { ok: false, message: 'E-mailová služba není připojená (service binding QUOTES).' };
+    const request = await sendReviewRequest(db, jobId(formData), (mail) => sendWebMail(mail), admin, reviewUrls);
+    revalidatePath(PATH);
+    revalidatePath('/sprava');
+    revalidatePath('/sprava/log');
+    return { ok: true, message: `${request.attempt > 1 ? 'Připomínka hodnocení' : 'Poděkování'} odesláno na ${request.email}.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+const REVIEW_STOPS: ReviewStatus[] = ['napsano', 'odmitl', 'reklamace'];
+
+export async function reviewStatusAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const status = String(formData.get('review_status')) as ReviewStatus;
+    if (!REVIEW_STOPS.includes(status)) return { ok: false, message: 'Neplatný stav hodnocení.' };
+    await setReviewStatus(db, jobId(formData), status, admin);
+    revalidatePath(PATH);
+    return { ok: true, message: status === 'napsano' ? 'Hodnocení zapsáno – díky!' : 'Prosba o hodnocení zastavena.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Přepínač: poděkování odcházejí samy (cron quotes-workeru), nebo jen po kliknutí. */
+export async function reviewsAutoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const on = formData.get('on') === '1';
+    await db
+      .prepare(
+        `INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+      )
+      .bind(REVIEWS_AUTO_KEY, on ? '1' : '0', new Date().toISOString(), admin)
+      .run();
+    revalidatePath(PATH);
+    return { ok: true, message: on ? 'Poděkování budou odcházet automaticky (kontrola každých 15 min).' : 'Poděkování jen po potvrzení.' };
   } catch (err) {
     return fail(err);
   }
