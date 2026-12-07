@@ -13,8 +13,8 @@ import ServiceArticles from "@/components/ServiceArticles";
 export const metadata: Metadata = {
   ...pageMetadata({
     path: '/sluzby/retezova-pila',
-    title: `Podřezání zdiva pilou od ${minPriceLabel("retezova-pila")} Kč/m²`,
-    description: `Podřezání cihelného zdiva pilou od ${minPriceLabel("retezova-pila")} Kč/m² řezné plochy. Výpočet: délka × tloušťka zdi. Spočítejte si orientační cenu.`,
+    title: `Podřezání zdiva řetězovou pilou od ${minPriceLabel("retezova-pila")} Kč/m²`,
+    description: `Podřezání cihelného zdiva řetězovou pilou a vložení hydroizolační fólie proti vzlínající vlhkosti. Od ${minPriceLabel("retezova-pila")} Kč/m² řezné plochy (délka × tloušťka zdi).`,
     images: ['/images/sluzby/retezova-pila.jpg'],
   }),
   keywords: ["řetězová pila", "řetězová pila na zdivo", "pila na podřezání zdiva", "izolace vlhkého zdiva podřezáním", "podřezávání cihelného zdiva", "podřezání zdiva řetězovou pilou", "sanace vlhkého zdiva", "izolace proti vlhkosti", "podřezání domu cena", "Nové Hrady", "ČR"],
@@ -72,7 +72,7 @@ export default function ChainSawPage() {
                 Rychlá realizace
               </div>
               <h1 className="text-5xl md:text-7xl font-black text-neutral-dark uppercase tracking-tighter italic leading-[0.9] mb-8">
-                Podřezávání <br /><span className="text-primary-ink">řetězovou pilou</span>
+                Podřezání zdiva <br /><span className="text-primary-ink">řetězovou pilou</span>
               </h1>
               <p className="text-xl text-neutral-dark/70 font-medium leading-relaxed mb-10">
                 Strojní podřezání řetězovou pilou patří mezi nejefektivnější a nejrychlejší způsoby, jak trvale odizolovat cihelné zdivo. Pilou vytvoříme ve stěně přesný řez, do kterého obratem vložíme odolnou hydroizolační fólii a zdivo pečlivě zajistíme statickými klíny.

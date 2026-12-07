@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import ArticleLayout, { H2, P, ServiceLinks } from "@/components/ArticleLayout";
 import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
@@ -27,7 +28,7 @@ export default function Page() {
       description={DESC}
       published="2026-08-16"
       related={["podrezani-kamenneho-zdiva", "lano-vs-retezova-pila", "kolik-stoji-podrezani-zdiva"]}
-      intro={<>Beton a železobeton patří k nejpevnějším konstrukcím, na které při sanaci narazíte. Mechanicky je spolehlivě prořízne jen <strong className="text-neutral-dark">diamantové lano</strong> – bez ohledu na tvrdost i tloušťku.</>}
+      intro={<>Beton a železobeton patří k nejpevnějším konstrukcím, na které při sanaci narazíte. Mechanicky je spolehlivě prořízne jen <Link href="/sluzby/diamantove-lano" className="text-primary-ink font-bold hover:underline">diamantové lano</Link> – bez ohledu na tvrdost i tloušťku.</>}
     >
       <H2>Proč diamantové lano na beton</H2>
       <P>Diamantové lano si poradí s prostým betonem, železobetonem i tvrdým pískovcem a opukou. Nemá limit tloušťky a řeže pod vodním chlazením, takže je řez čistý a prakticky bezprašný – zvládneme ho i v interiéru nebo v omezeném prostoru, kde by se s jinou technikou pracovalo těžko. Řezání je navíc bez vibrací, takže nehrozí narušení okolní konstrukce.</P>

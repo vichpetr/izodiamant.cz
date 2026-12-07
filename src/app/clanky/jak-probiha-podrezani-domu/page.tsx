@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Icons } from "@/components/Icons";
+import Link from "next/link";
 import ArticleLayout, { H2, P, ServiceLinks } from "@/components/ArticleLayout";
 import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
@@ -30,7 +31,7 @@ export default function Page() {
       intro={<>Vzlínající vlhkost ve zdivu má obvykle jednu příčinu – chybějící nebo poškozenou vodorovnou izolaci. <strong className="text-neutral-dark">Dodatečná vodorovná izolace zdiva</strong> ji nahradí přímo v konstrukci. Následující přehled ukazuje, jak podřezání domu probíhá krok za krokem a co od jednotlivých fází čekat.</>}
     >
       <H2>1. Prohlídka, měření vlhkosti a zaměření</H2>
-      <P>Vše začíná obhlídkou stavby na místě. Změříme vlhkost zdiva, posoudíme materiál a tloušťku stěn, stav omítek a míru zasolení. Podle toho se rozhodne, jestli je vhodná řetězová pila, diamantové lano, nebo chemická injektáž tam, kde mechanicky řezat nelze.</P>
+      <P>Vše začíná obhlídkou stavby na místě. Změříme vlhkost zdiva, posoudíme materiál a tloušťku stěn, stav omítek a míru zasolení. Podle toho se rozhodne, jestli je vhodná řetězová pila, diamantové lano, nebo <Link href="/sluzby/chemicka-injektaz" className="text-primary-ink font-bold hover:underline">chemická injektáž zdiva</Link> tam, kde mechanicky řezat nelze.</P>
       <P>Cenu, dopravu i prohlídku domluvíme individuálně předem. Výstupem je návrh metody a rozsahu prací i orientační cena – tu si můžete předběžně spočítat i v kalkulačce na webu.</P>
 
       <H2>2. Příprava a osazení techniky</H2>
@@ -38,7 +39,7 @@ export default function Page() {
       <P>Práce se vedou v úsecích tak, aby konstrukce zůstala staticky zajištěná po celou dobu. Nikdy se neproříznou všechny stěny najednou.</P>
 
       <H2>3. Proříznutí vodorovné spáry</H2>
-      <P>V úrovni nad terénem se prořízne vodorovná spára po celém obvodu řešeného zdiva. U cihelného zdiva s pravidelnou ložnou spárou je efektivní řetězová pila. U kamene, betonu, smíšeného nebo velmi silného zdiva nastupuje diamantové lano, které řeže bez omezení tloušťky a bez otřesů.</P>
+      <P>V úrovni nad terénem se prořízne vodorovná spára po celém obvodu řešeného zdiva. U cihelného zdiva s pravidelnou ložnou spárou je efektivní <Link href="/sluzby/retezova-pila" className="text-primary-ink font-bold hover:underline">podřezání řetězovou pilou</Link>. U kamene, betonu, smíšeného nebo velmi silného zdiva nastupuje <Link href="/sluzby/diamantove-lano" className="text-primary-ink font-bold hover:underline">podřezání diamantovým lanem</Link>, které řeže bez omezení tloušťky a bez otřesů.</P>
       <P>Řez postupuje po dílčích úsecích. Každý úsek se dokončí a zajistí dřív, než se pokračuje dál.</P>
 
       <H2>4. Vložení hydroizolace do spáry</H2>

@@ -37,3 +37,42 @@ test.describe('SEO and Metadata', () => {
     expect(text).toContain('https://izodiamant.cz');
   });
 });
+
+const SERVICE_H1: Record<string, RegExp> = {
+  '/sluzby/diamantove-lano': /diamantovým lanem/i,
+  '/sluzby/retezova-pila': /řetězovou pilou/i,
+  '/sluzby/chemicka-injektaz': /chemická\s+injektáž/i,
+};
+
+// Články, které Google ukazuje na dotazy služeb místo služebních stránek.
+const ARTICLE_SERVICE_LINKS: Record<string, string[]> = {
+  '/clanky/podrezani-kamenneho-zdiva': ['/sluzby/diamantove-lano'],
+  '/clanky/podrezani-betonu': ['/sluzby/diamantove-lano'],
+  '/clanky/podrezani-nebo-injektaz': ['/sluzby/diamantove-lano', '/sluzby/retezova-pila', '/sluzby/chemicka-injektaz'],
+  '/clanky/kolik-stoji-podrezani-zdiva': ['/sluzby/diamantove-lano', '/sluzby/retezova-pila', '/sluzby/chemicka-injektaz'],
+  '/clanky/jak-probiha-podrezani-domu': ['/sluzby/diamantove-lano', '/sluzby/retezova-pila', '/sluzby/chemicka-injektaz'],
+  '/clanky/cena-sanace-vlhkeho-zdiva': ['/sluzby/diamantove-lano', '/sluzby/retezova-pila', '/sluzby/chemicka-injektaz'],
+};
+
+test.describe('SEO: cílení služeb a prolinkování z článků', () => {
+  for (const [path, method] of Object.entries(SERVICE_H1)) {
+    test(`${path} má H1 s názvem metody`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.locator('h1')).toHaveText(method);
+    });
+  }
+
+  for (const [path, services] of Object.entries(ARTICLE_SERVICE_LINKS)) {
+    test(`${path} odkazuje na služby z textu článku`, async ({ page }) => {
+      await page.goto(path);
+      for (const href of services) {
+        const links = page.locator(`article a[href="${href}"]`);
+        // Jeden odkaz dává vždy dlaždice „Naše metody“ na konci; druhý musí být v textu.
+        expect(await links.count(), `${path} → ${href}`).toBeGreaterThanOrEqual(2);
+        for (const text of await links.allInnerTexts()) {
+          expect(text.trim(), `${path} → ${href} má obecnou kotvu`).not.toMatch(/^(zde|tady|více|klikněte)$/i);
+        }
+      }
+    });
+  }
+});

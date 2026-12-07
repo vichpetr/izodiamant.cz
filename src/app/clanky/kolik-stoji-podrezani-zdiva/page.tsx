@@ -26,9 +26,9 @@ export const metadata: Metadata = {
 // Ceny bereme přímo ze services.json, aby se článek nemohl rozejít s webem
 // (cenový invariant – viz skill site-invariants).
 const PRICES = [
-  { label: "Podřezání řetězovou pilou", price: servicesData["retezova-pila"].priceRange, note: "cihelné zdivo s pravidelnou spárou" },
-  { label: "Chemická injektáž", price: servicesData["chemicka-injektaz"].priceRange, note: "tam, kde nelze řezat" },
-  { label: "Podřezání diamantovým lanem", price: servicesData["diamantove-lano"].priceRange, note: "kámen, beton i silné smíšené zdivo" },
+  { label: "Podřezání řetězovou pilou", href: "/sluzby/retezova-pila", price: servicesData["retezova-pila"].priceRange, note: "cihelné zdivo s pravidelnou spárou" },
+  { label: "Chemická injektáž zdiva", href: "/sluzby/chemicka-injektaz", price: servicesData["chemicka-injektaz"].priceRange, note: "tam, kde nelze řezat" },
+  { label: "Podřezání diamantovým lanem", href: "/sluzby/diamantove-lano", price: servicesData["diamantove-lano"].priceRange, note: "kámen, beton i silné smíšené zdivo" },
 ];
 
 const SERVICES = [
@@ -53,7 +53,7 @@ export default function Page() {
         {PRICES.map((p) => (
           <div key={p.label} className="flex items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-neutral-dark/5 shadow-sm">
             <div>
-              <div className="font-black uppercase italic text-neutral-dark text-sm">{p.label}</div>
+              <Link href={p.href} className="font-black uppercase italic text-neutral-dark text-sm hover:text-primary-ink hover:underline">{p.label}</Link>
               <div className="text-neutral-dark/50 text-xs uppercase tracking-wider font-bold mt-0.5">{p.note}</div>
             </div>
             <div className="font-black text-primary-ink uppercase text-sm whitespace-nowrap">{p.price.replace(/^Orientační cena\s*/i, "")}</div>
