@@ -17,9 +17,10 @@ function load(path, modules = {}, globals = {}) {
 }
 
 const links = load('src/lib/quotes/reviewLink.ts');
-const jobs = load('src/lib/quotes/jobs.ts');
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const reviews = load('src/lib/quotes/reviews.ts', {
-  './reviewLink': links, './jobs': jobs, './model': { QUOTE_AUTHOR: { name: 'Václav Ropek', company: 'IZODIAMANT' } },
+  './pipeline': pipeline, './reviewLink': links, './jobs': jobs, './model': { QUOTE_AUTHOR: { name: 'Václav Ropek', company: 'IZODIAMANT' } },
 });
 const NOW = new Date('2026-12-07T12:00:00.000Z');
 
