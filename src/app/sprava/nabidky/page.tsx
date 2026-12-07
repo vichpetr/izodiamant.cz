@@ -5,6 +5,8 @@ import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable } from '@/lib/db';
 import { dueFollowUps, dueNextSteps } from '@/lib/quotes/followup';
 import { loadInquiryWarning } from '@/lib/quotes/funnel';
+import { parseWorkerReviews, pendingReviewMatches, type MatchCandidate, type PendingReviewMatch, type WorkerReview } from '@/lib/quotes/reviewMatch';
+import { reviewsApiUrl } from '@/lib/reviewsApi';
 import { REVIEWS_AUTO_KEY, dueReviewRequests, normalizeSalutation, saveSalutation, type ReviewRequest } from '@/lib/quotes/reviews';
 import { callQuotesWorker } from '@/lib/quotesWorker';
 import { getPricing, getQuoteBundle, listCustomerOptions, listInbox, listQuotes, pricingUpdatedInfo } from '@/lib/quotesDb';
@@ -30,6 +32,8 @@ import {
   deleteQuoteAction,
   acceptJobAction,
   changeStageAction,
+  confirmReviewMatchAction,
+  rejectReviewMatchAction,
   draftEmailAction,
   followUpDraftAction,
   realizeJobAction,
@@ -131,9 +135,29 @@ async function withSalutations(reviews: ReviewRequest[]): Promise<ReviewRequest[
   );
 }
 
+const REVIEWS_TIMEOUT_MS = 4000;
+
+/** Recenze z workeru; výpadek nebo pomalá odpověď = prázdný seznam, stránka se načte dál. */
+async function loadWorkerReviews(): Promise<WorkerReview[]> {
+  const url = reviewsApiUrl();
+  if (!url) return [];
+  try {
+    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(REVIEWS_TIMEOUT_MS) });
+    return res.ok ? parseWorkerReviews(await res.json()) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function loadReviewMatches(): Promise<{ pending: PendingReviewMatch[]; candidates: MatchCandidate[] }> {
+  const db = getDB();
+  if (!db) return { pending: [], candidates: [] };
+  return pendingReviewMatches(db, await loadWorkerReviews()).catch(() => ({ pending: [], candidates: [] }));
+}
+
 async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
   const db = getDB();
-  const [quotes, customers, inbox, followUps, nextSteps, reviews, reviewsAuto, funnelWarning] = await Promise.all([
+  const [quotes, customers, inbox, followUps, nextSteps, reviews, reviewsAuto, funnelWarning, reviewMatches] = await Promise.all([
     listQuotes(),
     listCustomerOptions(),
     listInbox(),
@@ -144,6 +168,7 @@ async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWork
       ? db.prepare('SELECT value FROM settings WHERE key = ?').bind(REVIEWS_AUTO_KEY).first<{ value: string }>().then((r) => r?.value === '1', () => false)
       : false,
     db ? loadInquiryWarning(db).catch(() => null) : null,
+    loadReviewMatches(),
   ]);
   return (
     <>
@@ -173,6 +198,12 @@ async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWork
         reviews={reviews}
         reviewsAuto={reviewsAuto}
         reviewActions={{ send: reviewSendAction, status: reviewStatusAction, realize: realizeJobAction, auto: reviewsAutoAction }}
+        reviewMatches={reviewMatches.pending}
+        matchJobs={reviewMatches.candidates.slice(0, 100).map((c) => ({
+          jobId: c.jobId,
+          label: [c.customerName, c.title, c.realizedAt ? `realizace ${c.realizedAt.slice(0, 10)}` : null].filter(Boolean).join(' · '),
+        }))}
+        matchActions={{ confirm: confirmReviewMatchAction, reject: rejectReviewMatchAction }}
       />
       <InboxPanel
         status={status}

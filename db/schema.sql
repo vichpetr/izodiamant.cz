@@ -161,6 +161,22 @@ CREATE TABLE IF NOT EXISTS job_events (
 CREATE INDEX IF NOT EXISTS idx_job_events_job ON job_events(job_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_job_events_type ON job_events(type, created_at DESC);
 
+-- Rozhodnutí člověka o recenzi z workeru recenzí (src/lib/quotes/reviewMatch.ts). Zamítnutá
+-- recenze tu zůstává, aby se znovu nenabízela.
+CREATE TABLE IF NOT EXISTS review_matches (
+  review_id TEXT PRIMARY KEY,             -- id z workeru (`google-…` / `firmy-…`)
+  source TEXT NOT NULL,                   -- google | firmy
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  status TEXT NOT NULL,                   -- potvrzeno | zamitnuto
+  author TEXT,
+  rating INTEGER,
+  reviewed_at TEXT,
+  decided_by TEXT,
+  decided_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_review_matches_job ON review_matches(job_id);
+
 -- ─── Cenové nabídky (/sprava/nabidky + quotes-worker) ───────────────────────
 -- Klient je ve snapshotu (client_*), aby nabídka zůstala čitelná i po úpravě nebo
 -- smazání zákazníka v CRM (customer_id pak jen zneplatní).
