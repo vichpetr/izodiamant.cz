@@ -1,15 +1,23 @@
 import Link from 'next/link';
-import Image from 'next/image';
 import { Icons } from './Icons';
 import HeroBadges from './HeroBadges';
+import HeroPhoto, { type HeroPhotoItem } from './HeroPhoto';
+import { allReferences } from '@/lib/references';
 import type { ReviewSummary } from '@/lib/reviewSummary';
 
-const HERO_IMAGE = {
+const FIRST_PHOTO: HeroPhotoItem = {
+  id: 'most',
   src: '/images/references/04-2026_most/1.jpeg',
   alt: 'Podřezání cihelného zdiva řetězovou pilou v Mostě s vloženou hydroizolací ve vodorovném řezu',
-  width: 1600,
-  height: 1200,
+  title: 'Sanace cihelného zdiva, Most',
 };
+
+const HERO_PHOTOS: HeroPhotoItem[] = [
+  FIRST_PHOTO,
+  ...allReferences
+    .filter((ref) => (ref.category ?? 'sanace') === 'sanace' && ref.image !== FIRST_PHOTO.src)
+    .map((ref) => ({ id: ref.id, src: ref.image, alt: `${ref.technology}: ${ref.title}`, title: ref.title })),
+];
 
 export default function Hero({ initialSummary }: { initialSummary?: ReviewSummary }) {
   const content = {
@@ -28,7 +36,7 @@ export default function Hero({ initialSummary }: { initialSummary?: ReviewSummar
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
         <div className="grid lg:grid-cols-2 items-start gap-8 sm:gap-10 lg:gap-12">
-          <div className="lg:text-left">
+          <div className="order-1 lg:text-left">
             <h1 className="text-3xl sm:text-5xl xl:text-6xl font-black text-neutral-dark tracking-tight sm:tracking-tighter mb-5 sm:mb-6 text-balance uppercase italic leading-[1.1] sm:leading-[0.95]">
               {content.h1.split('. ')[0]}. <br className="hidden sm:block" />
               <span className="text-primary-ink">{content.h1.split('. ')[1]}</span>
@@ -59,15 +67,13 @@ export default function Hero({ initialSummary }: { initialSummary?: ReviewSummar
               </div>
             </div>
           </div>
-          <Image
-            {...HERO_IMAGE}
-            alt={HERO_IMAGE.alt}
-            sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(100vw - 48px), (max-width: 1279px) calc((100vw - 112px) / 2), 584px"
-            priority
-            className="w-full h-auto rounded-2xl lg:self-center"
-          />
+          <div className="order-2 lg:order-3 lg:col-span-2">
+            <HeroBadges initialSummary={initialSummary} />
+          </div>
+          <div className="order-3 lg:order-2 lg:self-center">
+            <HeroPhoto photos={HERO_PHOTOS} />
+          </div>
         </div>
-        <HeroBadges initialSummary={initialSummary} />
       </div>
     </section>
   );

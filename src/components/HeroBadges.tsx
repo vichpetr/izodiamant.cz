@@ -36,7 +36,7 @@ export default function HeroBadges({ initialSummary }: { initialSummary?: Review
   ].filter(Boolean) as { key: string; label: string; rating: number; count: number; url: string }[];
 
   return (
-    <div className="flex flex-col items-center justify-center mt-8 sm:mt-10 gap-4 sm:gap-5">
+    <div className="flex flex-col items-center justify-center gap-4 sm:gap-5">
       {/* Všude mimo velké a vysoké okno kompaktní pruh: kolečka 128 px níže by
           na nižším displeji (tablet na šířku, 13" notebook) spadla pod ohyb,
           takže by hodnocení ani počet referencí nikdo neviděl. */}
