@@ -36,6 +36,7 @@ import { findContact } from '@/lib/quotes/contact';
 import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
 import { assignInboxMessage } from '@/lib/quotes/matching';
 import { STAGES_WITH_OWN_ACTION, STAGE_LABELS, isStage, transitionStage } from '@/lib/quotes/pipeline';
+import { confirmReviewMatch, rejectReviewMatch, type ReviewDecision } from '@/lib/quotes/reviewMatch';
 import { REVIEWS_AUTO_KEY, acceptJob, confirmRealization, sendReviewRequest, setReviewStatus, type ReviewStatus } from '@/lib/quotes/reviews';
 import { isMailerAvailable, sendWebMail } from '@/lib/mailer';
 import { reviewUrls } from '@/lib/thankYouEmail';
@@ -710,6 +711,46 @@ export async function reviewStatusAction(_prev: ActionState, formData: FormData)
     await setReviewStatus(db, jobId(formData), status, admin);
     revalidatePath(PATH);
     return { ok: true, message: status === 'napsano' ? 'Hodnocení zapsáno – díky!' : 'Prosba o hodnocení zastavena.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Recenze z formuláře „Nová recenze – spárovat?“ (data z workeru recenzí). */
+function reviewDecision(formData: FormData): ReviewDecision {
+  const id = String(formData.get('review_id') ?? '').trim();
+  const source = String(formData.get('review_source') ?? '');
+  const date = String(formData.get('review_date') ?? '');
+  const rating = Number(formData.get('review_rating'));
+  if (!id || id.length > 200) throw new Error('Chybí id recenze.');
+  if (source !== 'google' && source !== 'firmy') throw new Error('Neznámý zdroj recenze.');
+  if (!DATE_RE.test(date)) throw new Error('Neplatné datum recenze.');
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new Error('Neplatné hodnocení recenze.');
+  return { id, source, date, rating, author: String(formData.get('review_author') ?? '').trim().slice(0, 200) };
+}
+
+export async function confirmReviewMatchAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const { closed } = await confirmReviewMatch(db, reviewDecision(formData), jobId(formData), admin);
+    revalidatePath(PATH);
+    revalidatePath('/sprava');
+    return { ok: true, message: closed ? 'Recenze spárovaná, zakázka uzavřená.' : 'Recenze spárovaná (stav zakázky beze změny).' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function rejectReviewMatchAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    await rejectReviewMatch(db, reviewDecision(formData), admin);
+    revalidatePath(PATH);
+    return { ok: true, message: 'Recenze označená jako cizí – už se nenabídne.' };
   } catch (err) {
     return fail(err);
   }
