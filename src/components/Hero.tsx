@@ -2,6 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Icons } from './Icons';
 import HeroBadges from './HeroBadges';
+import type { ReviewSummary } from '@/lib/reviewSummary';
 
 const HERO_IMAGE = {
   src: '/images/references/04-2026_most/1.jpeg',
@@ -10,7 +11,7 @@ const HERO_IMAGE = {
   height: 1200,
 };
 
-export default function Hero() {
+export default function Hero({ initialSummary }: { initialSummary?: ReviewSummary }) {
   const content = {
     h1: "Sanace a podřezávání zdiva. Váš dům si zaslouží suché základy.",
     desc: "Odborně podřezáváme a izolujeme vlhké zdivo diamantovým lanem, řetězovou pilou i chemickou injektáží po celé ČR. Dům trvale zbavíme vzlínající vlhkosti a plísní. Vracíme zdraví vaší stavbě.",
@@ -66,7 +67,7 @@ export default function Hero() {
             className="w-full h-auto rounded-2xl lg:self-center"
           />
         </div>
-        <HeroBadges />
+        <HeroBadges initialSummary={initialSummary} />
       </div>
     </section>
   );

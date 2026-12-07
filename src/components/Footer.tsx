@@ -3,8 +3,9 @@ import { Icons } from './Icons';
 import Image from 'next/image';
 import { FACEBOOK_URL } from '@/lib/social';
 import FirmyBadge from './FirmyBadge';
+import type { ReviewSummary } from '@/lib/reviewSummary';
 
-export default function Footer() {
+export default function Footer({ initialSummary }: { initialSummary?: ReviewSummary }) {
   const currentYear = new Date().getFullYear();
   const profileUrl = process.env.NEXT_PUBLIC_FIRMY_PROFILE_URL;
   // Přímý odkaz na napsání Google recenze (rovnou otevře okno hodnocení).
@@ -61,7 +62,7 @@ export default function Footer() {
               {content.desc}
             </p>
             <div className="pt-2">
-              <FirmyBadge />
+              <FirmyBadge initialSummary={initialSummary} />
             </div>
             <div className="pt-4 space-y-3 border-t border-white/5">
               <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-widest text-white/70">

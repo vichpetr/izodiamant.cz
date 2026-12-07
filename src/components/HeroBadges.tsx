@@ -3,10 +3,11 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useReviewSummary } from '@/lib/useReviewSummary';
+import type { ReviewSummary } from '@/lib/reviewSummary';
 import { allReferences } from '@/lib/references';
 
-export default function HeroBadges() {
-  const summary = useReviewSummary();
+export default function HeroBadges({ initialSummary }: { initialSummary?: ReviewSummary }) {
+  const summary = useReviewSummary(initialSummary);
   const referenceCount = allReferences.length;
 
   // Přímé odkazy na NAPSÁNÍ recenze (stejné jako v patičce) – „Ohodnoťte nás“
