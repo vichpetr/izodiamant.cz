@@ -254,6 +254,26 @@ CREATE TABLE IF NOT EXISTS quote_files (
 
 CREATE INDEX IF NOT EXISTS idx_quote_files_quote ON quote_files(quote_id);
 
+-- Přijaté přílohy e-mailů se stálou identitou (Message-ID + pořadí), ať retry nezdvojí
+-- soubor ani podklad. Do quote_files se převezmou, až je známá nabídka (i později –
+-- odpověď ve frontě „K zařazení“ nebo u zakázky bez nabídky). file_id záměrně bez FK:
+-- podklad smazané nabídky tu zůstane jako stopa a soubor se znovu nepřevezme.
+CREATE TABLE IF NOT EXISTS mail_attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mail_key TEXT NOT NULL,                 -- RFC 5322 Message-ID zprávy
+  idx INTEGER NOT NULL,                   -- pořadí přijaté přílohy ve zprávě
+  r2_key TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+  file_id INTEGER,                        -- quote_files.id posledního převzetí
+  created_at TEXT NOT NULL,
+  UNIQUE (mail_key, idx)
+);
+
+CREATE INDEX IF NOT EXISTS idx_mail_attachments_message ON mail_attachments(message_id);
+
 -- Zprávy k nabídce: koncepty uložené do schránky, odeslané e-maily, odpovědi klienta.
 CREATE TABLE IF NOT EXISTS quote_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

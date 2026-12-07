@@ -135,7 +135,59 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
     });
   }
   await db.prepare('UPDATE quotes SET job_id = ? WHERE id = ? AND job_id IS NULL').bind(jobId, quoteId).run();
-  return jobId;
+  // Odpovědi zakázky bez nabídky nechaly přílohy čekat; s první nabídkou jdou do podkladů.
+  const linkedJob = jobId;
+  await bestEffort('přílohy zakázky', () => linkMailAttachments(db, { jobId: linkedJob }, { quoteId, jobId: linkedJob }));
+  return linkedJob;
+}
+
+export type MailAttachmentScope = { mailKey: string } | { jobId: number };
+
+/**
+ * Převezme přílohy e-mailů (mail_attachments) do podkladů nabídky: jednou za nabídku
+ * (podle r2_key), doplní u podkladu zakázku a zprávu. Přílohu, jejíž podklad zmizel se
+ * smazanou nabídkou, už nepřevezme – smazání nabídky odstranilo i soubor v R2.
+ */
+export async function linkMailAttachments(
+  db: JobsDb,
+  scope: MailAttachmentScope,
+  target: { quoteId: number; jobId?: number | null; messageId?: number | null },
+  at: string = nowIso(),
+): Promise<void> {
+  const [where, key] =
+    'mailKey' in scope ? ['a.mail_key = ?', scope.mailKey] : ['a.message_id IN (SELECT id FROM messages WHERE job_id = ?)', scope.jobId];
+  const jobId = target.jobId ?? null;
+  const messageId = target.messageId ?? null;
+  if (messageId !== null) {
+    await db.prepare(`UPDATE mail_attachments AS a SET message_id = ? WHERE a.message_id IS NULL AND ${where}`).bind(messageId, key).run();
+  }
+  await db
+    .prepare(
+      `INSERT INTO quote_files (quote_id, r2_key, filename, content_type, size, kind, analysis, job_id, message_id, created_at)
+       SELECT ?, a.r2_key, a.filename, a.content_type, a.size, 'plan', NULL, ?, a.message_id, ?
+         FROM mail_attachments a
+        WHERE ${where}
+          AND NOT EXISTS (SELECT 1 FROM quote_files f WHERE f.quote_id = ? AND f.r2_key = a.r2_key)
+          AND (a.file_id IS NULL OR EXISTS (SELECT 1 FROM quote_files f WHERE f.id = a.file_id))
+        ORDER BY a.mail_key, a.idx`,
+    )
+    .bind(target.quoteId, jobId, at, key, target.quoteId)
+    .run();
+  await db
+    .prepare(
+      `UPDATE mail_attachments AS a SET file_id = (SELECT max(f.id) FROM quote_files f WHERE f.quote_id = ? AND f.r2_key = a.r2_key)
+        WHERE ${where} AND EXISTS (SELECT 1 FROM quote_files f WHERE f.quote_id = ? AND f.r2_key = a.r2_key)`,
+    )
+    .bind(target.quoteId, key, target.quoteId)
+    .run();
+  await db
+    .prepare(
+      `UPDATE quote_files SET job_id = coalesce(job_id, ?),
+              message_id = coalesce(message_id, (SELECT a.message_id FROM mail_attachments a WHERE a.r2_key = quote_files.r2_key))
+        WHERE quote_id = ? AND r2_key IN (SELECT a.r2_key FROM mail_attachments a WHERE ${where})`,
+    )
+    .bind(jobId, target.quoteId, key)
+    .run();
 }
 
 /** Stavy před odesláním nabídky; skutečné odeslání z nich vždy vede do Nabídka odeslána. */

@@ -82,7 +82,7 @@ function Reply({ reply, children }: { reply: ReplyRow; children?: React.ReactNod
       ) : (
         <p className="text-neutral-dark/50">Text odpovědi není uložený.</p>
       )}
-      {reply.attachments && <p className="text-xs text-neutral-dark/60">Přílohy v podkladech: {reply.attachments}</p>}
+      {reply.attachments && <p className="text-xs text-neutral-dark/60">Přílohy: {reply.attachments}</p>}
       {children}
     </article>
   );

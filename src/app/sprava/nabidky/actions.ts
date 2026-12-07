@@ -35,6 +35,7 @@ import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
 import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
 import { assignInboxMessage } from '@/lib/quotes/matching';
+import { pendingMailFiles } from '@/lib/quotes/replies';
 import { STAGES_WITH_OWN_ACTION, STAGE_LABELS, isStage, transitionStage } from '@/lib/quotes/pipeline';
 import { confirmReviewMatch, rejectReviewMatch, type ReviewDecision } from '@/lib/quotes/reviewMatch';
 import { REVIEWS_AUTO_KEY, acceptJob, confirmRealization, sendReviewRequest, setReviewStatus, type ReviewStatus } from '@/lib/quotes/reviews';
@@ -503,9 +504,27 @@ export async function assignInboxAction(_prev: ActionState, formData: FormData):
     if (!inboxId || !quoteId) return { ok: false, message: 'Vyberte nabídku.' };
     const db = getDB();
     if (!db) return { ok: false, message: 'Databáze není dostupná.' };
-    await assignInboxMessage(db, inboxId, quoteId, admin);
+    const mailKey = await assignInboxMessage(db, inboxId, quoteId, admin);
+    // Převzaté přílohy ohodnotí a přečte fronta stejně jako u poptávky.
+    const files = await pendingMailFiles(db, mailKey, quoteId);
+    const failed: string[] = [];
+    for (const fileId of files) {
+      try {
+        await callQuotesWorker(`/files/${fileId}/analyze`, {
+          method: 'POST',
+          admin,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force: false }),
+        });
+      } catch (err) {
+        failed.push(err instanceof Error ? err.message : String(err));
+      }
+    }
     revalidatePath(PATH);
-    return { ok: true, message: 'Zpráva přiřazena k nabídce.' };
+    if (failed.length) {
+      return { ok: false, message: `Zpráva přiřazena, ale ${failed.length} z ${files.length} příloh se nepodařilo zařadit ke čtení (${failed[0]}). Spusťte „Přečíst“ u přílohy.` };
+    }
+    return { ok: true, message: files.length ? `Zpráva přiřazena k nabídce, přílohy (${files.length}) jdou ke čtení.` : 'Zpráva přiřazena k nabídce.' };
   } catch (err) {
     return fail(err);
   }
