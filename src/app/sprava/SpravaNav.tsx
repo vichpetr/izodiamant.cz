@@ -8,7 +8,8 @@ import { Toaster } from './toast';
 import UiFlagsMenu from './UiFlagsMenu';
 
 const TABS = [
-  { href: '/sprava', label: 'Zákazníci' },
+  { href: '/sprava/zakazky', label: 'Zakázky' },
+  { href: '/sprava/zakaznici', label: 'Zákazníci' },
   { href: '/sprava/nabidky', label: 'Nabídky' },
   { href: '/sprava/prehled', label: 'Přehled' },
   { href: '/sprava/prompty', label: 'AI prompty' },
@@ -22,12 +23,12 @@ export default async function SpravaNav({ active, email, wide }: { active: (type
   const options = Object.entries(UI_FLAGS as Record<string, UiFlagDef>).map(([flag, def]) => ({ flag, ...def, on: flags[flag] ?? false }));
   return (
     <header className="bg-neutral-dark text-white">
-      <div className={cn(wide ? 'max-w-screen-2xl' : 'max-w-6xl', 'mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4')}>
-        <div className="flex items-center gap-6">
+      <div className={cn(wide ? 'max-w-screen-2xl' : 'max-w-6xl', 'mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4')}>
+        <div className="flex flex-wrap items-center gap-6">
           <div className="font-black uppercase tracking-tighter">
             IZO<span className="text-primary">DIAMANT</span>
           </div>
-          <nav className="flex items-center gap-1">
+          <nav className="flex flex-wrap items-center gap-1">
             {TABS.map((t) => (
               <Link
                 key={t.href}

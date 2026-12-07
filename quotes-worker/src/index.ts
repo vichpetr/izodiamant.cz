@@ -65,16 +65,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, result: await pollInbox(env, { manual: true }) });
   }
 
-  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm?, inReplyTo? } – e-maily z webu přes SMTP schránky.
+  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm?, inReplyTo?, references? } – e-maily z webu přes SMTP schránky.
   if (method === 'POST' && url.pathname === '/mail/send') {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const isEmail = (v: unknown): v is string => typeof v === 'string' && v.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v);
-    const { to, subject, html, replyTo, inReplyTo } = body;
+    const { to, subject, html, replyTo, inReplyTo, references } = body;
     if (!isEmail(to)) return json({ error: 'Neplatný příjemce.' }, 400);
     if (typeof subject !== 'string' || !subject.trim() || subject.length > 300) return json({ error: 'Neplatný předmět.' }, 400);
     if (typeof html !== 'string' || !html.trim() || html.length > 200_000) return json({ error: 'Chybí text e-mailu.' }, 400);
     if (replyTo != null && replyTo !== '' && !isEmail(replyTo)) return json({ error: 'Neplatná adresa pro odpověď.' }, 400);
     if (inReplyTo != null && !(typeof inReplyTo === 'string' && /^<[^<>\s]{3,250}>$/.test(inReplyTo))) return json({ error: 'Neplatné In-Reply-To.' }, 400);
+    if (references != null && !(typeof references === 'string' && references.length <= 8000 && /^<[^<>\s]{3,250}>( <[^<>\s]{3,250}>)*$/.test(references))) return json({ error: 'Neplatné References.' }, 400);
     const result = await sendTransactional(env, {
       to,
       subject: subject.replace(/[\r\n]+/g, ' ').trim(),
@@ -83,6 +84,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       saveToSent: body.saveToSent !== false,
       webForm: body.webForm === true,
       inReplyTo: (inReplyTo as string | null | undefined) ?? null,
+      references: (references as string | null | undefined) ?? null,
     });
     return json({ ok: true, ...result });
   }
