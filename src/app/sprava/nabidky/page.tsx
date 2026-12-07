@@ -59,6 +59,7 @@ import EmailPanel from './EmailPanel';
 import InboxPanel from './InboxPanel';
 import NewQuoteModal from './NewQuoteModal';
 import NextStepCard from './NextStepCard';
+import ReviewLinkCard from './ReviewLinkCard';
 import OutputPanel from './OutputPanel';
 import PricingSettings from './PricingSettings';
 import QuoteActions from './QuoteActions';
@@ -282,6 +283,8 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
           realizeAction={realizeJobAction}
         />
       )}
+
+      {quote.job_id && <ReviewLinkCard jobId={quote.job_id} />}
 
       <QuoteWizard
         initialStep={initialStep}

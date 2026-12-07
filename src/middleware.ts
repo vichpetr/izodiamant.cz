@@ -30,19 +30,15 @@ export async function middleware(request: NextRequest) {
     if (pathname !== '/sprava/prihlaseni' && !hasSession) {
       return NextResponse.redirect(new URL('/sprava/prihlaseni', request.url));
     }
-    if (process.env.CSP_NONCES === 'true') {
-      const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-      const policy = contentSecurityPolicy(`'nonce-${nonce}'`);
-      const headers = new Headers(request.headers);
-      headers.set('x-nonce', nonce);
-      headers.set('Content-Security-Policy', policy);
-      const response = NextResponse.next({ request: { headers } });
-      response.headers.set(process.env.CSP_ENFORCE === 'true'
-        ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only', policy);
-      response.headers.set('Cache-Control', 'private, no-store');
-      return response;
-    }
-    return NextResponse.next();
+    return privatePageResponse(request);
+  }
+
+  if (pathname === '/hodnoceni' || pathname.startsWith('/hodnoceni/')) {
+    const response = privatePageResponse(request);
+    response.headers.set('Cache-Control', 'private, no-store');
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    return response;
   }
 
   // 1. Handle Markdown Negotiation for ANY page if requested
@@ -82,3 +78,19 @@ export const config = {
     '/((?!api|_next/static|_next/image|.well-known|favicon.ico).*)',
   ],
 };
+
+function privatePageResponse(request: NextRequest) {
+  if (process.env.CSP_NONCES === 'true') {
+    const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+    const policy = contentSecurityPolicy(`'nonce-${nonce}'`);
+    const headers = new Headers(request.headers);
+    headers.set('x-nonce', nonce);
+    headers.set('Content-Security-Policy', policy);
+    const response = NextResponse.next({ request: { headers } });
+    response.headers.set(process.env.CSP_ENFORCE === 'true'
+      ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only', policy);
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }
+  return NextResponse.next();
+}

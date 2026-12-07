@@ -10,14 +10,15 @@ function load(path, modules = {}) {
   const source = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
-  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Date, JSON, Number, Set, Object, Error, String, Math, Array };
+  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Date, JSON, Number, Set, Object, Error, String, Math, Array, crypto, btoa, Uint8Array };
   vm.runInNewContext(source, context);
   return context.exports;
 }
 
 const jobs = load('src/lib/quotes/jobs.ts');
 const model = { QUOTE_AUTHOR: { name: 'Václav Ropek', company: 'IZODIAMANT – sanace zdiva' } };
-const reviews = load('src/lib/quotes/reviews.ts', { './jobs': jobs, './model': model });
+const reviewLink = load('src/lib/quotes/reviewLink.ts');
+const reviews = load('src/lib/quotes/reviews.ts', { './jobs': jobs, './model': model, './reviewLink': reviewLink });
 const { acceptJob, confirmRealization, dueReviewRequests, realizationJobFor, recordReviewRequest, reviewEmail, reviewThreadAnchor, setReviewStatus } = reviews;
 
 function freshDb() {

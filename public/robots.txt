@@ -7,6 +7,7 @@ Disallow: /cdn-cgi/
 # endpointy zůstávají blokované.
 Allow: /cdn-cgi/image/
 Disallow: /sprava
+Disallow: /hodnoceni/
 
 # Content signals (https://contentsignals.org)
 # ai-input=yes – AI asistenti SMĚJÍ obsah použít jako podklad pro odpovědi

@@ -7,6 +7,7 @@
 import type { FollowUpDb } from './followup';
 import { createJob, logEvent, recordMessage, type JobsDb } from './jobs';
 import { QUOTE_AUTHOR } from './model';
+import { ensureReviewToken, reviewLink } from './reviewLink';
 
 export const REVIEW_REMINDER_DAYS = 6;
 /** Poděkování + jedna připomínka. */
@@ -310,7 +311,11 @@ export function reviewSubject(attempt = 1): string {
  * Poděkování s prosbou o hodnocení. Jedno hlavní tlačítko (Google), menší odkazy na
  * Mapy.com a Facebook. Hodnocení se nepodmiňuje ničím a posílá se všem (pravidla Google a Seznamu).
  */
-export function reviewEmail(salutation: string | null, attempt = 1, urls: ReviewUrls = REVIEW_URLS): { subject: string; html: string; text: string } {
+export function reviewEmail(salutation: string | null, attempt = 1, urls: ReviewUrls = REVIEW_URLS, token?: string | null): { subject: string; html: string; text: string } {
+  if (token) {
+    const url = reviewLink(token);
+    urls = { google: url, firmy: url, facebook: url };
+  }
   const greeting = normalizeSalutation(salutation) ?? DEFAULT_SALUTATION;
   const intro =
     attempt > 1
@@ -394,7 +399,8 @@ export async function sendReviewRequest(
   let salutation = normalizeSalutation(opts.salutation) ?? request.salutation;
   if (!salutation && opts.suggest) salutation = normalizeSalutation(await opts.suggest(request.customerName).catch(() => null));
   if (salutation && salutation !== request.salutation) await saveSalutation(db, request.customerId, salutation);
-  const mail = reviewEmail(salutation, request.attempt, urls);
+  const token = await ensureReviewToken(db, jobId);
+  const mail = reviewEmail(salutation, request.attempt, urls, token);
   const inReplyTo = await reviewThreadAnchor(db, jobId);
   const { messageId } = await mailer({ to: request.email, subject: mail.subject, html: mail.html, inReplyTo });
   await recordReviewRequest(db, {
