@@ -82,7 +82,6 @@ CREATE TABLE IF NOT EXISTS jobs (
   value_czk INTEGER,
   realized_at TEXT,
   review_status TEXT,                     -- nevyzadano | vyzadano | kliknuto | napsano | odmitl | reklamace
-  review_token TEXT,
   owner TEXT,
   lost_reason TEXT,
   next_step TEXT,
@@ -99,8 +98,13 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_customer ON jobs(customer_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_review_token ON jobs(review_token);
 CREATE INDEX IF NOT EXISTS idx_jobs_stage ON jobs(stage, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS review_links (
+  token TEXT PRIMARY KEY,
+  job_id INTEGER NOT NULL UNIQUE REFERENCES jobs(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
 
 -- Vlákno konverzace. job_id NULL = zpráva čeká ve frontě „K zařazení“.
 CREATE TABLE IF NOT EXISTS threads (

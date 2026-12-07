@@ -80,17 +80,23 @@ test('token vzniká líně, je stálý i při souběhu a nepřenáší se mezi z
   const { raw, db } = freshDb();
   const first = job(raw);
   const second = job(raw);
-  assert.equal(raw.prepare('SELECT review_token FROM jobs WHERE id = ?').get(first).review_token, null);
+  assert.equal(raw.prepare('SELECT token FROM review_links WHERE job_id = ?').get(first), undefined);
   const tokens = await Promise.all([links.ensureReviewToken(db, first), links.ensureReviewToken(db, first)]);
   assert.equal(tokens[0], tokens[1]);
   assert.equal(await links.ensureReviewToken(db, first), tokens[0]);
-  assert.equal(raw.prepare('SELECT review_token FROM jobs WHERE id = ?').get(second).review_token, null);
+  assert.equal(raw.prepare('SELECT token FROM review_links WHERE job_id = ?').get(second), undefined);
   const other = await links.ensureReviewToken(db, second);
   assert.notEqual(other, tokens[0]);
   assert.equal((await links.reviewJob(db, tokens[0])).id, first);
   assert.equal((await links.reviewJob(db, other)).id, second);
   await assert.rejects(links.ensureReviewToken(db, 999), /nenalezena/);
-  assert.throws(() => raw.prepare('UPDATE jobs SET review_token = ? WHERE id = ?').run(tokens[0], second), /UNIQUE/);
+  assert.throws(() => raw.prepare('UPDATE review_links SET token = ? WHERE job_id = ?').run(tokens[0], second), /UNIQUE/);
+  assert.throws(() => raw.prepare('INSERT INTO review_links (token, job_id, created_at) VALUES (?, ?, ?)').run(links.createReviewToken(), first, NOW.toISOString()), /UNIQUE/);
+  assert.throws(() => raw.prepare('INSERT INTO review_links (token, job_id, created_at) VALUES (?, ?, ?)').run(links.createReviewToken(), 999, NOW.toISOString()), /FOREIGN KEY/);
+  assert.ok(Number.isFinite(Date.parse(raw.prepare('SELECT created_at FROM review_links WHERE job_id = ?').get(first).created_at)));
+  raw.prepare('DELETE FROM jobs WHERE id = ?').run(first);
+  assert.equal(await links.reviewJob(db, tokens[0]), null);
+  assert.equal(raw.prepare('SELECT token FROM review_links WHERE job_id = ?').get(first), undefined);
 });
 
 test('opakované kliky všech platforem se zapíší; stav se mění jen z nevyzadano a vyzadano', async () => {
@@ -144,11 +150,16 @@ test('e-mail s tokenem používá stránku zakázky; bez tokenu zachovává př�
     const original = reviews.reviewEmail(null, attempt);
     const linked = reviews.reviewEmail(null, attempt, undefined, token);
     assert.equal(linked.subject, original.subject);
-    let replaced = original.text;
-    for (const url of Object.values(reviews.REVIEW_URLS)) replaced = replaced.replace(url, links.reviewLink(token));
-    assert.equal(linked.text, replaced);
-    assert.equal((linked.html.match(new RegExp(`href="${links.reviewLink(token)}"`, 'g')) ?? []).length, 9);
-    for (const url of Object.values(reviews.REVIEW_URLS)) assert.ok(!linked.html.includes(url));
+    assert.equal(linked.text.split(links.reviewLink(token)).length - 1, 1);
+    assert.equal((linked.html.match(new RegExp(`href="${links.reviewLink(token)}"`, 'g')) ?? []).length, 1);
+    assert.match(linked.html, />Ohodnotit naši práci<\/a>/);
+    assert.ok(linked.text.includes(`Ohodnotit naši práci: ${links.reviewLink(token)}`));
+    for (const url of Object.values(reviews.REVIEW_URLS)) {
+      assert.ok(original.html.includes(`href="${url.replaceAll('&', '&amp;')}"`));
+      assert.ok(original.text.includes(url));
+      assert.ok(!linked.html.includes(url.replaceAll('&', '&amp;')));
+      assert.ok(!linked.text.includes(url));
+    }
   }
 });
 
@@ -160,16 +171,43 @@ test('odeslání prosby vytvoří token před odesláním a uloží stejný odka
   let sent;
   await reviews.sendReviewRequest(db, id, async (mail) => {
     sent = mail;
-    const token = raw.prepare('SELECT review_token FROM jobs WHERE id = ?').get(id).review_token;
+    const token = raw.prepare('SELECT token FROM review_links WHERE job_id = ?').get(id).token;
     assert.ok(token);
     assert.ok(mail.html.includes(links.reviewLink(token)));
     return { messageId: '<test@example.cz>' };
   }, 'admin@example.cz', undefined, { now: NOW });
   const saved = raw.prepare('SELECT body_text FROM messages WHERE job_id = ?').get(id).body_text;
-  const token = raw.prepare('SELECT review_token FROM jobs WHERE id = ?').get(id).review_token;
+  const token = raw.prepare('SELECT token FROM review_links WHERE job_id = ?').get(id).token;
   assert.ok(sent);
   assert.ok(saved.includes(links.reviewLink(token)));
 });
+
+for (const failure of ['chybějící tabulka', 'chyba zápisu']) {
+  test(`prosba odejde s přímými odkazy a zapíše se do historie, když token selže: ${failure}`, async () => {
+    const { raw, db } = freshDb();
+    const customer = Number(raw.prepare("INSERT INTO customers (name, email, source, created_at) VALUES ('Anna', 'anna@example.cz', 'manual', ?)").run(NOW.toISOString()).lastInsertRowid);
+    const id = job(raw);
+    raw.prepare("UPDATE jobs SET customer_id = ?, stage = 'hotovo', realized_at = '2026-12-06' WHERE id = ?").run(customer, id);
+    if (failure === 'chybějící tabulka') raw.exec('DROP TABLE review_links');
+    else raw.exec("CREATE TRIGGER fail_review_link BEFORE INSERT ON review_links BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+    let sent;
+    await reviews.sendReviewRequest(db, id, async (mail) => {
+      sent = mail;
+      return { messageId: '<fallback@example.cz>' };
+    }, 'admin@example.cz', undefined, { now: NOW });
+    assert.equal(sent.to, 'anna@example.cz');
+    const saved = raw.prepare('SELECT body_text, message_id FROM messages WHERE job_id = ?').get(id);
+    for (const url of Object.values(reviews.REVIEW_URLS)) {
+      assert.ok(sent.html.includes(`href="${url.replaceAll('&', '&amp;')}"`));
+      assert.ok(saved.body_text.includes(url));
+    }
+    assert.ok(!sent.html.includes('/hodnoceni/'));
+    assert.ok(!saved.body_text.includes('/hodnoceni/'));
+    assert.equal(saved.message_id, '<fallback@example.cz>');
+    assert.equal(raw.prepare('SELECT review_status FROM jobs WHERE id = ?').get(id).review_status, 'vyzadano');
+    assert.equal(raw.prepare("SELECT count(*) AS n FROM email_log WHERE status = 'sent'").get().n, 1);
+  });
+}
 
 test('redirect má pevný cíl a 302, nelze ho změnit query parametrem', async () => {
   const { raw, db } = freshDb();
@@ -217,14 +255,20 @@ test('platná stránka má noindex, všechny platformy bez podmínek a neprozraz
   await assert.rejects(page.default({ params: Promise.resolve({ token: 'A'.repeat(43) }) }), /404/);
 });
 
-test('migrace zachová existující zakázky bez backfillu; schéma pak lze aplikovat opakovaně', () => {
+test('schéma přidá review_links k existujícím zakázkám bez ALTER a backfillu a lze ho aplikovat opakovaně', async () => {
   const schema = readFileSync('db/schema.sql', 'utf8');
-  const before = schema.replace('  review_token TEXT,\n', '').replace('CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_review_token ON jobs(review_token);\n', '');
-  const { raw } = freshDb(before);
+  const { raw, db } = freshDb();
+  raw.exec('DROP TABLE review_links');
   const id = job(raw, 'napsano');
-  raw.exec(readFileSync('db/migrations/2026-12-07-review-token.sql', 'utf8'));
+  const before = raw.prepare('SELECT * FROM jobs WHERE id = ?').get(id);
+  const columns = raw.prepare('PRAGMA table_info(jobs)').all();
   raw.exec(schema);
   raw.exec(schema);
-  assert.equal(raw.prepare('SELECT review_token FROM jobs WHERE id = ?').get(id).review_token, null);
-  assert.equal(raw.prepare('SELECT review_status FROM jobs WHERE id = ?').get(id).review_status, 'napsano');
+  assert.deepEqual(raw.prepare('SELECT * FROM jobs WHERE id = ?').get(id), before);
+  assert.deepEqual(raw.prepare('PRAGMA table_info(jobs)').all(), columns);
+  assert.ok(!columns.some((column) => column.name === 'review_token'));
+  assert.equal(raw.prepare('SELECT count(*) AS n FROM review_links').get().n, 0);
+  const token = await links.ensureReviewToken(db, id);
+  raw.exec(schema);
+  assert.equal(await links.ensureReviewToken(db, id), token);
 });
