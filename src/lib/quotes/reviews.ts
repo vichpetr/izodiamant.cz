@@ -5,7 +5,7 @@
 // odesílání, když ho admin zapne) – relativní importy, žádné `@/` aliasy.
 
 import type { FollowUpDb } from './followup';
-import { logEvent, recordMessage, type JobsDb } from './jobs';
+import { createJob, logEvent, recordMessage, type JobsDb } from './jobs';
 import { QUOTE_AUTHOR } from './model';
 
 export const REVIEW_REMINDER_DAYS = 6;
@@ -72,6 +72,23 @@ export async function confirmRealization(db: JobsDb, jobId: number, date: string
     .bind(date, jobId)
     .run();
   await logEvent(db, jobId, 'stage', { to: 'hotovo', realizedAt: date }, actor, at);
+}
+
+/**
+ * Zakázka, ke které patří realizace zadaná u kontaktu (seznam Zákazníci):
+ * naplánovaná, přijatá, už hotová, jinak nejnovější neztracená. Když kontakt
+ * žádnou nemá, založí se hotová ruční zakázka.
+ */
+export async function realizationJobFor(db: JobsDb, customerId: number, actor: string | null): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT id FROM jobs WHERE customer_id = ? AND stage <> 'odmitnuto'
+        ORDER BY CASE stage WHEN 'realizace' THEN 0 WHEN 'prijato' THEN 1 WHEN 'hotovo' THEN 2 ELSE 3 END,
+                 coalesce(realized_at, '') DESC, updated_at DESC, id DESC LIMIT 1`,
+    )
+    .bind(customerId)
+    .first<{ id: number }>();
+  return row?.id ?? createJob(db, { customerId, stage: 'hotovo', source: 'manual', createdBy: actor });
 }
 
 /** Nejnovější živá nabídka zakázky → Přijato (ostatní zůstanou, jak jsou). */
@@ -166,7 +183,10 @@ export async function dueReviewRequests(db: FollowUpDb, now = new Date()): Promi
                    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.job_id = j.id AND m.kind = 'podekovani' AND m.message_id = email_log.resend_id))) AS sent,
               (SELECT max(created_at) FROM messages WHERE job_id = j.id AND direction = 'in' AND status = 'ok') AS lastIn
          FROM jobs j JOIN customers c ON c.id = j.customer_id
-        WHERE j.stage = 'hotovo' AND j.realized_at IS NOT NULL AND c.merged_into_id IS NULL`,
+        WHERE j.stage = 'hotovo' AND j.realized_at IS NOT NULL AND c.merged_into_id IS NULL
+          -- Jeden kontakt = jedno poděkování: rozhoduje jeho poslední realizovaná zakázka.
+          AND NOT EXISTS (SELECT 1 FROM jobs j2 WHERE j2.customer_id = j.customer_id AND j2.stage = 'hotovo' AND j2.realized_at IS NOT NULL
+                           AND (j2.realized_at > j.realized_at OR (j2.realized_at = j.realized_at AND j2.id > j.id)))`,
     )
     .bind()
     .all<ReviewRow>();

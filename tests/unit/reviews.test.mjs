@@ -18,7 +18,7 @@ function load(path, modules = {}) {
 const jobs = load('src/lib/quotes/jobs.ts');
 const model = { QUOTE_AUTHOR: { name: 'Václav Ropek', company: 'IZODIAMANT – sanace zdiva' } };
 const reviews = load('src/lib/quotes/reviews.ts', { './jobs': jobs, './model': model });
-const { acceptJob, confirmRealization, dueReviewRequests, recordReviewRequest, reviewEmail, reviewThreadAnchor, setReviewStatus } = reviews;
+const { acceptJob, confirmRealization, dueReviewRequests, realizationJobFor, recordReviewRequest, reviewEmail, reviewThreadAnchor, setReviewStatus } = reviews;
 
 function freshDb() {
   const raw = new DatabaseSync(':memory:');
@@ -139,4 +139,24 @@ test('text e-mailu: loga Google, Mapy.com a Facebook s tlačítkem Hodnotit a od
   const second = reviewEmail(null, 2);
   assert.notEqual(second.subject, first.subject);
   assert.match(second.html, /Dobrý den,/);
+});
+
+test('datum realizace u kontaktu: hotová zakázka, jedno poděkování na kontakt i při dvou hotových zakázkách', async () => {
+  const { raw, db } = freshDb();
+  const { c, job } = setup(raw);
+  const lost = ins(raw, `INSERT INTO jobs (customer_id, stage, source, created_at, updated_at) VALUES (?, 'odmitnuto', 'email', ?, ?)`, c, daysAgo(1), daysAgo(1));
+  const planned = ins(raw, `INSERT INTO jobs (customer_id, stage, source, created_at, updated_at) VALUES (?, 'realizace', 'email', ?, ?)`, c, daysAgo(40), daysAgo(40));
+  assert.equal(await realizationJobFor(db, c, 'admin@x.cz'), planned, 'naplánovaná zakázka má přednost před novější i ztracenou');
+  assert.ok(lost && job);
+
+  // Kontakt bez zakázky dostane ruční hotovou.
+  const solo = ins(raw, `INSERT INTO customers (name, email, source, created_at) VALUES ('Cyril', 'cyril@x.cz', 'manual', ?)`, daysAgo(5));
+  const created = await realizationJobFor(db, solo, 'admin@x.cz');
+  assert.equal(raw.prepare('SELECT customer_id, source FROM jobs WHERE id = ?').get(created).customer_id, solo);
+
+  // Dvě hotové zakázky téhož kontaktu (např. duplicita) = jedno poděkování, k té poslední.
+  await confirmRealization(db, planned, '2026-12-05', 'admin@x.cz', NOW);
+  await confirmRealization(db, job, '2026-12-05', 'admin@x.cz', NOW);
+  const due = (await dueReviewRequests(db, NOW)).filter((r) => r.customerId === c);
+  assert.deepEqual(due.map((r) => r.jobId), [Math.max(planned, job)]);
 });

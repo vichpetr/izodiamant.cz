@@ -3,6 +3,7 @@
 // Seznam zákazníků s filtry (datum zadání, datum realizace, poděkování,
 // realizované zakázky). Filtrace je klientská nad již načtenými daty.
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { Customer } from '@/lib/db';
 import ActionForm, { type ActionState } from './ActionForm';
@@ -25,12 +26,10 @@ const labelCls = 'text-[10px] font-black uppercase tracking-widest text-neutral-
 
 export default function CustomerTable({
   customers,
-  sendThankYouAction,
   deleteCustomerAction,
   updateRealizedAtAction,
 }: {
   customers: Customer[];
-  sendThankYouAction: Action;
   deleteCustomerAction: Action;
   updateRealizedAtAction: Action;
 }) {
@@ -153,7 +152,7 @@ export default function CustomerTable({
                 <th className="py-3 pr-4">Realizace</th>
                 <th className="py-3 pr-4">Zdroj</th>
                 <th className="py-3 pr-4">Poděkování</th>
-                <th className="py-3 pr-4"></th>
+                <th className="py-3 pl-2 sticky right-0 bg-white"><span className="sr-only">Akce</span></th>
               </tr>
             </thead>
             <tbody>
@@ -173,7 +172,7 @@ export default function CustomerTable({
                     )}
                   </td>
                   <td className="py-4 pr-4">
-                    {/* Datum realizace lze doplnit/změnit i dodatečně (lead → hotová zakázka). */}
+                    {/* Datum realizace označí zakázku kontaktu jako hotovou (poděkování pak nabídne Dnes udělat). */}
                     <ActionForm action={updateRealizedAtAction} className="flex items-center gap-1">
                       <input type="hidden" name="id" value={c.id} />
                       <input
@@ -197,24 +196,22 @@ export default function CustomerTable({
                       >
                         {fmt(c.last_email_at)}
                       </span>
+                    ) : c.realized_at ? (
+                      <Link
+                        href="/sprava/nabidky"
+                        title="Poděkování se posílá u zakázky v panelu Dnes udělat"
+                        className="text-xs font-bold text-primary-ink hover:underline whitespace-nowrap"
+                      >
+                        Dnes udělat →
+                      </Link>
                     ) : (
                       <span className="text-neutral-dark/30 text-xs">—</span>
                     )}
                   </td>
-                  <td className="py-4 pr-2">
+                  {/* Akce zůstávají vidět i při vodorovném posunu tabulky. */}
+                  <td className="py-4 pl-2 sticky right-0 bg-white">
                     <div className="flex items-center gap-1 justify-end">
                       <CustomerDetail customer={c} />
-                      {/* Poděkování: jen s e-mailem, po realizaci a jen jednou. */}
-                      {c.last_email_status === 'sent' ? null : !c.email ? (
-                        <span className="p-2 text-neutral-dark/20" title="Zákazník nemá e-mail"><Icons.Mail className="w-5 h-5" /></span>
-                      ) : !c.realized_at ? (
-                        <span className="p-2 text-neutral-dark/20" title="Čeká na realizaci – nejdřív doplňte datum"><Icons.Clock className="w-5 h-5" /></span>
-                      ) : (
-                        <ActionForm action={sendThankYouAction}>
-                          <input type="hidden" name="id" value={c.id} />
-                          <button type="submit" title="Poslat poděkování" aria-label="Poslat poděkování" className="p-2 rounded-lg text-primary-ink hover:bg-primary/15 transition-colors"><Icons.Send className="w-5 h-5" /></button>
-                        </ActionForm>
-                      )}
                       <ActionForm action={deleteCustomerAction}>
                         <input type="hidden" name="id" value={c.id} />
                         <button type="submit" title="Smazat" aria-label="Smazat" className="p-2 rounded-lg text-neutral-dark/30 hover:text-red-500 hover:bg-red-50 transition-colors"><Icons.Trash className="w-5 h-5" /></button>
