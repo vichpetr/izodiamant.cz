@@ -125,15 +125,18 @@ test('napsáno / reklamace zastaví prosbu; staré poděkování z audit logu se
 });
 
 test('text e-mailu: loga Google, Mapy.com a Facebook s tlačítkem Hodnotit a odkazem, escapované jméno, bez podmínek', () => {
-  const first = reviewEmail('Jan <b>Novák</b>');
+  const first = reviewEmail('Dobrý den, pane Nováku');
+  assert.match(first.html, /Dobrý den, pane Nováku,</);
+  // Nesmysl nebo HTML v oslovení → neutrální „Dobrý den,“.
+  assert.match(reviewEmail('Dobrý den, <b>x</b>,').html, /<p[^>]*>Dobrý den,<\/p>/);
+  assert.match(reviewEmail('Ahoj Jane,').html, /<p[^>]*>Dobrý den,<\/p>/);
   for (const logo of ['google.png', 'mapy.png', 'facebook.png']) assert.match(first.html, new RegExp(`https://izodiamant\\.cz/images/email/${logo}`));
   assert.equal(first.html.match(/>Hodnotit</g).length, 3);
   assert.match(first.html, /odkaz\.png[^>]*>g\.page\/r\/CUCprMsY1Ue…</);
   assert.match(first.html, /odkaz\.png[^>]*>firmy\.cz\/detail\/1350…</);
-  assert.match(first.html, /Jan &lt;b&gt;Novák&lt;\/b&gt;/);
   assert.doesNotMatch(first.html + first.text, /sleva|doživotní/i);
   assert.match(first.text, /g\.page/);
-  const second = reviewEmail('', 2);
+  const second = reviewEmail(null, 2);
   assert.notEqual(second.subject, first.subject);
   assert.match(second.html, /Dobrý den,/);
 });

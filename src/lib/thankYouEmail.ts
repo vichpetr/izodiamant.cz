@@ -13,7 +13,7 @@ export function thankYouSubject(): string {
   return reviewSubject(1);
 }
 
-/** Sestaví HTML poděkování. `name` je jméno zákazníka (může být prázdné). */
-export function thankYouHtml(name: string): string {
-  return reviewEmail(name, 1, reviewUrls).html;
+/** Sestaví HTML poděkování. `salutation` je uložené oslovení kontaktu (jinak „Dobrý den,“). */
+export function thankYouHtml(salutation: string | null): string {
+  return reviewEmail(salutation, 1, reviewUrls).html;
 }

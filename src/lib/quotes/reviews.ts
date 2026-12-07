@@ -97,6 +97,8 @@ export interface ReviewRequest {
   jobId: number;
   customerId: number;
   customerName: string;
+  /** Uložené oslovení kontaktu (navržené AI nebo upravené ručně), jinak null. */
+  salutation: string | null;
   email: string;
   title: string | null;
   realizedAt: string;
@@ -110,6 +112,7 @@ export interface ReviewRow {
   jobId: number;
   customerId: number;
   customerName: string;
+  salutation: string | null;
   email: string | null;
   title: string | null;
   realizedAt: string;
@@ -140,6 +143,7 @@ export function reviewRequestFor(row: ReviewRow, now: Date): ReviewRequest | nul
     jobId: row.jobId,
     customerId: row.customerId,
     customerName: row.customerName,
+    salutation: row.salutation ?? null,
     email: row.email,
     title: row.title,
     realizedAt: row.realizedAt,
@@ -153,7 +157,7 @@ export function reviewRequestFor(row: ReviewRow, now: Date): ReviewRequest | nul
 export async function dueReviewRequests(db: FollowUpDb, now = new Date()): Promise<ReviewRequest[]> {
   const { results } = await db
     .prepare(
-      `SELECT j.id AS jobId, c.id AS customerId, c.name AS customerName, c.email, j.title, j.realized_at AS realizedAt,
+      `SELECT j.id AS jobId, c.id AS customerId, c.name AS customerName, c.salutation, c.email, j.title, j.realized_at AS realizedAt,
               j.review_status AS reviewStatus, j.next_step_at AS nextStepAt,
               (SELECT max(id) FROM quotes WHERE job_id = j.id) AS quoteId,
               (SELECT group_concat(at) FROM (
@@ -170,6 +174,12 @@ export async function dueReviewRequests(db: FollowUpDb, now = new Date()): Promi
     .map((r) => reviewRequestFor(r, now))
     .filter((r): r is ReviewRequest => r !== null)
     .sort((a, b) => a.realizedAt.localeCompare(b.realizedAt));
+}
+
+/** Uloží oslovení ke kontaktu (příště se už AI neptá). */
+export async function saveSalutation(db: JobsDb, customerId: number, salutation: string): Promise<void> {
+  const value = normalizeSalutation(salutation);
+  if (value) await db.prepare('UPDATE customers SET salutation = ? WHERE id = ?').bind(value, customerId).run();
 }
 
 /** Message-ID poslední naší zprávy k zakázce – poděkování jde jako odpověď v tom vlákně. */
@@ -259,6 +269,19 @@ function reviewCard(site: (typeof REVIEW_SITES)[number], url: string): string {
         </div>`;
 }
 
+export const DEFAULT_SALUTATION = 'Dobrý den,';
+
+/**
+ * Oslovení na první řádek e-mailu („Dobrý den, pane Nováku,“). Jen jeden řádek, začíná
+ * „Dobrý den“ a končí čárkou – cokoli jiného (výstup AI, ruční překlep) → null.
+ */
+export function normalizeSalutation(raw: string | null | undefined): string | null {
+  let s = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!s || s.length > 80 || /[<>{}]/.test(s)) return null;
+  if (!s.endsWith(',')) s = `${s.replace(/[.!]$/, '')},`;
+  return /^Dobrý den(,| ,)/.test(s) ? s : null;
+}
+
 export function reviewSubject(attempt = 1): string {
   return attempt > 1 ? 'Ještě jednou díky – najdete chvilku na hodnocení?' : 'Děkujeme za důvěru – budeme rádi za vaše hodnocení';
 }
@@ -267,8 +290,8 @@ export function reviewSubject(attempt = 1): string {
  * Poděkování s prosbou o hodnocení. Jedno hlavní tlačítko (Google), menší odkazy na
  * Mapy.com a Facebook. Hodnocení se nepodmiňuje ničím a posílá se všem (pravidla Google a Seznamu).
  */
-export function reviewEmail(name: string, attempt = 1, urls: ReviewUrls = REVIEW_URLS): { subject: string; html: string; text: string } {
-  const greeting = name.trim() ? `Dobrý den, ${name.trim()},` : 'Dobrý den,';
+export function reviewEmail(salutation: string | null, attempt = 1, urls: ReviewUrls = REVIEW_URLS): { subject: string; html: string; text: string } {
+  const greeting = normalizeSalutation(salutation) ?? DEFAULT_SALUTATION;
   const intro =
     attempt > 1
       ? [
@@ -338,11 +361,20 @@ export async function sendReviewRequest(
   mailer: ReviewMailer,
   actor: string | null,
   urls: ReviewUrls = REVIEW_URLS,
-  now = new Date(),
+  opts: {
+    /** Oslovení upravené v adminu (má přednost a uloží se ke kontaktu). */
+    salutation?: string | null;
+    /** Návrh oslovení přes AI, když kontakt žádné uložené nemá. */
+    suggest?: (name: string) => Promise<string | null>;
+    now?: Date;
+  } = {},
 ): Promise<ReviewRequest> {
-  const request = (await dueReviewRequests(db, now)).find((r) => r.jobId === jobId);
+  const request = (await dueReviewRequests(db, opts.now)).find((r) => r.jobId === jobId);
   if (!request) throw new Error('Zakázka teď na poděkování nečeká (už odešlo, klient odpověděl nebo nemá e-mail).');
-  const mail = reviewEmail(request.customerName, request.attempt, urls);
+  let salutation = normalizeSalutation(opts.salutation) ?? request.salutation;
+  if (!salutation && opts.suggest) salutation = normalizeSalutation(await opts.suggest(request.customerName).catch(() => null));
+  if (salutation && salutation !== request.salutation) await saveSalutation(db, request.customerId, salutation);
+  const mail = reviewEmail(salutation, request.attempt, urls);
   const inReplyTo = await reviewThreadAnchor(db, jobId);
   const { messageId } = await mailer({ to: request.email, subject: mail.subject, html: mail.html, inReplyTo });
   await recordReviewRequest(db, {

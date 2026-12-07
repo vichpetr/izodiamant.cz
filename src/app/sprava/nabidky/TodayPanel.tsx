@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { FOLLOW_UP_LABELS, type FollowUp, type NextStep } from '@/lib/quotes/followup';
-import { REALIZATION_STEP, REVIEW_SITES, REVIEW_URLS, reviewEmail, shortUrl, type ReviewRequest } from '@/lib/quotes/reviews';
+import { DEFAULT_SALUTATION, REALIZATION_STEP, REVIEW_SITES, REVIEW_URLS, normalizeSalutation, reviewEmail, shortUrl, type ReviewRequest } from '@/lib/quotes/reviews';
 import { toast } from '../toast';
 import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, primarySmall } from './ui';
 import { submitWithoutReset, useToastAction, type Action } from './useToastAction';
@@ -263,7 +263,9 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
   const [sendFormAction, sending] = useToastAction(sendAction);
   const [statusFormAction, settingStatus] = useToastAction(statusAction);
   const [snoozeFormAction, snoozing] = useToastAction(snoozeAction);
-  const preview = reviewEmail(item.customerName, item.attempt);
+  const [salutation, setSalutation] = useState(item.salutation ?? DEFAULT_SALUTATION);
+  const salutationOk = normalizeSalutation(salutation) !== null;
+  const preview = reviewEmail(salutation, item.attempt);
   const stop = (status: string, label: string) => (
     <form onSubmit={submitWithoutReset(statusFormAction)}>
       <input type="hidden" name="job_id" value={item.jobId} />
@@ -295,7 +297,8 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
         <div className="flex flex-wrap items-center gap-2">
           <form onSubmit={submitWithoutReset(sendFormAction)}>
             <input type="hidden" name="job_id" value={item.jobId} />
-            <button type="submit" disabled={sending} className={primarySmall}>
+            <input type="hidden" name="salutation" value={salutation} />
+            <button type="submit" disabled={sending || !salutationOk} className={primarySmall}>
               {sending ? 'Odesílám…' : 'Odeslat'}
             </button>
           </form>
@@ -310,6 +313,17 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
           {stop('odmitl', 'Neposílat')}
         </div>
       </div>
+      <label className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-neutral-dark/50">Oslovení</span>
+        <input
+          value={salutation}
+          onChange={(e) => setSalutation(e.target.value)}
+          maxLength={80}
+          className={`${inputCls} !w-auto min-w-[16rem] !py-1 text-sm ${salutationOk ? '' : '!border-red-300'}`}
+          aria-invalid={!salutationOk}
+        />
+        <span className="text-neutral-dark/40">{salutationOk ? (item.salutation ? 'navrhla AI, jde upravit' : 'AI nenavrhla – upravte ručně') : 'musí začínat „Dobrý den“'}</span>
+      </label>
       <details className="text-xs">
         <summary className="cursor-pointer text-neutral-dark/50">Náhled e-mailu: {preview.subject}</summary>
         <div className="mt-2 flex flex-wrap gap-2">

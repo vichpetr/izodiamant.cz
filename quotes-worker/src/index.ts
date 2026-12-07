@@ -12,7 +12,7 @@ import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } 
 import { addDatasetItem, runEvalJob, startExperiment } from './evals';
 import { draftFollowUp, isSendableKind, sendFollowUp } from './followup';
 import { pollInbox } from './inbox';
-import { autoSendReviews } from './reviews';
+import { autoSendReviews, suggestSalutation } from './reviews';
 import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
 import { bestEffort, ensureQuoteJob, recordMessage } from '../../src/lib/quotes/jobs';
@@ -85,6 +85,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
       inReplyTo: (inReplyTo as string | null | undefined) ?? null,
     });
     return json({ ok: true, ...result });
+  }
+
+  // POST /ai/salutation { name } – oslovení v 5. pádě pro poděkování (nic neukládá).
+  if (method === 'POST' && url.pathname === '/ai/salutation') {
+    const { name } = (await request.json().catch(() => ({}))) as { name?: unknown };
+    if (typeof name !== 'string') return json({ error: 'Chybí jméno.' }, 400);
+    return json({ ok: true, salutation: await suggestSalutation(env, name) });
   }
 
   // POST /feedback { scores } – zpětná vazba z adminu (opravy údajů od AI) jako skóre do Langfuse.

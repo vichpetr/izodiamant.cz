@@ -646,6 +646,20 @@ export async function realizeJobAction(_prev: ActionState, formData: FormData): 
   }
 }
 
+/** Oslovení v 5. pádě od AI (quotes-worker, prompt „osloveni“); při chybě null = „Dobrý den,“. */
+async function suggestSalutation(name: string): Promise<string | null> {
+  try {
+    const res = await callQuotesWorker<{ salutation: string | null }>('/ai/salutation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    return res.salutation;
+  } catch {
+    return null;
+  }
+}
+
 /** Odešle poděkování / připomínku hodnocení ze schránky, ve vlákně zakázky. */
 export async function reviewSendAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
@@ -653,7 +667,10 @@ export async function reviewSendAction(_prev: ActionState, formData: FormData): 
     const db = getDB();
     if (!db) return { ok: false, message: 'Databáze není dostupná.' };
     if (!isMailerAvailable()) return { ok: false, message: 'E-mailová služba není připojená (service binding QUOTES).' };
-    const request = await sendReviewRequest(db, jobId(formData), (mail) => sendWebMail(mail), admin, reviewUrls);
+    const request = await sendReviewRequest(db, jobId(formData), (mail) => sendWebMail(mail), admin, reviewUrls, {
+      salutation: String(formData.get('salutation') ?? '') || null,
+      suggest: suggestSalutation,
+    });
     revalidatePath(PATH);
     revalidatePath('/sprava');
     revalidatePath('/sprava/log');
