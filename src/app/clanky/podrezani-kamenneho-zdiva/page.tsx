@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import ArticleLayout, { H2, P, ServiceLinks } from "@/components/ArticleLayout";
 import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
@@ -27,7 +28,7 @@ export default function Page() {
       description={DESC}
       published="2026-08-16"
       related={["lano-vs-retezova-pila", "kolik-stoji-podrezani-zdiva", "podrezani-nebo-injektaz"]}
-      intro={<>Kamenné a smíšené zdivo je tvrdé, nepravidelné a často velmi silné – běžná řetězová pila na něj nestačí. Řešením je <strong className="text-neutral-dark">podřezání diamantovým lanem</strong>, které si poradí s jakýmkoli materiálem bez ohledu na tloušťku stěny.</>}
+      intro={<>Kamenné a smíšené zdivo je tvrdé, nepravidelné a často velmi silné – běžná řetězová pila na něj nestačí. Řešením je <Link href="/sluzby/diamantove-lano" className="text-primary-ink font-bold hover:underline">podřezání kamenného zdiva diamantovým lanem</Link>, které si poradí s jakýmkoli materiálem bez ohledu na tloušťku stěny.</>}
     >
       <H2>Proč právě diamantové lano</H2>
       <P>Diamantové lano prořízne tvrdý kámen, beton i smíšené zdivo, kde se střídá cihla, kámen a malta. Nemá limit tloušťky – zvládne i stěny přes dva metry – a řeže pod stálým chlazením vodou, takže je prašnost minimální a práce možná i v interiéru. Řez je navíc bez otřesů, což chrání statiku a je klíčové u starších a historických staveb.</P>

@@ -13,8 +13,8 @@ import ServiceArticles from "@/components/ServiceArticles";
 export const metadata: Metadata = {
   ...pageMetadata({
     path: '/sluzby/diamantove-lano',
-    title: `Podřezání diamantovým lanem od ${minPriceLabel("diamantove-lano")} Kč/m²`,
-    description: `Podřezání kamene, betonu i smíšeného zdiva od ${minPriceLabel("diamantove-lano")} Kč/m² řezné plochy. Výpočet: délka × tloušťka zdi. Spočítejte si orientační cenu.`,
+    title: "Podřezání zdiva diamantovým lanem: kámen, beton",
+    description: `Podřezání a izolace vlhkého zdiva diamantovým lanem – kámen, beton i smíšené zdivo bez limitu tloušťky. Od ${minPriceLabel("diamantove-lano")} Kč/m² řezné plochy (délka × tloušťka zdi).`,
     images: ['/images/sluzby/diamantove-lano.jpg'],
   }),
   keywords: ["diamantové lano", "podřezání zdiva diamantovým lanem", "izolace vlhkého zdiva diamantovým lanem", "podřezání kamenného zdiva", "podřezání smíšeného zdiva", "podřezání betonu", "řezání betonu", "řezání železobetonu", "sanace kamenného zdiva", "izolace betonu", "podřezání zdiva cena", "Nové Hrady", "ČR"],
@@ -72,7 +72,7 @@ export default function DiamondWirePage() {
                 Prémiová technologie
               </div>
               <h1 className="text-5xl md:text-7xl font-black text-neutral-dark uppercase tracking-tighter italic leading-[0.9] mb-8">
-                Podřezávání <br /><span className="text-primary-ink">diamantovým lanem</span>
+                Podřezání zdiva <br /><span className="text-primary-ink">diamantovým lanem</span>
               </h1>
               <p className="text-xl text-neutral-dark/70 font-medium leading-relaxed mb-10">
                 Podřezání zdiva diamantovým lanem je vysoce šetrnou volbou pro sanaci kamenného, smíšeného nebo velmi tvrdého zdiva, kde už běžná pila nestačí. Budova se tak staticky bezpečně odřízne od vzlínající zemní vlhkosti.

@@ -26,7 +26,7 @@ export default function Technology() {
     {
       icon: Icons.Gem,
       title: content.tech1_title,
-      label: "diamantovém lanu",
+      label: "Podřezání zdiva diamantovým lanem",
       description: content.tech1_desc,
       features: content.tech1_features,
       href: content.tech1_href,
@@ -34,7 +34,7 @@ export default function Technology() {
     {
       icon: Icons.Zap,
       title: content.tech2_title,
-      label: "řetězové pile",
+      label: "Podřezání zdiva řetězovou pilou",
       description: content.tech2_desc,
       features: content.tech2_features,
       href: content.tech2_href,
@@ -42,7 +42,7 @@ export default function Technology() {
     {
       icon: Icons.ShieldCheck,
       title: content.tech3_title,
-      label: "chemické injektáži",
+      label: "Chemická injektáž zdiva",
       description: content.tech3_desc,
       features: content.tech3_features,
       href: content.tech3_href,
@@ -95,7 +95,7 @@ export default function Technology() {
                   href={tech.href}
                   className="inline-flex items-center gap-2 text-neutral-dark font-black uppercase tracking-widest text-base hover:text-primary-ink transition-colors group/link"
                 >
-                  Více o {tech.label}
+                  {tech.label}
                   <Icons.ArrowRight className="w-4 h-4 shrink-0 group-hover/link:translate-x-1 transition-transform" />
                 </Link>
               </div>
