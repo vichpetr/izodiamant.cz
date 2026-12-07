@@ -3,10 +3,11 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useReviewSummary } from '@/lib/useReviewSummary';
+import type { ReviewSummary } from '@/lib/reviewSummary';
 import { allReferences } from '@/lib/references';
 
-export default function HeroBadges() {
-  const summary = useReviewSummary();
+export default function HeroBadges({ initialSummary }: { initialSummary?: ReviewSummary }) {
+  const summary = useReviewSummary(initialSummary);
   const referenceCount = allReferences.length;
 
   // Přímé odkazy na NAPSÁNÍ recenze (stejné jako v patičce) – „Ohodnoťte nás“
@@ -35,7 +36,7 @@ export default function HeroBadges() {
   ].filter(Boolean) as { key: string; label: string; rating: number; count: number; url: string }[];
 
   return (
-    <div className="flex flex-col items-center justify-center mt-8 sm:mt-10 gap-4 sm:gap-5">
+    <div className="flex flex-col items-center justify-center gap-4 sm:gap-5">
       {/* Všude mimo velké a vysoké okno kompaktní pruh: kolečka 128 px níže by
           na nižším displeji (tablet na šířku, 13" notebook) spadla pod ohyb,
           takže by hodnocení ani počet referencí nikdo neviděl. */}

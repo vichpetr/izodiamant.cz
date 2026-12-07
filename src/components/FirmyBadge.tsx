@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { Icons } from './Icons';
 import { useReviewSummary } from '@/lib/useReviewSummary';
+import type { ReviewSummary } from '@/lib/reviewSummary';
 
 function Stars({ rating }: { rating: number }) {
   return (
@@ -18,8 +19,8 @@ function Stars({ rating }: { rating: number }) {
   );
 }
 
-export default function FirmyBadge() {
-  const summary = useReviewSummary();
+export default function FirmyBadge({ initialSummary }: { initialSummary?: ReviewSummary }) {
+  const summary = useReviewSummary(initialSummary);
 
   return (
     <div className="flex flex-col gap-3">

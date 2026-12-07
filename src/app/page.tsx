@@ -10,6 +10,7 @@ import Link from "next/link";
 import { Icons } from "@/components/Icons";
 import { pageMetadata } from "@/lib/seo";
 import referencesData from "@/data/references.json";
+import { loadReviewSummary } from "@/lib/loadReviewSummary";
 
 export const metadata: Metadata = {
   ...pageMetadata({
@@ -227,11 +228,12 @@ function AreasSection() {
   );
 }
 
-export default function Page() {
+export default async function Page() {
+  const reviewSummary = await loadReviewSummary();
   return (
     <main className="min-h-screen">
       <Header />
-      <Hero />
+      <Hero initialSummary={reviewSummary} />
       <Technology />
       <References />
       <AboutSection />
@@ -243,7 +245,7 @@ export default function Page() {
       <FAQ />
       <ContactForm />
       <Partners />
-      <Footer />
+      <Footer initialSummary={reviewSummary} />
     </main>
   );
 }
