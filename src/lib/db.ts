@@ -6,7 +6,7 @@
 
 import { getCfEnv } from './cfEnv';
 import { appendInquiry, findContact, normalizeEmail, type ContactMatch } from './quotes/contact';
-import { bestEffort, createJob, openJobOf, recordMessage } from './quotes/jobs';
+import { bestEffort, createJob, recordMessage } from './quotes/jobs';
 import { cutArea, missingInputs } from './quotes/calc';
 import { loadPricing, regionalPrice, siteConditions, transportCalcFor } from './quotes/pricing';
 import { applyAttribution, createWebQuote, recentWebJob, type Attribution, type CalculatorSpec } from './quotes/webLead';
@@ -308,18 +308,6 @@ export async function updateRealizedAt(id: number, realizedAt: string | null): P
   await db.prepare(`UPDATE customers SET realized_at = ? WHERE id = ?`).bind(realizedAt, id).run();
 }
 
-/** Bylo už tomuto zákazníkovi úspěšně odesláno poděkování? (Z admin sekce se
- *  posílá jen poděkování, takže status='sent' v email_log = poděkování odesláno.) */
-export async function thankYouAlreadySent(customerId: number): Promise<boolean> {
-  const db = getDB();
-  if (!db) return false;
-  const row = await db
-    .prepare(`SELECT 1 AS x FROM email_log WHERE customer_id = ? AND status = 'sent' LIMIT 1`)
-    .bind(customerId)
-    .first<{ x: number }>();
-  return !!row;
-}
-
 /** Zápis do audit logu odeslaných e-mailů. */
 export async function logEmail(input: {
   customerId: number | null;
@@ -362,43 +350,4 @@ export async function listEmailLog(): Promise<EmailLogRow[]> {
     .prepare(`SELECT * FROM email_log ORDER BY sent_at DESC LIMIT 500`)
     .all<EmailLogRow>();
   return results;
-}
-
-/**
- * Poděkování do modelu zakázky (best-effort): k živé, jinak poslední zakázce zákazníka;
- * zákazník bez zakázky dostane zakázku ve stavu „hotovo“ s datem realizace.
- */
-export async function recordThankYouMessage(input: {
-  customerId: number;
-  realizedAt: string | null;
-  toEmail: string;
-  subject: string;
-  messageId: string | null;
-  status: 'ok' | 'error';
-  error?: string | null;
-  sentBy: string;
-}): Promise<void> {
-  const db = getDB();
-  if (!db) return;
-  await bestEffort('poděkování', async () => {
-    const last = await db
-      .prepare('SELECT id FROM jobs WHERE customer_id = ? ORDER BY updated_at DESC LIMIT 1')
-      .bind(input.customerId)
-      .first<{ id: number }>();
-    const jobId =
-      (await openJobOf(db, input.customerId)) ??
-      last?.id ??
-      (await createJob(db, { customerId: input.customerId, stage: 'hotovo', source: 'manual', realizedAt: input.realizedAt, createdBy: input.sentBy }));
-    await recordMessage(db, {
-      jobId,
-      direction: 'out',
-      kind: 'podekovani',
-      messageId: input.messageId,
-      toEmail: input.toEmail,
-      subject: input.subject,
-      status: input.status,
-      error: input.error ?? null,
-      createdBy: input.sentBy,
-    });
-  });
 }

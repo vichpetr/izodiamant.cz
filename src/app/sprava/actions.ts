@@ -9,10 +9,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { safeAuth, isAllowed } from '@/auth';
-import { addCustomer, deleteCustomer, getCustomer, getDB, logEmail, recordThankYouMessage, thankYouAlreadySent, updateRealizedAt } from '@/lib/db';
+import { addCustomer, deleteCustomer, getDB, updateRealizedAt } from '@/lib/db';
 import { mergeCustomers, type MergeDb } from '@/lib/quotes/merge';
-import { isMailerAvailable, sendWebMail } from '@/lib/mailer';
-import { thankYouHtml, thankYouSubject } from '@/lib/thankYouEmail';
+import { confirmRealization, realizationJobFor } from '@/lib/quotes/reviews';
+import type { JobsDb } from '@/lib/quotes/jobs';
 import { isValidEmail, isValidPhone, isValidDate } from '@/lib/validators';
 import type { ActionState } from './ActionForm';
 
@@ -44,7 +44,7 @@ export async function addCustomerAction(_prev: ActionState, formData: FormData):
     if (!isValidPhone(phone)) return { ok: false, message: 'Telefon musí mít 9 číslic, volitelně s předvolbou (např. +420).' };
     if (realized && !isValidDate(realized)) return { ok: false, message: 'Datum realizace nemá platný formát.' };
 
-    const { existing } = await addCustomer({
+    const { id, existing } = await addCustomer({
       name,
       email,
       phone,
@@ -53,6 +53,11 @@ export async function addCustomerAction(_prev: ActionState, formData: FormData):
       realized_at: realized || null,
       createdBy: admin,
     });
+    const db = getDB();
+    if (realized && db) {
+      const jdb = db as unknown as JobsDb;
+      await confirmRealization(jdb, await realizationJobFor(jdb, id, admin), realized, admin);
+    }
     revalidatePath('/sprava');
     if (existing) {
       const by = existing.matchedBy === 'email' ? 'stejný e-mail' : 'stejný telefon';
@@ -80,61 +85,24 @@ export async function deleteCustomerAction(_prev: ActionState, formData: FormDat
 /** Doplnění/změna data realizace u existujícího zákazníka (lze i dodatečně). */
 export async function updateRealizedAtAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
-    await requireAdmin();
+    const admin = await requireAdmin();
     const id = Number(formData.get('id'));
     if (!Number.isFinite(id)) return { ok: false, message: 'Neplatné id.' };
     const realized = String(formData.get('realized_at') || '').trim();
     if (realized && !isValidDate(realized)) return { ok: false, message: 'Datum realizace nemá platný formát.' };
-    await updateRealizedAt(id, realized || null);
+    const db = getDB();
+    if (realized && db) {
+      // Realizace patří zakázce: ta se označí jako hotová a poděkování nabídne panel Dnes udělat.
+      const jdb = db as unknown as JobsDb;
+      await confirmRealization(jdb, await realizationJobFor(jdb, id, admin), realized, admin);
+    } else {
+      await updateRealizedAt(id, realized || null);
+    }
     revalidatePath('/sprava');
-    return { ok: true, message: 'Datum realizace uloženo.' };
+    revalidatePath('/sprava/nabidky');
+    return { ok: true, message: realized ? 'Realizace uložena, poděkování najdete v Nabídky → Dnes udělat.' : 'Datum realizace smazáno.' };
   } catch (err) {
     return fail(err);
-  }
-}
-
-/** Odešle poděkování + prosbu o hodnocení a zapíše výsledek do audit logu. */
-export async function sendThankYouAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  let admin: string;
-  let customerEmail: string | null = null;
-  const id = Number(formData.get('id'));
-  try {
-    admin = await requireAdmin();
-    if (!Number.isFinite(id)) return { ok: false, message: 'Neplatné id.' };
-
-    const customer = await getCustomer(id);
-    if (!customer) return { ok: false, message: 'Zákazník nenalezen.' };
-    if (!customer.email) return { ok: false, message: 'Zákazník nemá e-mail.' };
-    customerEmail = customer.email;
-    // Poděkování se posílá až po realizaci a jen jednou.
-    if (!customer.realized_at) return { ok: false, message: 'Nejdřív vyplňte datum realizace.' };
-    if (await thankYouAlreadySent(id)) return { ok: false, message: 'Poděkování už bylo odesláno.' };
-
-    const subject = thankYouSubject();
-
-    if (!isMailerAvailable()) {
-      await logEmail({ customerId: id, toEmail: customer.email, subject, status: 'error', error: 'Chybí service binding QUOTES', sentBy: admin });
-      return { ok: false, message: 'E-mailová služba není připojená (service binding QUOTES).' };
-    }
-
-    const { messageId } = await sendWebMail({ to: customer.email, subject, html: thankYouHtml((customer as { salutation?: string | null }).salutation ?? null) });
-
-    await logEmail({ customerId: id, toEmail: customer.email, subject, status: 'sent', messageId, sentBy: admin });
-    await recordThankYouMessage({ customerId: id, realizedAt: customer.realized_at, toEmail: customer.email, subject, messageId, status: 'ok', sentBy: admin });
-    revalidatePath('/sprava');
-    revalidatePath('/sprava/log');
-    return { ok: true, message: `Poděkování odesláno na ${customer.email}.` };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // Zaloguj chybu odeslání (pokud známe admina i e-mail).
-    try {
-      const session = await safeAuth();
-      if (session?.user?.email && customerEmail) {
-        await logEmail({ customerId: id, toEmail: customerEmail, subject: thankYouSubject(), status: 'error', error: message, sentBy: session.user.email });
-        revalidatePath('/sprava/log');
-      }
-    } catch { /* logování chyby je best-effort */ }
-    return { ok: false, message: `Odeslání selhalo: ${message}` };
   }
 }
 

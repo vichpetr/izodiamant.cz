@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable, listCustomers } from '@/lib/db';
 import { findDuplicateGroups, type MergeDb } from '@/lib/quotes/merge';
-import { addCustomerAction, deleteCustomerAction, mergeCustomersAction, sendThankYouAction, updateRealizedAtAction } from './actions';
+import { addCustomerAction, deleteCustomerAction, mergeCustomersAction, updateRealizedAtAction } from './actions';
 import DuplicatesPanel from './DuplicatesPanel';
 import SpravaNav from './SpravaNav';
 import AddCustomerModal from './AddCustomerModal';
@@ -25,9 +25,9 @@ export default async function SpravaPage() {
 
   return (
     <main className="min-h-screen bg-neutral-light">
-      <SpravaNav active="/sprava" email={session.user.email} />
+      <SpravaNav active="/sprava" email={session.user.email} wide />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-8">
         {!dbReady && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-900">
             <strong>Databáze není připojená.</strong> Chybí binding <code>DB</code> (Cloudflare D1).
@@ -44,7 +44,6 @@ export default async function SpravaPage() {
 
         <CustomerTable
           customers={customers}
-          sendThankYouAction={sendThankYouAction}
           deleteCustomerAction={deleteCustomerAction}
           updateRealizedAtAction={updateRealizedAtAction}
         />
