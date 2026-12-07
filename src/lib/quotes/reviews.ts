@@ -299,7 +299,7 @@ export function reviewEmail(salutation: string | null, attempt = 1, urls: Review
         ]
       : [
           'děkujeme, že jste svěřili sanaci svého zdiva právě nám. Vážíme si Vaší důvěry a věříme, že Vám Vaše stavba bude ještě dlouho dělat radost – suchá a zdravá.',
-          'Pokud jste byli s naší prací spokojeni, budeme moc rádi za krátké hodnocení. Pomůže nám to i dalším lidem, kteří řeší vlhké zdivo a hledají, komu můžou věřit.',
+          'Pokud jste byli s naší prací spokojeni, budeme moc rádi za krátké hodnocení. Pomůže to nám i dalším lidem, kteří řeší vlhké zdivo a hledají, komu můžou věřit.',
         ];
   const help =
     'Kdybyste cokoli potřebovali – doplnit dokumentaci, poradit s dalším postupem nebo řešit reklamaci – stačí odpovědět na tento e-mail nebo zavolat na +420 737 017 012.';
