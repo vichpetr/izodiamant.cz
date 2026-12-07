@@ -104,6 +104,23 @@ test('konverze: historie včetně návratu zpět, ztracené, bez historie a rece
   assert.equal(result.lost.cena, 1);
 });
 
+test('uzavření bez realizace nezvyšuje konverzi ani v historii stavů', () => {
+  const cases = [
+    { stage: 'uzavreno', events: [], expected: [1, 0, 0, 0, 0] },
+    { stage: 'uzavreno', events: [{ from: 'dotaz', to: 'uzavreno' }], expected: [1, 0, 0, 0, 0] },
+    { stage: 'poptavka', events: [{ from: 'uzavreno', to: 'poptavka' }], expected: [1, 0, 0, 0, 0] },
+    { stage: 'uzavreno', events: [{ from: 'odeslano', to: 'uzavreno' }], expected: [1, 1, 0, 0, 0] },
+    { stage: 'uzavreno', events: [{ from: 'prijato', to: 'uzavreno' }], expected: [1, 1, 1, 0, 0] },
+    { stage: 'uzavreno', realized_at: '2026-12-03T08:00:00Z', events: [], expected: [1, 1, 1, 1, 0] },
+  ];
+  for (const { stage, realized_at = null, events, expected } of cases) {
+    const result = funnelConversions([job(1, { stage, realized_at })], events.map((payload) => ({
+      job_id: 1, payload: JSON.stringify(payload),
+    })), PERIOD);
+    assert.deepEqual(plain(result.steps.map((s) => s.count)), expected, JSON.stringify({ stage, realized_at, events }));
+  }
+});
+
 test('ztráty: všechny kódy pipeline, staré texty a chybějící důvod; prázdná kohorta', () => {
   const reasons = [...Object.keys(pipeline.LOST_REASONS), 'domluveno jinde', null];
   const rows = reasons.map((lost_reason, i) => job(i, { stage: 'odmitnuto', lost_reason }));
