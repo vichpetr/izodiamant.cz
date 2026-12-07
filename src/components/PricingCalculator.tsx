@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useRef, useCallback } from 'react';
+import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Icons } from './Icons';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
@@ -56,6 +56,14 @@ export default function PricingCalculator() {
     message: ''
   });
   const [errors, setErrors] = useState<FormErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const shouldFocusError = useRef(false);
+
+  useEffect(() => {
+    if (!shouldFocusError.current) return;
+    shouldFocusError.current = false;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [captchaToken, setCaptchaToken] = useState('');
@@ -118,6 +126,7 @@ export default function PricingCalculator() {
     const newErrors: FormErrors = {};
     if (!formData.name.trim()) newErrors.name = 'Jméno je povinné';
     if (!formData.phone.trim()) newErrors.phone = 'Telefon je povinný';
+    shouldFocusError.current = true;
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -384,7 +393,7 @@ export default function PricingCalculator() {
                   </div>
                 ) : (
                   /* Step 2: Contact Form */
-                  <form onSubmit={handleSubmit} noValidate className="max-w-xl mx-auto space-y-6 py-2">
+                  <form ref={formRef} onSubmit={handleSubmit} noValidate className="max-w-xl mx-auto space-y-6 py-2">
                     <div className="flex items-center gap-4 mb-6">
                       <button type="button" onClick={() => setStep(1)} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white hover:bg-primary hover:text-neutral-dark transition-all">
                         <Icons.ArrowLeft className="w-4 h-4" />
@@ -397,21 +406,27 @@ export default function PricingCalculator() {
                         <label htmlFor="calc-name" className="block text-[9px] font-black text-primary uppercase tracking-[0.2em] ml-2 italic cursor-pointer">Jméno a příjmení *</label>
                         <input 
                           id="calc-name"
+                          aria-required="true"
+                          aria-invalid={errors.name ? true : undefined}
+                          aria-describedby={errors.name ? 'calc-name-error' : undefined}
                           type="text" value={formData.name} onChange={(e) => { setFormData({ ...formData, name: e.target.value }); if(errors.name) setErrors({...errors, name: undefined}); }}
                           className={cn("w-full bg-white/5 border-2 rounded-xl px-5 py-3.5 outline-none transition-colors text-white font-bold text-sm", errors.name ? "border-red-500/50" : "border-white/10 focus:border-primary")}
                           placeholder="Jan Novák"
                         />
-                        {errors.name && <span className="text-[9px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.name}</span>}
+                        {errors.name && <span id="calc-name-error" role="alert" className="text-[9px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.name}</span>}
                       </div>
                       <div className="space-y-1.5">
                         <label htmlFor="calc-phone" className="block text-[9px] font-black text-primary uppercase tracking-[0.2em] ml-2 italic cursor-pointer">Telefon *</label>
                         <input 
                           id="calc-phone"
+                          aria-required="true"
+                          aria-invalid={errors.phone ? true : undefined}
+                          aria-describedby={errors.phone ? 'calc-phone-error' : undefined}
                           type="tel" value={formData.phone} onChange={(e) => { setFormData({ ...formData, phone: e.target.value }); if(errors.phone) setErrors({...errors, phone: undefined}); }}
                           className={cn("w-full bg-white/5 border-2 rounded-xl px-5 py-3.5 outline-none transition-colors text-white font-bold text-sm", errors.phone ? "border-red-500/50" : "border-white/10 focus:border-primary")}
                           placeholder="+420 777 888 999"
                         />
-                        {errors.phone && <span className="text-[9px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.phone}</span>}
+                        {errors.phone && <span id="calc-phone-error" role="alert" className="text-[9px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.phone}</span>}
                       </div>
                     </div>
 

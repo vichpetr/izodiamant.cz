@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { Icons } from './Icons';
 import { cn } from '@/lib/utils';
 import { trackLead } from '@/lib/analytics';
@@ -21,6 +21,14 @@ export default function ContactForm() {
     message: '',
   });
   const [errors, setErrors] = useState<FormErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const shouldFocusError = useRef(false);
+
+  useEffect(() => {
+    if (!shouldFocusError.current) return;
+    shouldFocusError.current = false;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [captchaToken, setCaptchaToken] = useState('');
@@ -31,6 +39,7 @@ export default function ContactForm() {
     if (!formData.name.trim()) newErrors.name = 'Jméno je povinné';
     if (!formData.phone.trim()) newErrors.phone = 'Telefon je povinný';
     if (!formData.message.trim()) newErrors.message = 'Popis projektu je povinný';
+    shouldFocusError.current = true;
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -135,27 +144,33 @@ export default function ContactForm() {
           {/* Form Side */}
           <div className="bg-neutral-dark rounded-3xl p-8 md:p-12 shadow-2xl relative">
               {!isSubmitted ? (
-                <form key="contact-form" onSubmit={handleSubmit} noValidate className="space-y-6">
+                <form key="contact-form" ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-6">
                   <div className="grid md:grid-cols-2 gap-6">
                     <div className="space-y-2">
                       <label htmlFor="contact-name" className="block text-[10px] font-black text-primary uppercase tracking-[0.2em] ml-2 italic cursor-pointer">Jméno a příjmení *</label>
                       <input
                         id="contact-name"
+                        aria-required="true"
+                        aria-invalid={errors.name ? true : undefined}
+                        aria-describedby={errors.name ? 'contact-name-error' : undefined}
                         type="text" value={formData.name} 
                         onChange={(e) => { setFormData({ ...formData, name: e.target.value }); if(errors.name) setErrors({...errors, name: undefined}); }}
                         className={cn("w-full bg-white/5 border-2 rounded-xl px-6 py-4 outline-none transition-colors text-white font-bold", errors.name ? "border-red-500/50" : "border-white/10 focus:border-primary")}
                       />
-                      {errors.name && <span className="text-[10px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.name}</span>}
+                      {errors.name && <span id="contact-name-error" role="alert" className="text-[10px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.name}</span>}
                     </div>
                     <div className="space-y-2">
                       <label htmlFor="contact-phone" className="block text-[10px] font-black text-primary uppercase tracking-[0.2em] ml-2 italic cursor-pointer">Telefon *</label>
                       <input
                         id="contact-phone"
+                        aria-required="true"
+                        aria-invalid={errors.phone ? true : undefined}
+                        aria-describedby={errors.phone ? 'contact-phone-error' : undefined}
                         type="tel" value={formData.phone} 
                         onChange={(e) => { setFormData({ ...formData, phone: e.target.value }); if(errors.phone) setErrors({...errors, phone: undefined}); }}
                         className={cn("w-full bg-white/5 border-2 rounded-xl px-6 py-4 outline-none transition-colors text-white font-bold", errors.phone ? "border-red-500/50" : "border-white/10 focus:border-primary")}
                       />
-                      {errors.phone && <span className="text-[10px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.phone}</span>}
+                      {errors.phone && <span id="contact-phone-error" role="alert" className="text-[10px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.phone}</span>}
                     </div>
                   </div>
                   <div className="space-y-2">
@@ -170,11 +185,14 @@ export default function ContactForm() {
                     <label htmlFor="contact-message" className="block text-[10px] font-black text-primary uppercase tracking-[0.2em] ml-2 italic cursor-pointer">Zpráva / Popis projektu *</label>
                     <textarea
                       id="contact-message"
+                      aria-required="true"
+                      aria-invalid={errors.message ? true : undefined}
+                      aria-describedby={errors.message ? 'contact-message-error' : undefined}
                       rows={4} value={formData.message} 
                       onChange={(e) => { setFormData({ ...formData, message: e.target.value }); if(errors.message) setErrors({...errors, message: undefined}); }}
                       className={cn("w-full bg-white/5 border-2 rounded-xl px-6 py-4 outline-none transition-colors text-white font-bold resize-none", errors.message ? "border-red-500/50" : "border-white/10 focus:border-primary")}
                     ></textarea>
-                    {errors.message && <span className="text-[10px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.message}</span>}
+                    {errors.message && <span id="contact-message-error" role="alert" className="text-[10px] text-red-500 font-bold uppercase tracking-widest ml-2">{errors.message}</span>}
                   </div>
                   {TURNSTILE_ENABLED && <Turnstile onVerify={handleVerify} />}
                   <button type="submit" disabled={isSubmitting} className="w-full btn-primary py-6 text-xl uppercase tracking-[0.2em] flex items-center justify-center gap-3 disabled:opacity-50">
