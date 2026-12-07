@@ -35,7 +35,7 @@ export default function HeroBadges() {
   ].filter(Boolean) as { key: string; label: string; rating: number; count: number; url: string }[];
 
   return (
-    <div className="flex flex-col items-center justify-center mt-8 sm:mt-10 desktop:mt-16 gap-4 sm:gap-5">
+    <div className="flex flex-col items-center justify-center mt-8 sm:mt-10 gap-4 sm:gap-5">
       {/* Všude mimo velké a vysoké okno kompaktní pruh: kolečka 128 px níže by
           na nižším displeji (tablet na šířku, 13" notebook) spadla pod ohyb,
           takže by hodnocení ani počet referencí nikdo neviděl. */}
@@ -133,28 +133,31 @@ export default function HeroBadges() {
         </Link>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-black uppercase tracking-[0.2em] italic">
-        <span className="text-neutral-dark/40">Ohodnoťte nás</span>
-        <a
-          href={googleReviewUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-neutral-dark/60 hover:text-primary transition-colors"
-        >
-          Google
-        </a>
-        <span className="text-neutral-dark/20" aria-hidden="true">·</span>
-        <a
-          href={firmyReviewUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-neutral-dark/60 hover:text-primary transition-colors"
-        >
-          Mapy.com
-        </a>
-        {badges.length > 0 && (<span className="text-neutral-dark/30">
-          ({badges.reduce((sum, b) => sum + b.count, 0)} hodnocení)
-        </span>)}
+      <div className="flex flex-col items-center gap-1 text-[10px] font-black uppercase tracking-[0.2em] italic">
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span className="text-neutral-dark/40">Ohodnoťte nás</span>
+          <a
+            href={googleReviewUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-neutral-dark/60 hover:text-primary transition-colors"
+          >
+            Google
+          </a>
+          <span className="text-neutral-dark/20" aria-hidden="true">·</span>
+          <a
+            href={firmyReviewUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-neutral-dark/60 hover:text-primary transition-colors"
+          >
+            Mapy.com
+          </a>
+        </div>
+        {/* Počet přichází z API; vlastní řádek rezervuje jeho výšku i při výpadku. */}
+        <span className="h-[15px] text-neutral-dark/30">
+          {badges.length > 0 && `(${badges.reduce((sum, b) => sum + b.count, 0)} hodnocení)`}
+        </span>
       </div>
     </div>
   );

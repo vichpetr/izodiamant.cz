@@ -23,6 +23,28 @@ const PAGES = [
   '/reference/zleby',
 ];
 
+test('Audit: hero nabízí zavolání a rozměrově stabilní fotku realizace', async ({ page }) => {
+  await page.goto('/');
+  const hero = page.locator('main > section').first();
+  const phone = hero.getByRole('link', { name: 'Zavolat', exact: true });
+  await expect(phone).toHaveAttribute('href', 'tel:+420737017012');
+
+  for (const cta of [phone, hero.getByRole('link', { name: 'Orientační kalkulace' })]) {
+    const box = await cta.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  const image = hero.locator('img[src*="/images/references/"]');
+  await expect(image).toHaveCount(1);
+  await expect(image).toHaveAttribute('alt', /\S+/);
+  await expect(image).toHaveAttribute('width', /^[1-9]\d*$/);
+  await expect(image).toHaveAttribute('height', /^[1-9]\d*$/);
+  await expect(image).toHaveAttribute('sizes', /\S+/);
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+});
+
 test.describe('Audit: og:url na podstránkách', () => {
   for (const path of PAGES) {
     test(`${path} má vlastní og:url i canonical`, async ({ page }) => {
