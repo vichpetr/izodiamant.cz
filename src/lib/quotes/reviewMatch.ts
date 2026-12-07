@@ -2,16 +2,18 @@
 // čistá funkce podle jména a data, uloží se až po potvrzení člověkem – nic se nepáruje samo.
 // Relativní importy, žádné `@/` aliasy (testy tahají soubor přes node --test).
 
-import { canTransition, jobStage, logEvent, transitionStage } from './pipeline';
+import { canTransition } from './pipeline';
+
+interface ReviewStmt {
+  bind(...values: unknown[]): ReviewStmt;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+}
 
 export interface ReviewMatchDb {
-  prepare(query: string): {
-    bind(...values: unknown[]): {
-      first<T = Record<string, unknown>>(): Promise<T | null>;
-      run(): Promise<{ meta: { last_row_id?: number | null; changes?: number } }>;
-      all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-    };
-  };
+  prepare(query: string): ReviewStmt;
+  batch(statements: ReviewStmt[]): Promise<unknown[]>;
 }
 
 export type ReviewSource = 'google' | 'firmy';
@@ -76,6 +78,20 @@ export function parseWorkerReviews(json: unknown): WorkerReview[] {
     });
   }
   return out;
+}
+
+export const WORKER_TIMEOUT_MS = 4000;
+
+/** Recenze z workeru; výpadek, chybový status nebo timeout = prázdný seznam. */
+export async function fetchWorkerReviews(url: string | null, opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<WorkerReview[]> {
+  if (!url) return [];
+  const doFetch = opts.fetch ?? fetch;
+  try {
+    const res = await doFetch(url, { cache: 'no-store', signal: AbortSignal.timeout(opts.timeoutMs ?? WORKER_TIMEOUT_MS) });
+    return res.ok ? parseWorkerReviews(await res.json()) : [];
+  } catch {
+    return [];
+  }
 }
 
 // ─── Shoda jména ────────────────────────────────────────────────────────────
@@ -200,36 +216,80 @@ export async function pendingReviewMatches(db: ReviewMatchDb, reviews: WorkerRev
   return { pending, candidates };
 }
 
+/** Všechny kandidátní zakázky pro ruční výběr „Jiná zakázka“, od nejnovější realizace. */
+export function matchJobOptions(candidates: MatchCandidate[]): { jobId: number; label: string }[] {
+  return candidates.map((c) => ({
+    jobId: c.jobId,
+    label: [c.customerName, c.title, c.realizedAt ? `realizace ${c.realizedAt.slice(0, 10)}` : null].filter(Boolean).join(' · '),
+  }));
+}
+
 export type ReviewDecision = Pick<WorkerReview, 'id' | 'source' | 'author' | 'rating' | 'date'>;
 
-async function insertDecision(db: ReviewMatchDb, review: ReviewDecision, jobId: number | null, status: 'potvrzeno' | 'zamitnuto', actor: string | null, at: string): Promise<void> {
-  const res = await db
+const ALREADY_DECIDED = 'O této recenzi už bylo rozhodnuto.';
+
+async function isDecided(db: ReviewMatchDb, reviewId: string): Promise<boolean> {
+  return (await db.prepare('SELECT 1 AS x FROM review_matches WHERE review_id = ?').bind(reviewId).first()) !== null;
+}
+
+function decisionStmt(db: ReviewMatchDb, review: ReviewDecision, jobId: number | null, status: 'potvrzeno' | 'zamitnuto', actor: string | null, at: string): ReviewStmt {
+  return db
     .prepare(
       `INSERT INTO review_matches (review_id, source, job_id, status, author, rating, reviewed_at, decided_by, decided_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(review_id) DO NOTHING`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(review.id, review.source, jobId, status, review.author, review.rating, review.date, actor, at)
-    .run();
-  if (res.meta.changes === 0) throw new Error('O této recenzi už bylo rozhodnuto.');
+    .bind(review.id, review.source, jobId, status, review.author, review.rating, review.date, actor, at);
+}
+
+async function runDecision(db: ReviewMatchDb, reviewId: string, statements: ReviewStmt[]): Promise<void> {
+  try {
+    await db.batch(statements);
+  } catch (err) {
+    if (await isDecided(db, reviewId).catch(() => false)) throw new Error(ALREADY_DECIDED);
+    throw err;
+  }
 }
 
 /**
  * Člověk potvrdil, že recenze patří k zakázce: uloží párování, hodnocení = napsáno (tím
  * končí připomínky) a zakázka jde do Uzavřeno, pokud to pipeline z jejího stavu dovolí.
- * Vrací, jestli se zakázka uzavřela.
+ * Vše v jedné dávce (D1 batch = transakce), takže selhání nenechá párování bez zakázky
+ * v Uzavřeno a recenze se dá potvrdit znovu. Vrací, jestli se zakázka uzavřela.
  */
 export async function confirmReviewMatch(db: ReviewMatchDb, review: ReviewDecision, jobId: number, actor: string | null, now = new Date()): Promise<{ closed: boolean }> {
-  const from = await jobStage(db, jobId);
-  if (from === null) throw new Error(`Zakázka ${jobId} neexistuje.`);
+  const job = await db.prepare('SELECT stage FROM jobs WHERE id = ?').bind(jobId).first<{ stage: string }>();
+  if (!job) throw new Error(`Zakázka ${jobId} neexistuje.`);
+  if (await isDecided(db, review.id)) throw new Error(ALREADY_DECIDED);
+  const from = job.stage;
   const at = now.toISOString();
-  await insertDecision(db, review, jobId, 'potvrzeno', actor, at);
-  await db.prepare(`UPDATE jobs SET review_status = 'napsano', updated_at = ? WHERE id = ?`).bind(at, jobId).run();
-  await logEvent(db, jobId, 'review', { status: 'napsano', reviewId: review.id, source: review.source, rating: review.rating }, actor, at);
-  const closed = canTransition(from, 'uzavreno') ? await transitionStage(db, jobId, 'uzavreno', { actor, at, event: { reviewId: review.id } }) : false;
-  return { closed };
+  const event = (type: string, payload: unknown) =>
+    db.prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)').bind(jobId, type, JSON.stringify(payload), actor, at);
+  const statements = [
+    decisionStmt(db, review, jobId, 'potvrzeno', actor, at),
+    db.prepare(`UPDATE jobs SET review_status = 'napsano', updated_at = ? WHERE id = ?`).bind(at, jobId),
+    event('review', { status: 'napsano', reviewId: review.id, source: review.source, rating: review.rating }),
+  ];
+  const close = canTransition(from, 'uzavreno');
+  if (close) {
+    // Stejný zápis jako transitionStage v pipeline.ts, jen uvnitř dávky. Událost stage
+    // se zapíše, jen když UPDATE stav opravdu změnil (souběžná změna stavu = beze změny).
+    statements.push(
+      db
+        .prepare(`UPDATE jobs SET stage = 'uzavreno', lost_reason = NULL, updated_at = ?, next_step = NULL, next_step_at = NULL WHERE id = ? AND stage = ?`)
+        .bind(at, jobId, from),
+      db
+        .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) SELECT ?, ?, ?, ?, ? WHERE changes() = 1')
+        .bind(jobId, 'stage', JSON.stringify({ from, to: 'uzavreno', reviewId: review.id }), actor, at),
+    );
+  }
+  await runDecision(db, review.id, statements);
+  if (!close) return { closed: false };
+  const after = await db.prepare('SELECT stage FROM jobs WHERE id = ?').bind(jobId).first<{ stage: string }>();
+  return { closed: after?.stage === 'uzavreno' };
 }
 
 /** Recenze není od našeho zákazníka – už se nenabídne. */
 export async function rejectReviewMatch(db: ReviewMatchDb, review: ReviewDecision, actor: string | null, now = new Date()): Promise<void> {
-  await insertDecision(db, review, null, 'zamitnuto', actor, now.toISOString());
+  if (await isDecided(db, review.id)) throw new Error(ALREADY_DECIDED);
+  await runDecision(db, review.id, [decisionStmt(db, review, null, 'zamitnuto', actor, now.toISOString())]);
 }
