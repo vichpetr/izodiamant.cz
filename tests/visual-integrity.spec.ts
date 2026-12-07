@@ -27,7 +27,7 @@ test.describe('Visual Integrity & Responsive Checks', () => {
     expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
 
     // Section sequence check
-    const selectors = ['header', '#technologie', '#calculator', '#reference', 'footer'];
+    const selectors = ['header', '#technologie', '#reference', '#calculator', 'footer'];
     let previousY = -100;
     
     for (const selector of selectors) {
