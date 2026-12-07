@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { FOLLOW_UP_LABELS, type FollowUp, type NextStep } from '@/lib/quotes/followup';
-import { REALIZATION_STEP, reviewEmail, type ReviewRequest } from '@/lib/quotes/reviews';
+import { REALIZATION_STEP, REVIEW_SITES, REVIEW_URLS, reviewEmail, shortUrl, type ReviewRequest } from '@/lib/quotes/reviews';
 import { toast } from '../toast';
 import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, primarySmall } from './ui';
 import { submitWithoutReset, useToastAction, type Action } from './useToastAction';
@@ -312,7 +312,13 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
       </div>
       <details className="text-xs">
         <summary className="cursor-pointer text-neutral-dark/50">Náhled e-mailu: {preview.subject}</summary>
-        <pre className="mt-2 whitespace-pre-wrap font-sans text-neutral-dark/70 bg-neutral-light rounded-2xl p-3">{preview.text}</pre>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {REVIEW_SITES.map((site) => (
+            <CopyLink key={site.key} label={site.label} url={REVIEW_URLS[site.key]} />
+          ))}
+        </div>
+        {/* E-mail je z naší šablony; sandbox bez skriptů, odkazy se otevřou v novém okně. */}
+        <iframe title={`Náhled: ${preview.subject}`} srcDoc={`<base target="_blank">${preview.html}`} sandbox="allow-popups allow-popups-to-escape-sandbox" className="mt-2 w-full h-[560px] rounded-2xl border border-neutral-light bg-white" />
       </details>
     </li>
   );
@@ -321,4 +327,30 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
 function fmtDate(iso: string): string {
   const d = new Date(iso);
   return isNaN(d.getTime()) ? iso : d.toLocaleDateString('cs-CZ', { timeZone: 'Europe/Prague' });
+}
+
+/** Odkaz na portál s hodnocením + tlačítko (ikonka) na zkopírování – pro kontrolu, kam e-mail vede. */
+function CopyLink({ label, url }: { label: string; url: string }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(`Odkaz na ${label} zkopírován.`, 'success');
+    } catch {
+      toast('Kopírování se nepovedlo – odkaz otevřete a zkopírujte z adresního řádku.', 'error');
+    }
+  };
+  return (
+    <span className="inline-flex items-center gap-1 rounded-lg bg-neutral-light px-2 py-1">
+      <a href={url} target="_blank" rel="noopener noreferrer" className="font-bold text-primary-ink hover:underline" title={url}>
+        {label}
+      </a>
+      <span className="text-neutral-dark/40 max-w-[12rem] truncate">{shortUrl(url)}</span>
+      <button type="button" onClick={copy} title={`Zkopírovat odkaz na ${label}`} aria-label={`Zkopírovat odkaz na ${label}`} className="p-1 rounded hover:bg-white text-neutral-dark/60 hover:text-neutral-dark">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="13" height="13" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      </button>
+    </span>
+  );
 }

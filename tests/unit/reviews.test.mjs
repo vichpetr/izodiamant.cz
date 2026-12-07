@@ -124,11 +124,12 @@ test('napsáno / reklamace zastaví prosbu; staré poděkování z audit logu se
   assert.equal(r.attempt, 2);
 });
 
-test('text e-mailu: hlavní tlačítko Google, menší Mapy.com a Facebook, escapované jméno, bez podmínek', () => {
+test('text e-mailu: loga Google, Mapy.com a Facebook s tlačítkem Hodnotit a odkazem, escapované jméno, bez podmínek', () => {
   const first = reviewEmail('Jan <b>Novák</b>');
-  assert.match(first.html, /Ohodnotit na Google/);
-  assert.match(first.html, /Mapy\.com/);
-  assert.match(first.html, /Facebooku/);
+  for (const logo of ['google.png', 'mapy.png', 'facebook.png']) assert.match(first.html, new RegExp(`https://izodiamant\\.cz/images/email/${logo}`));
+  assert.equal(first.html.match(/>Hodnotit</g).length, 3);
+  assert.match(first.html, /odkaz\.png[^>]*>g\.page\/r\/CUCprMsY1Ue…</);
+  assert.match(first.html, /odkaz\.png[^>]*>firmy\.cz\/detail\/1350…</);
   assert.match(first.html, /Jan &lt;b&gt;Novák&lt;\/b&gt;/);
   assert.doesNotMatch(first.html + first.text, /sleva|doživotní/i);
   assert.match(first.text, /g\.page/);

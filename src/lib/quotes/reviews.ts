@@ -30,7 +30,7 @@ export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
 export const REVIEW_URLS = {
   google: 'https://g.page/r/CUCprMsY1UeiEBM/review',
   firmy: 'https://www.firmy.cz/detail/13505805-izodiamant-nove-hrady-mokra-lhota.html#hodnoceni',
-  facebook: 'https://www.facebook.com/profile.php?id=100094338553106',
+  facebook: 'https://www.facebook.com/profile.php?id=100094338553106&sk=reviews',
 };
 export type ReviewUrls = typeof REVIEW_URLS;
 
@@ -223,6 +223,42 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
+/** Loga leží na webu (public/images/email) – e-mailoví klienti obrázky v datech ani SVG neukážou. */
+export const EMAIL_ASSETS = 'https://izodiamant.cz/images/email';
+
+export const REVIEW_SITES: { key: keyof ReviewUrls; label: string; logo: string }[] = [
+  { key: 'google', label: 'Google', logo: 'google.png' },
+  { key: 'firmy', label: 'Mapy.com', logo: 'mapy.png' },
+  { key: 'facebook', label: 'Facebook', logo: 'facebook.png' },
+];
+
+/** Odkaz bez https:// a www., aby se vešel pod logo. */
+export function shortUrl(url: string): string {
+  return url.replace(/^https?:\/\/(www\.)?/, '');
+}
+
+/** Zkrácený text odkazu do karty (celý odkaz je v href – podržením / pravým tlačítkem jde zkopírovat). */
+function linkLabel(url: string): string {
+  const s = shortUrl(url);
+  return s.length > 22 ? `${s.slice(0, 20)}…` : s;
+}
+
+/**
+ * Karta jednoho portálu: logo, tlačítko Hodnotit a pod ním odkaz s ikonkou. E-mail neumí
+ * skript, takže skutečné tlačítko „kopírovat“ v něm být nemůže – odkaz jde otevřít pro
+ * kontrolu nebo zkopírovat podržením (mobil) či pravým tlačítkem (počítač).
+ */
+function reviewCard(site: (typeof REVIEW_SITES)[number], url: string): string {
+  const href = escapeHtml(url);
+  return `<div style="display:inline-block; vertical-align:top; width:150px; margin:4px; padding:14px 6px 12px; border:1px solid #ececec; border-radius:16px; text-align:center; font-size:14px;">
+          <a href="${href}" target="_blank" style="text-decoration:none;"><img src="${EMAIL_ASSETS}/${site.logo}" width="136" height="48" alt="${site.label}" style="display:block; margin:0 auto 10px; border:0; width:136px; height:48px;"></a>
+          <a href="${href}" target="_blank" style="display:inline-block; background-color:#1a1a1a; color:#c4d600; text-decoration:none; font-weight:bold; text-transform:uppercase; letter-spacing:1px; font-size:13px; padding:10px 22px; border-radius:10px;">Hodnotit</a>
+          <p style="margin:10px 0 0; font-size:11px; line-height:1.4; white-space:nowrap;">
+            <a href="${href}" target="_blank" title="${href}" style="color:#888; text-decoration:none;"><img src="${EMAIL_ASSETS}/odkaz.png" width="12" height="12" alt="" style="vertical-align:middle; border:0; margin-right:4px;">${escapeHtml(linkLabel(url))}</a>
+          </p>
+        </div>`;
+}
+
 export function reviewSubject(attempt = 1): string {
   return attempt > 1 ? 'Ještě jednou díky – najdete chvilku na hodnocení?' : 'Děkujeme za důvěru – budeme rádi za vaše hodnocení';
 }
@@ -245,8 +281,6 @@ export function reviewEmail(name: string, attempt = 1, urls: ReviewUrls = REVIEW
   const help =
     'Kdybyste cokoli potřebovali – doplnit dokumentaci, poradit s dalším postupem nebo řešit reklamaci – stačí odpovědět na tento e-mail nebo zavolat na +420 737 017 012.';
   const p = (t: string, extra = '') => `<p style="font-size:16px; line-height:1.6; margin:0 0 16px;${extra}">${escapeHtml(t)}</p>`;
-  const small = (href: string, label: string) =>
-    `<a href="${escapeHtml(href)}" target="_blank" style="color:#8a9600; font-weight:bold; text-decoration:underline; margin:0 10px;">${label}</a>`;
 
   const html = `
   <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; color: #1a1a1a; background:#ffffff; border-radius:20px; overflow:hidden;">
@@ -258,13 +292,9 @@ export function reviewEmail(name: string, attempt = 1, urls: ReviewUrls = REVIEW
       <div style="width:60px; height:6px; background-color:#c4d600; border-radius:3px; margin-bottom:24px;"></div>
       ${p(greeting)}
       ${intro.map((t) => p(t)).join('\n      ')}
-      <div style="text-align:center; margin:8px 0 12px;">
-        <a href="${escapeHtml(urls.google)}" target="_blank"
-           style="display:inline-block; background-color:#1a1a1a; color:#c4d600; text-decoration:none; font-weight:bold; text-transform:uppercase; letter-spacing:1px; font-size:14px; padding:14px 28px; border-radius:10px;">
-          Ohodnotit na Google
-        </a>
+      <div style="text-align:center; margin:8px 0 28px; font-size:0;">
+        ${REVIEW_SITES.map((site) => reviewCard(site, urls[site.key])).join('\n        ')}
       </div>
-      <p style="text-align:center; font-size:14px; color:#555; margin:0 0 28px;">nebo ${small(urls.firmy, 'na Mapy.com')} · ${small(urls.facebook, 'na Facebooku')}</p>
       <div style="background-color:#f8f9fa; border-radius:15px; padding:20px 24px;">
         <p style="font-size:14px; line-height:1.6; color:#555; margin:0;">${escapeHtml(help)}</p>
       </div>
