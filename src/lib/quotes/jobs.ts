@@ -166,6 +166,7 @@ export async function recordMessage(
     toEmail?: string | null;
     subject?: string | null;
     bodyText?: string | null;
+    aiLabel?: string | null;
     matchRule?: MatchRule | null;
     matchConfidence?: number | null;
     status?: 'ok' | 'error';
@@ -215,8 +216,8 @@ export async function recordMessage(
   const id = await insertId(
     db,
     `INSERT INTO messages (thread_id, job_id, direction, kind, message_id, in_reply_to, references_ids, from_email, from_name, to_email,
-       subject, body_text, match_rule, match_confidence, status, error, created_at, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       subject, body_text, ai_label, match_rule, match_confidence, status, error, created_at, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       thread.id,
       jobId,
@@ -230,6 +231,7 @@ export async function recordMessage(
       input.toEmail ?? null,
       input.subject ?? null,
       input.bodyText ? input.bodyText.slice(0, 100_000) : null,
+      input.aiLabel ?? null,
       input.matchRule ?? null,
       input.matchConfidence ?? null,
       input.status ?? 'ok',
