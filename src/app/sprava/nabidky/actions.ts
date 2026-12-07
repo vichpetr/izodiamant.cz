@@ -33,6 +33,7 @@ import {
 } from '@/lib/quotes/model';
 import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
+import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
 import { assignInboxMessage } from '@/lib/quotes/matching';
 import { isRegion, parsePricing, parseTransportCalc } from '@/lib/quotes/pricing';
 import { isValidEmail } from '@/lib/validators';
@@ -500,6 +501,107 @@ export async function assignInboxAction(_prev: ActionState, formData: FormData):
     await assignInboxMessage(db, inboxId, quoteId, admin);
     revalidatePath(PATH);
     return { ok: true, message: 'Zpráva přiřazena k nabídce.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// ─── Připomínky a další krok (crm/follow-up) ─────────────────────────────────
+
+const SENDABLE_FOLLOW_UPS: FollowUpKind[] = ['podklady', 'pripominka1', 'pripominka2'];
+
+function followUpKind(value: unknown): FollowUpKind {
+  if (typeof value !== 'string' || !(SENDABLE_FOLLOW_UPS as string[]).includes(value)) throw new Error('Neplatný druh připomínky.');
+  return value as FollowUpKind;
+}
+
+function jobId(formData: FormData): number {
+  const id = Number(formData.get('job_id'));
+  if (!Number.isInteger(id) || id <= 0) throw new Error('Nabídka nemá zakázku.');
+  return id;
+}
+
+/** Koncept připomínky od AI – jen vrací text, nic neodesílá. */
+export async function followUpDraftAction(
+  id: number,
+  kind: string,
+): Promise<{ ok: true; subject: string; body: string; threaded: boolean } | { ok: false; message: string }> {
+  try {
+    const admin = await requireAdmin();
+    if (!Number.isInteger(id)) return { ok: false, message: 'Neplatná nabídka.' };
+    const res = await callQuotesWorker<{ subject: string; body: string; threaded: boolean }>(`/quotes/${id}/followup-draft`, {
+      method: 'POST',
+      admin,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: followUpKind(kind) }),
+    });
+    return { ok: true, subject: res.subject, body: res.body, threaded: res.threaded };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : 'Došlo k chybě.' };
+  }
+}
+
+/** Odeslání (nebo koncept do schránky) připomínky, kterou člověk zkontroloval. */
+export async function followUpSendAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const kind = followUpKind(formData.get('kind'));
+    const mode = formData.get('mode') === 'draft' ? 'draft' : 'send';
+    const res = await callQuotesWorker<{ folder?: string }>(`/quotes/${quoteId(formData)}/followup-send`, {
+      method: 'POST',
+      admin,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, mode, subject: String(formData.get('subject') ?? ''), body: String(formData.get('body') ?? '') }),
+    });
+    revalidatePath(PATH);
+    return {
+      ok: true,
+      message: mode === 'draft' ? `${FOLLOW_UP_LABELS[kind]}: koncept uložen do schránky${res.folder ? ` (${res.folder})` : ''}.` : `${FOLLOW_UP_LABELS[kind]} odeslána.`,
+    };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function snoozeFollowUpAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    await snoozeJob(db, jobId(formData), admin);
+    revalidatePath(PATH);
+    return { ok: true, message: `Odloženo o ${SNOOZE_DAYS} dní.` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function markLostAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    await markLost(db, quoteId(formData), String(formData.get('reason') ?? ''), admin);
+    revalidatePath(PATH);
+    return { ok: true, message: 'Označeno jako ztracené.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Další krok zakázky + termín (prázdný text = hotovo, krok se smaže). */
+export async function setNextStepAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const step = String(formData.get('next_step') ?? '').trim();
+    const date = String(formData.get('next_step_at') ?? '').trim();
+    if (step && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, message: 'Zadejte termín dalšího kroku.' };
+    // Termín je den (v Praze ráno), uloží se jako ISO čas – panel ho ukáže od toho dne.
+    await setNextStep(db, jobId(formData), step || null, step ? new Date(`${date}T06:00:00Z`).toISOString() : null, admin);
+    revalidatePath(PATH);
+    return { ok: true, message: step ? 'Další krok uložen.' : 'Další krok odškrtnut.' };
   } catch (err) {
     return fail(err);
   }

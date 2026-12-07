@@ -10,6 +10,7 @@ import { getFile, getItems, getQuote, getState, logQuoteMessage, updateQuote } f
 import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
 import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } from './generate';
 import { addDatasetItem, runEvalJob, startExperiment } from './evals';
+import { draftFollowUp, isSendableKind, sendFollowUp } from './followup';
 import { pollInbox } from './inbox';
 import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
@@ -184,6 +185,30 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const text = await draftEmailText(env, quote, await getItems(env, quoteId));
     await updateQuote(env, quoteId, text);
     return json({ ok: true, ...text });
+  }
+
+  // POST /quotes/:id/followup-draft { kind } – koncept připomínky klientovi (neukládá se).
+  if (method === 'POST' && action === 'followup-draft') {
+    const quote = await getQuote(env, quoteId);
+    if (!quote) return json({ error: 'Nabídka neexistuje.' }, 404);
+    const { kind } = (await request.json().catch(() => ({}))) as { kind?: unknown };
+    if (!isSendableKind(kind)) throw new UserError('Neplatný druh připomínky.');
+    return json({ ok: true, ...(await draftFollowUp(env, quote, kind)) });
+  }
+
+  // POST /quotes/:id/followup-send { kind, subject, body, mode: send|draft } – potvrzená připomínka.
+  if (method === 'POST' && action === 'followup-send') {
+    const quote = await getQuote(env, quoteId);
+    if (!quote) return json({ error: 'Nabídka neexistuje.' }, 404);
+    const body = (await request.json().catch(() => ({}))) as { kind?: unknown; subject?: unknown; body?: unknown; mode?: unknown };
+    if (!isSendableKind(body.kind)) throw new UserError('Neplatný druh připomínky.');
+    const result = await sendFollowUp(
+      env,
+      quote,
+      { kind: body.kind, subject: String(body.subject ?? ''), body: String(body.body ?? ''), mode: body.mode === 'draft' ? 'draft' : 'send' },
+      admin,
+    );
+    return json({ ok: true, ...result });
   }
 
   // POST /quotes/:id/rewrite-intro { text } – návrh přeformulovaného úvodního odstavce (neukládá se).

@@ -236,7 +236,7 @@ CREATE TABLE IF NOT EXISTS quote_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
   direction TEXT NOT NULL,                -- out | in
-  kind TEXT NOT NULL,                     -- draft | sent | reply
+  kind TEXT NOT NULL,                     -- draft | sent | reply | pripominka
   subject TEXT,
   counterpart TEXT,                       -- adresa klienta
   message_id TEXT,                        -- RFC 5322 Message-ID

@@ -32,7 +32,7 @@ export async function logQuoteMessage(
   input: {
     quoteId: number;
     direction: 'out' | 'in';
-    kind: 'draft' | 'sent' | 'reply';
+    kind: 'draft' | 'sent' | 'reply' | 'pripominka';
     subject: string | null;
     counterpart: string | null;
     messageId: string | null;
