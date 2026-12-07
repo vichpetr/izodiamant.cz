@@ -167,7 +167,7 @@ export async function sendMail(env: Env, mail: OutgoingMail): Promise<{ messageI
  */
 export async function sendTransactional(
   env: Env,
-  mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean },
+  mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean; inReplyTo?: string | null },
 ): Promise<{ messageId: string }> {
   const messageId = newMessageId(env);
   const options = redirectForTesting(env, mailOptions(env, { ...mail, text: htmlToText(mail.html) }, messageId));

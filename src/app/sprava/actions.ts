@@ -117,7 +117,7 @@ export async function sendThankYouAction(_prev: ActionState, formData: FormData)
       return { ok: false, message: 'E-mailová služba není připojená (service binding QUOTES).' };
     }
 
-    const { messageId } = await sendWebMail({ to: customer.email, subject, html: thankYouHtml(customer.name) });
+    const { messageId } = await sendWebMail({ to: customer.email, subject, html: thankYouHtml((customer as { salutation?: string | null }).salutation ?? null) });
 
     await logEmail({ customerId: id, toEmail: customer.email, subject, status: 'sent', messageId, sentBy: admin });
     await recordThankYouMessage({ customerId: id, realizedAt: customer.realized_at, toEmail: customer.email, subject, messageId, status: 'ok', sentBy: admin });

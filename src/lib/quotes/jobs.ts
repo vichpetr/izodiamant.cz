@@ -12,7 +12,7 @@ export interface JobsDb {
   };
 }
 
-export type JobStage = 'poptavka' | 'nabidka' | 'odeslano' | 'prijato' | 'odmitnuto' | 'hotovo';
+export type JobStage = 'poptavka' | 'nabidka' | 'odeslano' | 'prijato' | 'realizace' | 'odmitnuto' | 'hotovo';
 export type MessageKind = 'poptavka' | 'odpoved' | 'dotaz' | 'nabidka' | 'koncept' | 'podekovani' | 'pripominka';
 export type MatchRule = 'web' | 'nova_poptavka' | 'hlavicky' | 'odesilatel' | 'nabidka' | 'rucne';
 

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS customers (
   email_norm TEXT,            -- lower(trim(email)); doplní backfill (crm/backfill-zakazek)
   phone_norm TEXT,            -- posledních 9 číslic telefonu (src/lib/quotes/contact.ts phoneKey)
   merged_into_id INTEGER REFERENCES customers(id) ON DELETE SET NULL, -- sloučený duplikát → hlavní záznam
+  salutation TEXT,            -- oslovení v 5. pádě („Dobrý den, pane Nováku,“); db/migrations/2026-12-07-osloveni.sql
   updated_at TEXT
 );
 
@@ -80,7 +81,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   stage TEXT NOT NULL DEFAULT 'poptavka', -- poptavka | podklady | nabidka | odeslano | prijato | realizace | hotovo | hodnoceni | odmitnuto | dotaz
   value_czk INTEGER,
   realized_at TEXT,
-  review_status TEXT,                     -- nevyzadano | vyzadano | kliknuto | napsano | odmitl
+  review_status TEXT,                     -- nevyzadano | vyzadano | kliknuto | napsano | odmitl | reklamace
   owner TEXT,
   lost_reason TEXT,
   next_step TEXT,
