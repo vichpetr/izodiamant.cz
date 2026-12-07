@@ -49,8 +49,8 @@ export const STAGES_WITH_OWN_ACTION: readonly JobStage[] = ['prijato', 'realizac
 const DECIDED: JobStage[] = ['prijato', 'realizace', 'hotovo', 'odmitnuto'];
 
 export const TRANSITIONS: Record<JobStage, readonly JobStage[]> = {
-  poptavka: ['podklady', 'nabidka', 'jednani', 'dotaz', ...DECIDED],
-  podklady: ['nabidka', 'jednani', ...DECIDED],
+  poptavka: ['podklady', 'nabidka', 'odeslano', 'jednani', 'dotaz', ...DECIDED],
+  podklady: ['nabidka', 'odeslano', 'jednani', ...DECIDED],
   nabidka: ['podklady', 'odeslano', 'jednani', ...DECIDED],
   odeslano: ['nabidka', 'jednani', ...DECIDED],
   jednani: ['nabidka', 'odeslano', ...DECIDED],

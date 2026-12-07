@@ -172,3 +172,43 @@ test('realizace a hodnocení: přes pipeline, oprava data realizace stav neměn�
   const reminder = await reviews.dueReviewRequests(db, new Date('2026-12-20T08:00:00.000Z'));
   assert.deepEqual(reminder.map((r) => [r.jobId, r.attempt]), [[id, 2]], 'připomínka hodnocení běží i ve stavu Hodnocení vyžádáno');
 });
+
+test('odeslání nabídky převede do Nabídka odeslána z každého stavu před odesláním', async () => {
+  const { raw, db } = freshDb();
+  for (const from of jobs.SENDABLE_STAGES) {
+    assert.ok(canTransition(from, 'odeslano'), `graf: ${from} → odeslano`);
+    const { id } = job(raw, from);
+    await jobs.markQuoteSent(db, 1, id, 'admin@x.cz');
+    assert.equal(row(raw, id).stage, 'odeslano', `z ${from}`);
+  }
+});
+
+test('realizace u kontaktu: uzavřený dotaz bez data realizace se přeskočí, datum dostane otevřená poptávka', async () => {
+  const { raw, db } = freshDb();
+  const { id: closed, c } = job(raw, 'uzavreno');
+  const open = Number(
+    raw.prepare(`INSERT INTO jobs (customer_id, stage, source, created_at, updated_at) VALUES (?, 'poptavka', 'kontakt', ?, ?)`).run(c, T0, T0).lastInsertRowid,
+  );
+  const picked = await reviews.realizationJobFor(db, c, 'admin@x.cz');
+  assert.equal(picked, open);
+  await reviews.confirmRealization(db, picked, '2026-12-05', 'admin@x.cz', new Date(NOW));
+  assert.deepEqual({ ...raw.prepare('SELECT stage, realized_at FROM jobs WHERE id = ?').get(open) }, { stage: 'hotovo', realized_at: '2026-12-05' });
+  assert.equal(raw.prepare('SELECT realized_at FROM jobs WHERE id = ?').get(closed).realized_at, null);
+
+  raw.prepare(`UPDATE jobs SET stage = 'uzavreno' WHERE id = ?`).run(open);
+  assert.equal(await reviews.realizationJobFor(db, c, 'admin@x.cz'), open, 'uzavřená zakázka s realizací se vybere');
+});
+
+test('zrušení plánování: Naplánováno → Přijato smaže termín realizace z dalšího kroku, přeplánování ho změní', async () => {
+  const { raw, db } = freshDb();
+  const { id } = job(raw, 'odeslano');
+  await reviews.acceptJob(db, id, '2026-12-20T06:00:00.000Z', 'admin@x.cz', new Date(NOW));
+  await reviews.acceptJob(db, id, '2026-12-22T06:00:00.000Z', 'admin@x.cz', new Date(NOW));
+  assert.deepEqual({ ...raw.prepare('SELECT stage, next_step, next_step_at FROM jobs WHERE id = ?').get(id) }, { stage: 'realizace', next_step: 'Realizace', next_step_at: '2026-12-22T06:00:00.000Z' });
+  await reviews.acceptJob(db, id, null, 'admin@x.cz', new Date(NOW));
+  assert.deepEqual({ ...raw.prepare('SELECT stage, next_step, next_step_at FROM jobs WHERE id = ?').get(id) }, { stage: 'prijato', next_step: null, next_step_at: null });
+
+  const other = job(raw, 'realizace', { nextStep: 'Zavolat', nextStepAt: NOW }).id;
+  await reviews.acceptJob(db, other, null, 'admin@x.cz', new Date(NOW));
+  assert.equal(row(raw, other).next_step, 'Zavolat', 'jiný ruční krok zůstane');
+});

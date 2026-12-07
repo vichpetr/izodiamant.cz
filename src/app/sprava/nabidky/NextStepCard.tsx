@@ -59,7 +59,8 @@ export default function NextStepCard({
   const [target, setTarget] = useState('');
   const [stageFormAction, changing] = useToastAction(stageAction, () => setTarget(''));
   const done = (REALIZED_STAGES as readonly (string | null)[]).includes(stage);
-  const canAccept = stage === 'prijato' || (stage !== 'realizace' && canTransition(stage, 'prijato'));
+  const canAccept = stage === 'prijato' || canTransition(stage, 'prijato');
+  const planned = stage === 'realizace';
   const canRealize = canTransition(stage, 'hotovo');
   const targets = allowedTargets(stage).filter((s) => !STAGES_WITH_OWN_ACTION.includes(s));
   const today = new Date().toISOString().slice(0, 10);
@@ -81,9 +82,17 @@ export default function NextStepCard({
           {canAccept && (
             <form onSubmit={submitWithoutReset(acceptFormAction)} className="flex items-center gap-2">
               <input type="hidden" name="job_id" value={jobId} />
-              <input type="date" name="planned_at" aria-label="Termín realizace" title="Termín realizace (nepovinné)" className={`${inputCls} !w-auto !py-1.5 text-sm`} />
+              <input
+                type="date"
+                name="planned_at"
+                key={`p-${planned ? date : ''}`}
+                defaultValue={planned ? date : ''}
+                aria-label="Termín realizace"
+                title={planned ? 'Nový termín realizace; prázdné pole plánování zruší (zpět na Přijato)' : 'Termín realizace (nepovinné)'}
+                className={`${inputCls} !w-auto !py-1.5 text-sm`}
+              />
               <button type="submit" disabled={accepting} className={ghostBtn}>
-                Přijato
+                {planned ? 'Přeplánovat' : 'Přijato'}
               </button>
             </form>
           )}

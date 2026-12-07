@@ -47,6 +47,12 @@ export async function acceptJob(db: JobsDb, jobId: number, plannedAt: string | n
   await transitionStage(db, jobId, stage, { actor, at, event: { plannedAt } });
   if (plannedAt) {
     await db.prepare('UPDATE jobs SET next_step = ?, next_step_at = ?, updated_at = ? WHERE id = ?').bind(REALIZATION_STEP, plannedAt, at, jobId).run();
+  } else {
+    // Zrušené plánování: termín realizace v dalším kroku by jinak dál visel v „Dnes udělat“.
+    await db
+      .prepare('UPDATE jobs SET next_step = NULL, next_step_at = NULL WHERE id = ? AND next_step = ?')
+      .bind(jobId, REALIZATION_STEP)
+      .run();
   }
   await acceptLatestQuote(db, jobId, at);
 }
@@ -79,13 +85,14 @@ export async function confirmRealization(db: JobsDb, jobId: number, date: string
 
 /**
  * Zakázka, ke které patří realizace zadaná u kontaktu (seznam Zákazníci):
- * naplánovaná, přijatá, už hotová, jinak nejnovější neztracená (dotaz ne). Když kontakt
+ * naplánovaná, přijatá, už realizovaná (s datem), jinak nejnovější otevřená. Když kontakt
  * žádnou nemá, založí se hotová ruční zakázka.
  */
 export async function realizationJobFor(db: JobsDb, customerId: number, actor: string | null): Promise<number> {
   const row = await db
     .prepare(
       `SELECT id FROM jobs WHERE customer_id = ? AND stage NOT IN ('odmitnuto', 'dotaz')
+          AND (stage NOT IN ('hotovo', 'hodnoceni', 'uzavreno') OR realized_at IS NOT NULL)
         ORDER BY CASE stage WHEN 'realizace' THEN 0 WHEN 'prijato' THEN 1 WHEN 'hotovo' THEN 2 WHEN 'hodnoceni' THEN 2 WHEN 'uzavreno' THEN 2 ELSE 3 END,
                  coalesce(realized_at, '') DESC, updated_at DESC, id DESC LIMIT 1`,
     )

@@ -138,9 +138,12 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
   return jobId;
 }
 
+/** Stavy před odesláním nabídky; skutečné odeslání z nich vždy vede do Nabídka odeslána. */
+export const SENDABLE_STAGES = ['poptavka', 'podklady', 'nabidka', 'jednani'] as const;
+
 /** Nabídka odešla klientovi: zakázka → Nabídka odeslána (připomínky počítá followup.ts z odeslání). */
 export async function markQuoteSent(db: JobsDb, quoteId: number, jobId: number, actor: string | null): Promise<void> {
-  await transitionStage(db, jobId, 'odeslano', { actor, onlyFrom: ['poptavka', 'podklady', 'nabidka', 'jednani'], event: { quoteId } });
+  await transitionStage(db, jobId, 'odeslano', { actor, onlyFrom: SENDABLE_STAGES, event: { quoteId } });
 }
 
 /**
