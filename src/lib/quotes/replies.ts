@@ -26,40 +26,53 @@ export function parseReplyLabel(value: unknown): ReplyLabel {
 
 export const MAX_REPLY_CHARS = 8000;
 
-/** Začátek citované historie: „Dne <datum> … napsal(a):“, „On <datum> … wrote:“, oddělovače původní zprávy. */
+/** Úvod citace „Dne <datum> … napsal(a):“ / „On <datum> … wrote:“ (s datem nebo adresou, ne vlastní věta). */
 const QUOTE_INTRO = /(napsal\(a\)|napsala|napsal|wrote)\s*:\s*$/i;
 const QUOTE_SEPARATOR = /^\s*-{2,}\s*(original message|původní (zpráva|e-mail)|puvodni (zprava|e-mail)|forwarded message|přeposlaná zpráva)/i;
 const OUTLOOK_FROM = /^\s*\*?(from|od)\s*:\*?\s+\S/i;
-const OUTLOOK_NEXT = /^\s*\*?(sent|date|to|subject|odesláno|datum|komu|předmět)\s*:/i;
+const OUTLOOK_NEXT = /^\s*\*?(sent|date|to|cc|subject|odesláno|datum|komu|kopie|předmět)\s*:/i;
+
+const isQuoted = (line: string) => /^\s*>/.test(line);
+const isIntro = (line: string) => QUOTE_INTRO.test(line) && /\d|@/.test(line) && line.length < 300;
+const isOutlookHeader = (lines: string[], i: number) => OUTLOOK_FROM.test(lines[i]) && lines.slice(i + 1, i + 4).some((l) => OUTLOOK_NEXT.test(l));
+
+function clip(body: string): string {
+  return body.length > MAX_REPLY_CHARS ? `${body.slice(0, MAX_REPLY_CHARS).trimEnd()}…` : body;
+}
 
 /**
- * Text odpovědi bez citované historie, ořezaný na MAX_REPLY_CHARS. Řeže se na prvním
- * jistém znaku citace; když by z textu nic nezbylo, vrátí se celý (radši víc než nic).
+ * Text odpovědi bez citované historie, ořezaný na MAX_REPLY_CHARS. Vynechají se řádky
+ * „>“ a úvody citací, vlastní text klienta pod citací (odpověď vložená do citace) zůstává.
+ * Pod oddělovačem původní zprávy bez „>“ (Outlook, Seznam) vlastní text od citace odlišit
+ * nejde – tam se řeže. Kde to jisté není, vrátí se celý text.
  */
 export function replyText(text: string | null | undefined): string | null {
   const full = (text ?? '').replace(/\r\n?/g, '\n').trim();
   if (!full) return null;
   const lines = full.split('\n');
-  let cut = lines.length;
+  const nextContent = (from: number) => lines.slice(from).find((l) => l.trim()) ?? null;
+  const kept: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (QUOTE_SEPARATOR.test(line) || (QUOTE_INTRO.test(line) && /\d|@/.test(line) && line.length < 300)) {
-      cut = i;
+    if (isIntro(line)) {
+      const next = nextContent(i + 1);
+      if (next !== null && isQuoted(next)) continue;
+      return clip(full);
+    }
+    if (QUOTE_SEPARATOR.test(line) || isOutlookHeader(lines, i)) {
+      let after = i + 1;
+      while (after < lines.length && (OUTLOOK_FROM.test(lines[after]) || OUTLOOK_NEXT.test(lines[after]))) after++;
+      const next = nextContent(after);
+      if (next !== null && isQuoted(next)) {
+        i = after - 1;
+        continue;
+      }
       break;
     }
-    if (OUTLOOK_FROM.test(line) && lines.slice(i + 1, i + 4).some((l) => OUTLOOK_NEXT.test(l))) {
-      cut = i;
-      break;
-    }
+    if (!isQuoted(line)) kept.push(line);
   }
-  const own = lines
-    .slice(0, cut)
-    .filter((l) => !/^\s*>/.test(l))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  const body = own || full;
-  return body.length > MAX_REPLY_CHARS ? `${body.slice(0, MAX_REPLY_CHARS).trimEnd()}…` : body;
+  const own = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return clip(own || full);
 }
 
 export type ReplyAction = 'prijato' | 'ztraceno' | 'pruvodce' | 'naplanovat';
@@ -109,7 +122,7 @@ export async function listReplies(db: RepliesDb, jobId: number, limit = 20): Pro
   const { results } = await db
     .prepare(
       `SELECT m.id, m.from_email, m.from_name, m.subject, m.body_text, m.ai_label, m.created_at,
-              (SELECT group_concat(f.filename, ', ') FROM quote_files f WHERE f.message_id = m.id) AS attachments
+              (SELECT group_concat(a.filename, ', ') FROM mail_attachments a WHERE a.message_id = m.id) AS attachments
          FROM messages m
         WHERE m.job_id = ? AND m.direction = 'in' AND m.kind = 'odpoved' AND m.status = 'ok'
         ORDER BY m.created_at DESC, m.id DESC
@@ -120,28 +133,47 @@ export async function listReplies(db: RepliesDb, jobId: number, limit = 20): Pro
   return results;
 }
 
-/** Řádek podkladu z přílohy e-mailu; relevanci a čtení doplní fronta quotes-workeru. */
-export async function insertMailAttachment(
+// ─── Přílohy e-mailů (mail_attachments) ─────────────────────────────────────
+// Přijatá příloha má stálou identitu podle Message-ID a pořadí: opakované zpracování
+// zprávy (retry) ji znovu nenahraje ani nezaloží druhý podklad. Do podkladů nabídky
+// se převezme přes linkMailAttachments (jobs.ts), jakmile je nabídka známá.
+
+/** Klíč v R2 odvozený z Message-ID a pořadí – opakované nahrání přepíše týž objekt. */
+export async function mailAttachmentKey(mailKey: string, idx: number, filename: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(mailKey));
+  const hex = Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+  return `prilohy/posta/${hex}/${idx + 1}-${filename}`;
+}
+
+export async function hasMailAttachment(db: JobsDb, mailKey: string, idx: number): Promise<boolean> {
+  const row = await db.prepare('SELECT 1 AS x FROM mail_attachments WHERE mail_key = ? AND idx = ?').bind(mailKey, idx).first<{ x: number }>();
+  return Boolean(row);
+}
+
+export async function saveMailAttachment(
   db: JobsDb,
-  input: {
-    quoteId: number;
-    r2Key: string;
-    filename: string;
-    contentType: string;
-    size: number;
-    jobId?: number | null;
-    messageId?: number | null;
-    at: string;
-  },
-): Promise<number> {
-  const res = await db
+  input: { mailKey: string; idx: number; r2Key: string; filename: string; contentType: string; size: number; messageId: number | null; at: string },
+): Promise<void> {
+  await db
     .prepare(
-      `INSERT INTO quote_files (quote_id, r2_key, filename, content_type, size, kind, analysis, job_id, message_id, created_at)
-       VALUES (?, ?, ?, ?, ?, 'plan', NULL, ?, ?, ?)`,
+      `INSERT INTO mail_attachments (mail_key, idx, r2_key, filename, content_type, size, message_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (mail_key, idx) DO UPDATE SET message_id = coalesce(mail_attachments.message_id, excluded.message_id)`,
     )
-    .bind(input.quoteId, input.r2Key, input.filename, input.contentType, input.size, input.jobId ?? null, input.messageId ?? null, input.at)
+    .bind(input.mailKey, input.idx, input.r2Key, input.filename, input.contentType, input.size, input.messageId, input.at)
     .run();
-  const id = Number(res.meta.last_row_id);
-  if (!Number.isFinite(id) || id <= 0) throw new Error('INSERT nevrátil id');
-  return id;
+}
+
+/** Podklady nabídky z přílohy zprávy, které ještě nikdo neohodnotil ani nečte – patří do fronty. */
+export async function pendingMailFiles(db: RepliesDb, mailKey: string, quoteId: number): Promise<number[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT f.id FROM quote_files f JOIN mail_attachments a ON a.r2_key = f.r2_key
+        WHERE a.mail_key = ? AND f.quote_id = ? AND f.relevance IS NULL
+          AND (f.analysis IS NULL OR f.analysis LIKE '%"pending":true%')
+        ORDER BY a.idx`,
+    )
+    .bind(mailKey, quoteId)
+    .all<{ id: number }>();
+  return results.map((r) => r.id);
 }

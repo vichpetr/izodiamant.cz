@@ -11,7 +11,7 @@ function load(path, modules = {}) {
   const source = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Date, JSON, Number, Set, Object, Error, String, Math, Array };
+  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Date, JSON, Number, Set, Object, Error, String, Math, Array, Uint8Array, TextEncoder, crypto };
   vm.runInNewContext(source, context);
   return context.exports;
 }
@@ -19,7 +19,9 @@ function load(path, modules = {}) {
 const pipeline = load('src/lib/quotes/pipeline.ts');
 const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const replies = load('src/lib/quotes/replies.ts', { './pipeline': pipeline, './jobs': jobs });
-const { MAX_REPLY_CHARS, REPLY_LABELS, insertMailAttachment, listReplies, parseReplyLabel, replyAction, replyText } = replies;
+const contact = load('src/lib/quotes/contact.ts');
+const matching = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs });
+const { MAX_REPLY_CHARS, REPLY_LABELS, listReplies, mailAttachmentKey, parseReplyLabel, pendingMailFiles, replyAction, replyText, saveMailAttachment } = replies;
 
 function freshDb() {
   const raw = new DatabaseSync(':memory:');
@@ -75,6 +77,18 @@ test('text odpovědi: bez citované historie (Gmail, Seznam, Outlook, > řádky)
   assert.equal(replyText('Ano.\n> citace\nJeště dotaz.'), 'Ano.\nJeště dotaz.');
   // Věta „Od: …“ uprostřed textu bez hlavičky Outlooku se neřeže.
   assert.equal(replyText('Od: pondělí můžeme začít.\nDěkuji'), 'Od: pondělí můžeme začít.\nDěkuji');
+  // Odpověď vložená do citace: vlastní řádky pod úvodem citace zůstávají.
+  assert.equal(
+    replyText('Dobrý den, odpovídám níže.\n\nDne 1. 12. 2026 v 10:00 IZODIAMANT <info@izodiamant.cz> napsal(a):\n> Máte o nabídku zájem?\nNe, nabídku odmítám, je pro nás drahá.\n> Termín by byl v lednu.\nDěkuji, Anna'),
+    'Dobrý den, odpovídám níže.\n\nNe, nabídku odmítám, je pro nás drahá.\nDěkuji, Anna',
+  );
+  assert.equal(
+    replyText('Viz níže.\n-----Original Message-----\nFrom: IZODIAMANT <info@izodiamant.cz>\nSent: Monday\n> Cena 50 000 Kč\nSouhlasím.'),
+    'Viz níže.\nSouhlasím.',
+  );
+  // Úvod citace bez řádků „>“ – nejisté, vrátí se celý text.
+  const unsure = 'Odpovídám.\nDne 1. 12. 2026 IZODIAMANT napsal(a):\nNabídka 50 000 Kč\nNe, děkujeme.';
+  assert.equal(replyText(unsure), unsure);
   // Vlastní věta končící „napsal:“ bez data a adresy není úvod citace.
   assert.equal(replyText('Jak jste napsal:\nprohlídka v úterý.'), 'Jak jste napsal:\nprohlídka v úterý.');
 });
@@ -90,6 +104,23 @@ test('text odpovědi: prázdný → null, jen citace → celý text, dlouhý →
   assert.ok(long.endsWith('…'));
 });
 
+async function saveAttachments(db, mailKey, names, messageId = null) {
+  for (const [idx, filename] of names.entries()) {
+    await saveMailAttachment(db, {
+      mailKey,
+      idx,
+      r2Key: await mailAttachmentKey(mailKey, idx, filename),
+      filename,
+      contentType: 'application/pdf',
+      size: 10,
+      messageId,
+      at: '2026-12-05T10:00:00.000Z',
+    });
+  }
+}
+
+const count = (raw, sql, ...v) => raw.prepare(sql).get(...v).n;
+
 test('uložení: text a štítek u zprávy, přílohy v podkladech se zakázkou a zprávou', async () => {
   const { raw, db } = freshDb();
   const { jobId, quoteId } = seedJobWithQuote(raw);
@@ -99,7 +130,6 @@ test('uložení: text a štítek u zprávy, přílohy v podkladech se zakázkou 
     kind: 'odpoved',
     messageId: '<r1@x.cz>',
     fromEmail: 'anna@x.cz',
-    fromName: 'Anna',
     subject: 'Re: Nabídka',
     bodyText: replyText('Posílám půdorys sklepa.\n\nDne 1. 12. 2026 IZODIAMANT napsal(a):\n> Nabídka'),
     aiLabel: parseReplyLabel('doplneni'),
@@ -107,38 +137,98 @@ test('uložení: text a štítek u zprávy, přílohy v podkladech se zakázkou 
     createdBy: 'system',
     at: '2026-12-05T10:00:00.000Z',
   });
-  const stored = raw.prepare('SELECT job_id, body_text, ai_label FROM messages WHERE id = ?').get(msgId);
-  assert.deepEqual({ ...stored }, { job_id: jobId, body_text: 'Posílám půdorys sklepa.', ai_label: 'doplneni' });
-
-  const fileId = await insertMailAttachment(db, {
-    quoteId,
-    r2Key: `prilohy/${quoteId}/x-pudorys.pdf`,
-    filename: 'pudorys.pdf',
-    contentType: 'application/pdf',
-    size: 1234,
-    jobId,
-    messageId: msgId,
-    at: '2026-12-05T10:00:01.000Z',
+  assert.deepEqual({ ...raw.prepare('SELECT job_id, body_text, ai_label FROM messages WHERE id = ?').get(msgId) }, {
+    job_id: jobId,
+    body_text: 'Posílám půdorys sklepa.',
+    ai_label: 'doplneni',
   });
-  const file = raw.prepare('SELECT quote_id, job_id, message_id, kind, analysis, relevance FROM quote_files WHERE id = ?').get(fileId);
-  assert.deepEqual({ ...file }, { quote_id: quoteId, job_id: jobId, message_id: msgId, kind: 'plan', analysis: null, relevance: null });
 
-  // Poptávková cesta: zakázka a zpráva se dopíšou později.
-  const orphan = await insertMailAttachment(db, { quoteId, r2Key: 'k', filename: 'a.png', contentType: 'image/png', size: 1, at: 'x' });
-  assert.deepEqual({ ...raw.prepare('SELECT job_id, message_id FROM quote_files WHERE id = ?').get(orphan) }, { job_id: null, message_id: null });
+  await saveAttachments(db, '<r1@x.cz>', ['pudorys.pdf'], msgId);
+  await jobs.linkMailAttachments(db, { mailKey: '<r1@x.cz>' }, { quoteId, jobId, messageId: msgId });
+  const file = raw.prepare('SELECT id, quote_id, job_id, message_id, kind, analysis, relevance, r2_key FROM quote_files').get();
+  assert.deepEqual(
+    { ...file, id: undefined },
+    { id: undefined, quote_id: quoteId, job_id: jobId, message_id: msgId, kind: 'plan', analysis: null, relevance: null, r2_key: await mailAttachmentKey('<r1@x.cz>', 0, 'pudorys.pdf') },
+  );
+  assert.equal(raw.prepare('SELECT file_id FROM mail_attachments').get().file_id, file.id);
+  assert.deepEqual([...(await pendingMailFiles(db, '<r1@x.cz>', quoteId))], [file.id]);
+  raw.prepare(`UPDATE quote_files SET relevance = 'nizka' WHERE id = ?`).run(file.id);
+  assert.deepEqual([...(await pendingMailFiles(db, '<r1@x.cz>', quoteId))], []);
+});
+
+test('retry: příloha i podklad jen jednou, nezařazený podklad jde do fronty znovu', async () => {
+  const { raw, db } = freshDb();
+  const { jobId, quoteId } = seedJobWithQuote(raw);
+  assert.equal(await mailAttachmentKey('<m@x>', 0, 'a.pdf'), await mailAttachmentKey('<m@x>', 0, 'a.pdf'));
+  assert.notEqual(await mailAttachmentKey('<m@x>', 0, 'a.pdf'), await mailAttachmentKey('<n@x>', 0, 'a.pdf'));
+  assert.ok((await mailAttachmentKey('<m@x>', 0, 'a.pdf')).startsWith('prilohy/'));
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await saveAttachments(db, '<m@x>', ['a.pdf', 'b.pdf']);
+    await jobs.linkMailAttachments(db, { mailKey: '<m@x>' }, { quoteId, jobId });
+  }
+  assert.equal(count(raw, 'SELECT count(*) n FROM mail_attachments'), 2);
+  assert.equal(count(raw, 'SELECT count(*) n FROM quote_files WHERE quote_id = ?', quoteId), 2);
+  // Zařazení do fronty minule selhalo po markPending – podklad visí jako „pending“.
+  raw.prepare(`UPDATE quote_files SET analysis = '{"pending":true}'`).run();
+  assert.equal((await pendingMailFiles(db, '<m@x>', quoteId)).length, 2);
+});
+
+test('zakázka bez nabídky: přílohy čekají u zprávy, první nabídka je převezme', async () => {
+  const { raw, db } = freshDb();
+  const c = Number(raw.prepare(`INSERT INTO customers (name, email, source, created_at) VALUES ('Anna', 'anna@x.cz', 'kontakt', '2026-12-01')`).run().lastInsertRowid);
+  const jobId = await jobs.createJob(db, { customerId: c, stage: 'poptavka', source: 'kontakt', createdBy: 'system' });
+  const msgId = await jobs.recordMessage(db, { jobId, direction: 'in', kind: 'odpoved', messageId: '<j@x>', createdBy: 'system' });
+  await saveAttachments(db, '<j@x>', ['plan.pdf'], msgId);
+  assert.equal(count(raw, 'SELECT count(*) n FROM quote_files'), 0);
+
+  const quoteId = Number(
+    raw.prepare(`INSERT INTO quotes (customer_id, client_name, source, created_at, updated_at) VALUES (?, 'Anna', 'manual', 'x', 'x')`).run(c).lastInsertRowid,
+  );
+  assert.equal(await jobs.ensureQuoteJob(db, quoteId, 'admin'), jobId);
+  assert.deepEqual({ ...raw.prepare('SELECT quote_id, job_id, message_id, filename FROM quote_files').get() }, { quote_id: quoteId, job_id: jobId, message_id: msgId, filename: 'plan.pdf' });
+  const rows = await listReplies(db, jobId);
+  assert.equal(rows[0].attachments, 'plan.pdf');
+});
+
+test('fronta „K zařazení“: přílohy čekají, ruční přiřazení je převezme do podkladů', async () => {
+  const { raw, db } = freshDb();
+  const { jobId, quoteId } = seedJobWithQuote(raw);
+  const msgId = await jobs.recordMessage(db, { jobId: null, direction: 'in', kind: 'odpoved', messageId: '<k@x>', bodyText: 'Posílám výkres', createdBy: 'system' });
+  await saveAttachments(db, '<k@x>', ['vykres.pdf'], msgId);
+  const inboxId = Number(
+    raw
+      .prepare(`INSERT INTO inbox_messages (mailbox, message_id, from_email, subject, status, body_text, processed_at, msg_id) VALUES ('box', '<k@x>', 'anna@x.cz', 'Re: x', 'dotaz', 'Posílám výkres', 'x', ?)`)
+      .run(msgId).lastInsertRowid,
+  );
+  assert.equal(await matching.assignInboxMessage(db, inboxId, quoteId, 'admin'), '<k@x>');
+  assert.equal(await matching.assignInboxMessage(db, inboxId, quoteId, 'admin'), '<k@x>');
+  assert.deepEqual({ ...raw.prepare('SELECT quote_id, job_id, message_id FROM quote_files').get() }, { quote_id: quoteId, job_id: jobId, message_id: msgId });
+  assert.equal(count(raw, 'SELECT count(*) n FROM quote_files'), 1);
+  assert.equal((await pendingMailFiles(db, '<k@x>', quoteId)).length, 1);
+});
+
+test('podklad smazané nabídky se do jiné nabídky znovu nepřevezme', async () => {
+  const { raw, db } = freshDb();
+  const first = seedJobWithQuote(raw);
+  const second = seedJobWithQuote(raw);
+  await saveAttachments(db, '<d@x>', ['a.pdf']);
+  await jobs.linkMailAttachments(db, { mailKey: '<d@x>' }, { quoteId: first.quoteId });
+  raw.prepare('DELETE FROM quote_files WHERE quote_id = ?').run(first.quoteId);
+  await jobs.linkMailAttachments(db, { mailKey: '<d@x>' }, { quoteId: second.quoteId });
+  assert.equal(count(raw, 'SELECT count(*) n FROM quote_files'), 0);
 });
 
 test('výpis odpovědí: jen příchozí odpovědi zakázky, nejnovější první, s přílohami', async () => {
   const { raw, db } = freshDb();
-  const { jobId, quoteId } = seedJobWithQuote(raw);
+  const { jobId } = seedJobWithQuote(raw);
   const other = seedJobWithQuote(raw);
   const base = { jobId, direction: 'in', kind: 'odpoved', fromEmail: 'anna@x.cz', createdBy: 'system' };
   const first = await jobs.recordMessage(db, { ...base, messageId: '<a@x>', bodyText: 'První', aiLabel: 'dotaz', at: '2026-12-02T10:00:00.000Z' });
   const second = await jobs.recordMessage(db, { ...base, messageId: '<b@x>', bodyText: 'Souhlasím', aiLabel: 'souhlas', at: '2026-12-03T10:00:00.000Z' });
   await jobs.recordMessage(db, { ...base, direction: 'out', kind: 'nabidka', messageId: '<c@x>', at: '2026-12-04T10:00:00.000Z' });
   await jobs.recordMessage(db, { ...base, jobId: other.jobId, messageId: '<d@x>', at: '2026-12-04T10:00:00.000Z' });
-  await insertMailAttachment(db, { quoteId, r2Key: 'k1', filename: 'a.pdf', contentType: 'application/pdf', size: 1, jobId, messageId: second, at: 'x' });
-  await insertMailAttachment(db, { quoteId, r2Key: 'k2', filename: 'b.png', contentType: 'image/png', size: 1, jobId, messageId: second, at: 'x' });
+  await saveAttachments(db, '<b@x>', ['a.pdf', 'b.png'], second);
 
   const rows = await listReplies(db, jobId);
   assert.deepEqual(

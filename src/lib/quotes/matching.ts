@@ -6,7 +6,7 @@
 // Běží PŘED tříděním AI. Sdílí web i quotes-worker – relativní importy, žádné `@/` aliasy.
 
 import { findContact, normalizeEmail } from './contact';
-import { openJobOf, recordMessage, referenceIds, type JobsDb, type MatchRule } from './jobs';
+import { linkMailAttachments, openJobOf, recordMessage, referenceIds, type JobsDb, type MatchRule } from './jobs';
 
 export type MatchDb = JobsDb;
 
@@ -101,8 +101,10 @@ export async function matchInbound(
 /**
  * Ruční přiřazení zprávy ze schránky k nabídce (fronta „K zařazení“). Zapíše odpověď
  * do staré evidence i do modelu zakázky; zprávu, která už ve vlákně je, jen přesune.
+ * Přílohy, které čekaly se zprávou, převezme do podkladů nabídky. Vrací Message-ID
+ * zprávy (klíč jejích příloh, viz replies.ts pendingMailFiles).
  */
-export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: number, actor: string): Promise<void> {
+export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: number, actor: string): Promise<string> {
   const m = await db
     .prepare('SELECT id, message_id, from_email, from_name, subject, body_text, received_at, processed_at, msg_id, quote_id FROM inbox_messages WHERE id = ?')
     .bind(inboxId)
@@ -138,8 +140,12 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
       .run();
   }
 
-  if (!quote.job_id) return;
-  if (m.msg_id) {
+  if (!quote.job_id) {
+    await linkMailAttachments(db, { mailKey: m.message_id }, { quoteId, messageId: m.msg_id });
+    return m.message_id;
+  }
+  let msgId = m.msg_id;
+  if (msgId) {
     await db.prepare(`UPDATE messages SET job_id = ?, kind = CASE WHEN kind = 'dotaz' THEN 'odpoved' ELSE kind END, match_rule = 'rucne', match_confidence = 1 WHERE id = ?`).bind(quote.job_id, m.msg_id).run();
     await db
       .prepare('UPDATE threads SET job_id = ? WHERE id = (SELECT thread_id FROM messages WHERE id = ?) AND job_id IS NULL')
@@ -147,7 +153,7 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
       .run();
     await db.prepare('UPDATE jobs SET updated_at = ? WHERE id = ?').bind(now, quote.job_id).run();
   } else {
-    const msgId = await recordMessage(db, {
+    msgId = await recordMessage(db, {
       jobId: quote.job_id,
       direction: 'in',
       kind: 'odpoved',
@@ -163,4 +169,6 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
     });
     await db.prepare('UPDATE inbox_messages SET msg_id = ? WHERE id = ?').bind(msgId, inboxId).run();
   }
+  await linkMailAttachments(db, { mailKey: m.message_id }, { quoteId, jobId: quote.job_id, messageId: msgId }, now);
+  return m.message_id;
 }
