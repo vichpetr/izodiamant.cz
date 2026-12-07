@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { FOLLOW_UP_LABELS, type FollowUp, type NextStep } from '@/lib/quotes/followup';
 import { LOST_REASONS } from '@/lib/quotes/pipeline';
+import type { FunnelWarning } from '@/lib/quotes/funnel';
 import { DEFAULT_SALUTATION, REALIZATION_STEP, REVIEW_SITES, REVIEW_URLS, normalizeSalutation, reviewEmail, shortUrl, type ReviewRequest } from '@/lib/quotes/reviews';
 import { toast } from '../toast';
 import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, primarySmall } from './ui';
@@ -29,7 +30,9 @@ export default function TodayPanel({
   reviews,
   reviewsAuto,
   reviewActions,
+  funnelWarning,
 }: {
+  funnelWarning: FunnelWarning | null;
   followUps: FollowUp[];
   nextSteps: NextStep[];
   /** Hotové zakázky, kterým je čas poděkovat / připomenout hodnocení. */
@@ -46,7 +49,7 @@ export default function TodayPanel({
   nextStepAction: Action;
 }) {
   const [all, setAll] = useState(false);
-  const total = followUps.length + nextSteps.length + reviews.length + (toSort ? 1 : 0);
+  const total = followUps.length + nextSteps.length + reviews.length + (toSort ? 1 : 0) + (funnelWarning?.warn ? 1 : 0);
   const [autoFormAction, autoPending] = useToastAction(reviewActions.auto);
   const shown = all ? followUps : followUps.slice(0, SHOWN);
 
@@ -59,6 +62,12 @@ export default function TodayPanel({
       {total === 0 && <p className="text-sm text-neutral-dark/50 mt-2">Všichni klienti mají odpověď a žádná nabídka nečeká na připomínku.</p>}
 
       <ul className="mt-3 divide-y divide-neutral-light text-sm">
+        {funnelWarning?.warn && (
+          <li className="py-3 flex flex-wrap items-center justify-between gap-2 text-amber-900 bg-amber-50 rounded-lg px-3">
+            <span><strong>Pokles poptávek:</strong> poslední ukončený týden {funnelWarning.current}, průměr předchozích čtyř týdnů {funnelWarning.average.toLocaleString('cs-CZ')}.</span>
+            <Link href="/sprava/prehled" className={ghostBtn}>Prověřit přehled</Link>
+          </li>
+        )}
         {toSort > 0 && (
           <li className="py-3 flex flex-wrap items-center justify-between gap-2">
             <span>

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable } from '@/lib/db';
 import { dueFollowUps, dueNextSteps } from '@/lib/quotes/followup';
+import { loadInquiryWarning } from '@/lib/quotes/funnel';
 import { REVIEWS_AUTO_KEY, dueReviewRequests, normalizeSalutation, saveSalutation, type ReviewRequest } from '@/lib/quotes/reviews';
 import { callQuotesWorker } from '@/lib/quotesWorker';
 import { getPricing, getQuoteBundle, listCustomerOptions, listInbox, listQuotes, pricingUpdatedInfo } from '@/lib/quotesDb';
@@ -132,7 +133,7 @@ async function withSalutations(reviews: ReviewRequest[]): Promise<ReviewRequest[
 
 async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
   const db = getDB();
-  const [quotes, customers, inbox, followUps, nextSteps, reviews, reviewsAuto] = await Promise.all([
+  const [quotes, customers, inbox, followUps, nextSteps, reviews, reviewsAuto, funnelWarning] = await Promise.all([
     listQuotes(),
     listCustomerOptions(),
     listInbox(),
@@ -142,6 +143,7 @@ async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWork
     db
       ? db.prepare('SELECT value FROM settings WHERE key = ?').bind(REVIEWS_AUTO_KEY).first<{ value: string }>().then((r) => r?.value === '1', () => false)
       : false,
+    db ? loadInquiryWarning(db).catch(() => null) : null,
   ]);
   return (
     <>
@@ -158,6 +160,7 @@ async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWork
         </div>
       </div>
       <TodayPanel
+        funnelWarning={funnelWarning}
         followUps={followUps}
         nextSteps={nextSteps}
         toSort={inbox.filter((m) => m.status === 'dotaz' && !m.quote_id).length}
