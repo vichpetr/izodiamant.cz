@@ -78,12 +78,12 @@ export default function Technology() {
               <div className="text-2xl font-black text-neutral-dark mb-6 uppercase tracking-tight leading-tight">
                 {tech.title}
               </div>
-              <p className="text-neutral-dark/70 mb-8 font-medium leading-relaxed">
+              <p className="text-base text-neutral-dark/70 mb-8 font-medium leading-relaxed">
                 {tech.description}
               </p>
               <ul className="space-y-4 mb-10">
                 {tech.features.map((feature, fIndex) => (
-                  <li key={fIndex} className="flex items-center gap-3 text-sm text-neutral-dark font-black uppercase tracking-wider">
+                  <li key={fIndex} className="flex items-center gap-3 text-base text-neutral-dark font-black uppercase tracking-wider">
                     <div className="w-2 h-2 bg-primary rounded-full shrink-0" />
                     {feature}
                   </li>
@@ -93,10 +93,10 @@ export default function Technology() {
               <div className="mt-auto">
                 <Link
                   href={tech.href}
-                  className="inline-flex items-center gap-2 text-neutral-dark font-black uppercase tracking-widest text-xs hover:text-primary transition-colors group/link"
+                  className="inline-flex items-center gap-2 text-neutral-dark font-black uppercase tracking-widest text-base hover:text-primary-ink transition-colors group/link"
                 >
                   Více o {tech.label}
-                  <Icons.ArrowRight className="w-4 h-4 group-hover/link:translate-x-1 transition-transform" />
+                  <Icons.ArrowRight className="w-4 h-4 shrink-0 group-hover/link:translate-x-1 transition-transform" />
                 </Link>
               </div>
             </div>
@@ -116,11 +116,11 @@ export default function Technology() {
               <div className="flex-1">
                 <div className="text-[10px] font-black text-primary uppercase tracking-[0.25em] italic mb-2">Doplňková služba</div>
                 <div className="text-2xl font-black text-white uppercase tracking-tight leading-tight mb-2">Zednické a obkladačské práce</div>
-                <p className="text-white/70 font-medium leading-relaxed max-w-2xl">
+                <p className="text-base text-white/80 font-medium leading-relaxed max-w-2xl">
                   Zdění, omítky a štuky, betonáž, výkopy i pokládka obkladů a dlažby. Cena dohodou, působnost do cca 50 km od Nových Hradů.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-2 text-white font-black uppercase tracking-widest text-xs group-hover:text-primary transition-colors shrink-0">
+              <span className="inline-flex items-center gap-2 text-white font-black uppercase tracking-widest text-base group-hover:text-primary transition-colors shrink-0">
                 Více o službě
                 <Icons.ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </span>

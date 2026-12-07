@@ -80,7 +80,7 @@ function ProblemSection() {
               <h3 className="text-xl font-black text-neutral-dark uppercase mb-3 tracking-tight">
                 {item.title}
               </h3>
-              <p className="text-neutral-dark/70 font-medium leading-relaxed">
+              <p className="text-base text-neutral-dark/70 font-medium leading-relaxed">
                 {item.text}
               </p>
             </div>
@@ -91,21 +91,21 @@ function ProblemSection() {
           <h3 className="text-2xl font-black text-neutral-dark uppercase italic mb-6">
             Jak trvale odstranit vlhkost zdiva?
           </h3>
-          <p className="text-neutral-dark/70 font-medium leading-relaxed mb-6">
+          <p className="text-base text-neutral-dark/70 font-medium leading-relaxed mb-6">
             Nejspolehlivější izolace vlhkého zdiva je jeho podřezání a vložení souvislé hydroizolační bariéry. Nabízíme tři moderní technologie – podřezávání diamantovým lanem pro kámen a beton, řetězovou pilu pro cihelné zdivo a chemickou injektáž pro místa, kde nelze řezat. Každou zakázku začínáme diagnostikou a měřením vlhkosti zdiva a zakončujeme zárukou na provedené práce.
           </p>
           <div className="grid md:grid-cols-3 gap-4">
             <div className="bg-white p-6 rounded-xl border border-neutral-light/50">
               <h4 className="font-black text-primary-ink uppercase text-sm tracking-widest mb-2">Diamantové lano</h4>
-              <p className="text-neutral-dark/70 font-medium text-sm leading-relaxed">Pro kámen, beton a smíšené zdivo. Milimetrová přesnost bez otřesů.</p>
+              <p className="text-neutral-dark/70 font-medium text-base leading-relaxed">Pro kámen, beton a smíšené zdivo. Milimetrová přesnost bez otřesů.</p>
             </div>
             <div className="bg-white p-6 rounded-xl border border-neutral-light/50">
               <h4 className="font-black text-primary-ink uppercase text-sm tracking-widest mb-2">Řetězová pila</h4>
-              <p className="text-neutral-dark/70 font-medium text-sm leading-relaxed">Nejrychlejší metoda pro cihelné zdivo. Okamžité vložení hydroizolace.</p>
+              <p className="text-neutral-dark/70 font-medium text-base leading-relaxed">Nejrychlejší metoda pro cihelné zdivo. Okamžité vložení hydroizolace.</p>
             </div>
             <div className="bg-white p-6 rounded-xl border border-neutral-light/50">
               <h4 className="font-black text-primary-ink uppercase text-sm tracking-widest mb-2">Chemická injektáž</h4>
-              <p className="text-neutral-dark/70 font-medium text-sm leading-relaxed">Bezhlučný proces. Vodoodpudivá bariéra přímo uvnitř zdiva.</p>
+              <p className="text-neutral-dark/70 font-medium text-base leading-relaxed">Bezhlučný proces. Vodoodpudivá bariéra přímo uvnitř zdiva.</p>
             </div>
           </div>
         </div>
@@ -233,10 +233,10 @@ export default function Page() {
       <Header />
       <Hero />
       <Technology />
+      <References />
       <AboutSection />
       <ProblemSection />
       <PricingCalculator />
-      <References />
       <AreasSection />
       <HomeReviews />
       <HomeArticles />
