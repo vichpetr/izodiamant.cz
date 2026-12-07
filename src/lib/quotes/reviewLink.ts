@@ -21,19 +21,20 @@ export function reviewLink(token: string): string {
 }
 
 export async function ensureReviewToken(db: JobsDb, jobId: number): Promise<string> {
-  const job = await db.prepare('SELECT review_token FROM jobs WHERE id = ?').bind(jobId).first<{ review_token: string | null }>();
+  const job = await db.prepare('SELECT r.token FROM jobs j LEFT JOIN review_links r ON r.job_id = j.id WHERE j.id = ?').bind(jobId).first<{ token: string | null }>();
   if (!job) throw new Error('Zakázka nenalezena.');
-  if (job.review_token) return job.review_token;
-  await db.prepare('UPDATE jobs SET review_token = ? WHERE id = ? AND review_token IS NULL').bind(createReviewToken(), jobId).run();
+  if (job.token) return job.token;
+  await db.prepare('INSERT INTO review_links (token, job_id, created_at) VALUES (?, ?, ?) ON CONFLICT(job_id) DO NOTHING')
+    .bind(createReviewToken(), jobId, new Date().toISOString()).run();
   // Souběžné odeslání a vytvoření odkazu v administraci musí vrátit tentýž uložený token.
-  const saved = await db.prepare('SELECT review_token FROM jobs WHERE id = ?').bind(jobId).first<{ review_token: string | null }>();
-  if (!saved?.review_token) throw new Error('Odkaz na hodnocení se nepodařilo uložit.');
-  return saved.review_token;
+  const saved = await db.prepare('SELECT token FROM review_links WHERE job_id = ?').bind(jobId).first<{ token: string }>();
+  if (!saved?.token) throw new Error('Odkaz na hodnocení se nepodařilo uložit.');
+  return saved.token;
 }
 
 export async function reviewJob(db: JobsDb, token: string): Promise<{ id: number } | null> {
   if (!isReviewToken(token)) return null;
-  return db.prepare('SELECT id FROM jobs WHERE review_token = ?').bind(token).first<{ id: number }>();
+  return db.prepare('SELECT job_id AS id FROM review_links WHERE token = ?').bind(token).first<{ id: number }>();
 }
 
 export async function recordReviewClick(db: D1Database, token: string, platform: string, now = new Date()): Promise<boolean> {

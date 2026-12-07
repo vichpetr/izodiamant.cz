@@ -5,8 +5,8 @@ import { createReviewLinkAction } from './reviewLinkActions';
 import { cardCls, headingCls, primarySmall } from './ui';
 
 export default async function ReviewLinkCard({ jobId }: { jobId: number }) {
-  const job = await getDB()?.prepare('SELECT review_token FROM jobs WHERE id = ?').bind(jobId).first<{ review_token: string | null }>();
-  const url = job?.review_token ? reviewLink(job.review_token) : null;
+  const link = await getDB()?.prepare('SELECT token FROM review_links WHERE job_id = ?').bind(jobId).first<{ token: string }>();
+  const url = link?.token ? reviewLink(link.token) : null;
   return (
     <section className={`${cardCls} space-y-3`}>
       <h2 className={headingCls}>Odkaz na hodnocení zakázky</h2>
