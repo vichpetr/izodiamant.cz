@@ -125,7 +125,6 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
   if (!quote) throw new Error('Nabídka nebyla nalezena.');
   const now = new Date().toISOString();
 
-  await db.prepare(`UPDATE inbox_messages SET status = 'odpoved', quote_id = ? WHERE id = ?`).bind(quoteId, inboxId).run();
   const logged = await db
     .prepare(`SELECT 1 AS x FROM quote_messages WHERE quote_id = ? AND message_id = ?`)
     .bind(quoteId, m.message_id)
@@ -140,9 +139,15 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
       .run();
   }
 
+  // Zpráva opustí frontu „K zařazení“ až po převzetí příloh: když se něco nepovede, zůstane
+  // ve frontě a přiřazení jde zopakovat (všechny kroky jsou idempotentní).
+  const done = async () => {
+    await db.prepare(`UPDATE inbox_messages SET status = 'odpoved', quote_id = ? WHERE id = ?`).bind(quoteId, inboxId).run();
+    return m.message_id;
+  };
   if (!quote.job_id) {
     await linkMailAttachments(db, { mailKey: m.message_id }, { quoteId, messageId: m.msg_id });
-    return m.message_id;
+    return done();
   }
   let msgId = m.msg_id;
   if (msgId) {
@@ -170,5 +175,5 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
     await db.prepare('UPDATE inbox_messages SET msg_id = ? WHERE id = ?').bind(msgId, inboxId).run();
   }
   await linkMailAttachments(db, { mailKey: m.message_id }, { quoteId, jobId: quote.job_id, messageId: msgId }, now);
-  return m.message_id;
+  return done();
 }

@@ -90,8 +90,8 @@ async function storeAttachments(env: Env, mailKey: string, attachments: MailAtta
  * spuštění se tak nečeká v prohlížeči a u cronu se dávka nezdrží dlouhými rozbory. Po retry
  * se zařadí znovu i ty, jejichž zařazení minule selhalo.
  */
-async function queueMailFiles(env: Env, mailKey: string, quoteId: number): Promise<void> {
-  for (const fileId of await pendingMailFiles(env.DB, mailKey, quoteId)) await queueAttachment(env, fileId, null, false);
+async function queueMailFiles(env: Env, quoteId: number, mailKey: string): Promise<void> {
+  for (const fileId of await pendingMailFiles(env.DB, quoteId, mailKey)) await queueAttachment(env, fileId, null, false);
 }
 
 function triageInput(
@@ -378,10 +378,13 @@ export async function handleEmail(
   const trace = currentTrace();
   if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
 
-  // Zakázka a zpráva vzniknou až v recordInbound, ten podklady k nim dopíše.
+  // Zakázka a zpráva vzniknou až v recordInbound, ten podklady k nim dopíše (a s živou
+  // zakázkou převezme i přílohy, které u ní čekaly).
   await storeAttachments(env, mailKey, attachments);
   await linkMailAttachments(env.DB, { mailKey }, { quoteId });
-  await queueMailFiles(env, mailKey, quoteId);
+  // Nabídka už existuje – selhání zápisu do modelu zakázky ji nesmí zneplatnit.
+  await bestEffort('e-mail poptavka', () => recordInbound(env, inboxId, mailKey, quoteId, null, base, mail, 'poptavka', 'nova_poptavka'));
+  await queueMailFiles(env, quoteId, mailKey);
   // Bez příloh stačí text e-mailu – jestli má nabídka všechno, posoudí fronta.
   if (attachments.length === 0) {
     const job: Job = { type: 'autogen', quoteId };
@@ -389,8 +392,6 @@ export async function handleEmail(
   }
 
   await finishRecord(env, inboxId, { ...base, status: 'nabidka', extracted, quoteId });
-  // Nabídka už existuje – selhání zápisu do modelu zakázky ji nesmí zneplatnit.
-  await bestEffort('e-mail poptavka', () => recordInbound(env, inboxId, mailKey, quoteId, null, base, mail, 'poptavka', 'nova_poptavka'));
   return 'nabidka';
 }
 
@@ -488,7 +489,7 @@ async function recordReply(
   await storeAttachments(env, mailKey, attachments);
   // Konverzace dostane jen vlastní text odpovědi, celý e-mail zůstává v inbox_messages.
   await recordInbound(env, inboxId, mailKey, quoteId, match.jobId, { ...base, bodyText: text }, mail, 'odpoved', match.rule, match.confidence, label);
-  if (quoteId) await queueMailFiles(env, mailKey, quoteId);
+  if (quoteId) await queueMailFiles(env, quoteId, mailKey);
   const logged =
     quoteId && mail.messageId
       ? await env.DB.prepare('SELECT 1 AS x FROM quote_messages WHERE quote_id = ? AND message_id = ?').bind(quoteId, mail.messageId).first<{ x: number }>()
