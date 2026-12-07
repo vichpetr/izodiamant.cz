@@ -10,7 +10,7 @@ function load(path, modules = {}) {
   const source = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
-  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Date, JSON, Number, Set, Map, Object, Error, String, Math, Array, Promise };
+  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Date, JSON, Number, Set, Map, Object, Error, String, Math, Array, Promise, AbortSignal };
   vm.runInNewContext(source, context);
   return context.exports;
 }
@@ -20,7 +20,7 @@ const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const model = { QUOTE_AUTHOR: { name: 'Václav Ropek', company: 'IZODIAMANT – sanace zdiva' } };
 const reviews = load('src/lib/quotes/reviews.ts', { './pipeline': pipeline, './jobs': jobs, './model': model });
 const match = load('src/lib/quotes/reviewMatch.ts', { './pipeline': pipeline });
-const { MATCH_THRESHOLD, confirmReviewMatch, nameMatch, nameTokens, parseWorkerReviews, pendingReviewMatches, rejectReviewMatch, suggestMatches } = match;
+const { MATCH_THRESHOLD, confirmReviewMatch, fetchWorkerReviews, matchJobOptions, nameMatch, nameTokens, parseWorkerReviews, pendingReviewMatches, rejectReviewMatch, suggestMatches } = match;
 const { confirmRealization, dueReviewRequests, recordReviewRequest } = reviews;
 
 function freshDb() {
@@ -38,8 +38,21 @@ function freshDb() {
             const r = stmt.run(...v);
             return { meta: { last_row_id: Number(r.lastInsertRowid), changes: r.changes } };
           },
+          exec: () => stmt.run(...v),
         }),
       };
+    },
+    // D1 batch = jedna transakce.
+    async batch(stmts) {
+      raw.exec('BEGIN');
+      try {
+        const out = stmts.map((s) => s.exec());
+        raw.exec('COMMIT');
+        return out;
+      } catch (e) {
+        raw.exec('ROLLBACK');
+        throw e;
+      }
     },
   };
   return { raw, db };
@@ -189,4 +202,79 @@ test('kandidáti: ztracené a nerealizované zakázky ani sloučené kontakty se
   const { pending, candidates } = await pendingReviewMatches(db, [review()]);
   assert.deepEqual(candidates.map((c) => c.jobId), [main.job]);
   assert.equal(pending[0].suggestion.jobId, main.job);
+});
+
+test('selhání uprostřed potvrzení nic neuloží a potvrzení jde zopakovat', async () => {
+  const { raw, db } = freshDb();
+  const a = job(raw, 'Jan Novák');
+  await confirmRealization(db, a.job, '2026-12-01', null, NOW);
+  await recordReviewRequest(db, { jobId: a.job, customerId: a.c, to: 'x@x.cz', subject: 'S', text: 'T', messageId: '<p@x>', inReplyTo: null, attempt: 1, actor: null, at: '2026-12-02T09:00:00.000Z' });
+  const later = new Date('2026-12-20T08:00:00.000Z');
+  const eventsBefore = raw.prepare('SELECT count(*) n FROM job_events').get().n;
+
+  // Zápis události selže až po vložení párování a změně zakázky.
+  raw.exec(`CREATE TRIGGER fail_events BEFORE INSERT ON job_events BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+  await assert.rejects(confirmReviewMatch(db, review(), a.job, 'admin@x.cz', NOW), /boom/);
+  assert.equal(raw.prepare('SELECT count(*) n FROM review_matches').get().n, 0);
+  const j = raw.prepare('SELECT stage, review_status FROM jobs WHERE id = ?').get(a.job);
+  assert.deepEqual({ ...j }, { stage: 'hodnoceni', review_status: 'vyzadano' });
+  assert.equal(raw.prepare('SELECT count(*) n FROM job_events').get().n, eventsBefore);
+  assert.equal((await pendingReviewMatches(db, [review()])).pending.length, 1, 'recenze se dál nabízí');
+  assert.equal((await dueReviewRequests(db, later)).length, 1, 'připomínka zatím běží');
+
+  raw.exec('DROP TRIGGER fail_events');
+  assert.deepEqual({ ...(await confirmReviewMatch(db, review(), a.job, 'admin@x.cz', NOW)) }, { closed: true });
+  const done = raw.prepare('SELECT stage, review_status FROM jobs WHERE id = ?').get(a.job);
+  assert.deepEqual({ ...done }, { stage: 'uzavreno', review_status: 'napsano' });
+  assert.equal((await dueReviewRequests(db, later)).length, 0);
+});
+
+test('souběžné potvrzení téže recenze: druhé skončí hláškou a nic nezdvojí', async () => {
+  const { raw, db } = freshDb();
+  const a = job(raw, 'Jan Novák');
+  const b = job(raw, 'Jan Novák');
+  raw.prepare(`UPDATE jobs SET stage = 'hotovo', realized_at = '2026-12-01' WHERE id IN (?, ?)`).run(a.job, b.job);
+  // Druhé potvrzení prošlo kontrolou dřív, než první zapsalo – rozhodne PRIMARY KEY v dávce.
+  const first = db.prepare.bind(db);
+  let injected = false;
+  const racing = {
+    ...db,
+    prepare(q) {
+      if (!injected && q.startsWith('SELECT 1 AS x FROM review_matches')) {
+        injected = true;
+        raw.prepare(`INSERT INTO review_matches (review_id, source, job_id, status, decided_at) VALUES (?, 'google', ?, 'potvrzeno', ?)`).run(review().id, a.job, NOW.toISOString());
+        return { bind: () => ({ first: async () => null }) };
+      }
+      return first(q);
+    },
+  };
+  await assert.rejects(confirmReviewMatch(racing, review(), b.job, 'admin@x.cz', NOW), /už bylo rozhodnuto/);
+  const j = raw.prepare('SELECT stage, review_status FROM jobs WHERE id = ?').get(b.job);
+  assert.deepEqual({ ...j }, { stage: 'hotovo', review_status: null });
+});
+
+test('výběr „Jiná zakázka“ nabízí všechny kandidáty (i nad 100)', async () => {
+  const { raw, db } = freshDb();
+  for (let i = 0; i < 101; i++) {
+    const { job: id } = job(raw, `Zákazník ${i}`, { stage: 'hotovo' });
+    raw.prepare('UPDATE jobs SET realized_at = ? WHERE id = ?').run(new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString().slice(0, 10), id);
+  }
+  const { candidates } = await pendingReviewMatches(db, [review()]);
+  const options = plain(matchJobOptions(candidates));
+  assert.equal(options.length, 101);
+  assert.match(options[0].label, /^Zákazník 100 · realizace 2026-04-11$/, 'nejnovější realizace první');
+  assert.match(options[100].label, /^Zákazník 0 · realizace 2026-01-01$/);
+});
+
+test('načtení z workeru: výpadek, chybový status, timeout a chybějící URL = prázdný seznam', async () => {
+  const ok = await fetchWorkerReviews('https://w.test', { fetch: async () => ({ ok: true, json: async () => ({ reviews: [review()] }) }) });
+  assert.deepEqual(plain(ok.map((r) => r.id)), ['google-2026-12-08-jan-novak']);
+  assert.equal((await fetchWorkerReviews('https://w.test', { fetch: async () => { throw new Error('network'); } })).length, 0);
+  assert.equal((await fetchWorkerReviews('https://w.test', { fetch: async () => ({ ok: false, json: async () => ({}) }) })).length, 0);
+  assert.equal((await fetchWorkerReviews('https://w.test', { fetch: async () => ({ ok: true, json: async () => { throw new SyntaxError('html'); } }) })).length, 0);
+  const hanging = (_url, init) => new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason)));
+  const started = Date.now();
+  assert.equal((await fetchWorkerReviews('https://w.test', { fetch: hanging, timeoutMs: 30 })).length, 0);
+  assert.ok(Date.now() - started < 2000, 'timeout nečeká na worker');
+  assert.equal((await fetchWorkerReviews(null)).length, 0);
 });
