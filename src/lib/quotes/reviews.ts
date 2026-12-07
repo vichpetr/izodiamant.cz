@@ -302,7 +302,7 @@ export function reviewEmail(salutation: string | null, attempt = 1, urls: Review
           'Pokud jste byli s naší prací spokojeni, budeme moc rádi za krátké hodnocení. Pomůže to nám i dalším lidem, kteří řeší vlhké zdivo a hledají, komu můžou věřit.',
         ];
   const help =
-    'Kdybyste cokoli potřebovali – doplnit dokumentaci, poradit s dalším postupem nebo řešit reklamaci – stačí odpovědět na tento e-mail nebo zavolat na +420 737 017 012.';
+    'Kdybyste cokoli potřebovali – poradit s dalším postupem nebo řešit reklamaci – stačí odpovědět na tento e-mail nebo zavolat na +420 737 017 012.';
   const p = (t: string, extra = '') => `<p style="font-size:16px; line-height:1.6; margin:0 0 16px;${extra}">${escapeHtml(t)}</p>`;
 
   const html = `
