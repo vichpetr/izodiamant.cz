@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import articles from '../src/data/articles.json';
 
 test('nabídka rozlišuje orientační výpočet od individuální zakázky', async ({ page }) => {
@@ -24,4 +26,17 @@ test('ani archiv, oblasti a články neslibují prohlídku zdarma', async ({ pag
     await expect(page.locator('body')).not.toContainText(/zdarma|bezplatn/i);
     await expect(page.locator('body')).toContainText(/(?:cenu|cena).*doprav.*prohlíd/i);
   }
+});
+
+test('agentový SKILL.md uvádí samostatné řezání a injektáž po ČR', () => {
+  const skill = readFileSync(
+    join(__dirname, '../public/.well-known/agent-skills/get-services/SKILL.md'),
+    'utf-8',
+  );
+  expect(skill).toMatch(/samostatné diamantové řezání/i);
+  expect(skill).toMatch(/samostatné řezání pilou/i);
+  expect(skill).toMatch(/samostatná chemická injektáž/i);
+  expect(skill).toMatch(/po celé ČR/);
+  expect(skill).toMatch(/50 km od Nových Hradů/);
+  expect(skill).not.toMatch(/zdarma|bezplatn|doživotní/i);
 });
