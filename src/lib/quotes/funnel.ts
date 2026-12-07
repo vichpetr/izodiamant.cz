@@ -101,7 +101,7 @@ export function inquiryWarning(weeks: readonly FunnelWeek[]): FunnelWarning {
 }
 
 const STEPS = ['poptavka', 'odeslano', 'prijato', 'hotovo', 'recenze'] as const;
-const rank = (stage: string) => isStage(stage) && stage !== LOST_STAGE && stage !== 'dotaz' ? STAGES.indexOf(stage) : -1;
+const rank = (stage: string) => isStage(stage) && stage !== LOST_STAGE && stage !== 'dotaz' && stage !== 'uzavreno' ? STAGES.indexOf(stage) : -1;
 
 export function funnelConversions(jobs: readonly FunnelJob[], events: readonly FunnelEvent[], period: FunnelPeriod) {
   const history = new Map<number, number>();
