@@ -35,7 +35,7 @@ import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
 import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
 import { assignInboxMessage } from '@/lib/quotes/matching';
-import { pendingMailFiles } from '@/lib/quotes/replies';
+import { isMissingMailAttachments, pendingMailFiles } from '@/lib/quotes/replies';
 import { STAGES_WITH_OWN_ACTION, STAGE_LABELS, isStage, transitionStage } from '@/lib/quotes/pipeline';
 import { REVIEWS_AUTO_KEY, acceptJob, confirmRealization, sendReviewRequest, setReviewStatus, type ReviewStatus } from '@/lib/quotes/reviews';
 import { isMailerAvailable, sendWebMail } from '@/lib/mailer';
@@ -111,6 +111,12 @@ export async function createQuoteAction(_prev: ActionState, formData: FormData):
     }
 
     id = await createQuote({ customerId: linkedCustomer, clientName: name!, clientEmail: email, clientPhone: phone, createdBy: admin });
+    // Nabídka mohla převzít přílohy, které u zakázky čekaly; nezařazené ukáže krok 1 s tlačítkem „Přečíst“.
+    const db = getDB();
+    if (db) {
+      const queued = await queueMailFiles(db, id, null, admin).catch((err) => ({ files: [], failed: [err instanceof Error ? err.message : String(err)] }));
+      if (queued.failed.length) console.warn('Přílohy nové nabídky se nepodařilo zařadit ke čtení:', queued.failed[0]);
+    }
     revalidatePath(PATH);
   } catch (err) {
     return fail(err);
@@ -494,6 +500,30 @@ export async function retryInboxAction(_prev: ActionState, formData: FormData): 
   }
 }
 
+/** Převzaté přílohy e-mailů ohodnotí a přečte fronta quotes-workeru, stejně jako u poptávky. */
+async function queueMailFiles(
+  db: NonNullable<ReturnType<typeof getDB>>,
+  quoteId: number,
+  mailKey: string | null,
+  admin: string,
+): Promise<{ files: number[]; failed: string[] }> {
+  const files = await pendingMailFiles(db, quoteId, mailKey);
+  const failed: string[] = [];
+  for (const fileId of files) {
+    try {
+      await callQuotesWorker(`/files/${fileId}/analyze`, {
+        method: 'POST',
+        admin,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: false }),
+      });
+    } catch (err) {
+      failed.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+  return { files, failed };
+}
+
 /** Ruční přiřazení zprávy z fronty „K zařazení“ k nabídce (crm/prirazeni-emailu). */
 export async function assignInboxAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
@@ -503,22 +533,16 @@ export async function assignInboxAction(_prev: ActionState, formData: FormData):
     if (!inboxId || !quoteId) return { ok: false, message: 'Vyberte nabídku.' };
     const db = getDB();
     if (!db) return { ok: false, message: 'Databáze není dostupná.' };
-    const mailKey = await assignInboxMessage(db, inboxId, quoteId, admin);
-    // Převzaté přílohy ohodnotí a přečte fronta stejně jako u poptávky.
-    const files = await pendingMailFiles(db, mailKey, quoteId);
-    const failed: string[] = [];
-    for (const fileId of files) {
-      try {
-        await callQuotesWorker(`/files/${fileId}/analyze`, {
-          method: 'POST',
-          admin,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ force: false }),
-        });
-      } catch (err) {
-        failed.push(err instanceof Error ? err.message : String(err));
+    let mailKey: string;
+    try {
+      mailKey = await assignInboxMessage(db, inboxId, quoteId, admin);
+    } catch (err) {
+      if (isMissingMailAttachments(err)) {
+        return { ok: false, message: 'Databáze ještě nemá tabulku příloh (mail_attachments) – nejdřív nasaďte quotes-worker / schéma, pak přiřazení zopakujte. Zpráva zůstává ve frontě.' };
       }
+      throw err;
     }
+    const { files, failed } = await queueMailFiles(db, quoteId, mailKey, admin);
     revalidatePath(PATH);
     if (failed.length) {
       return { ok: false, message: `Zpráva přiřazena, ale ${failed.length} z ${files.length} příloh se nepodařilo zařadit ke čtení (${failed[0]}). Spusťte „Přečíst“ u přílohy.` };

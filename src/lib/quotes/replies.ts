@@ -41,35 +41,32 @@ function clip(body: string): string {
 }
 
 /**
- * Text odpovědi bez citované historie, ořezaný na MAX_REPLY_CHARS. Vynechají se řádky
- * „>“ a úvody citací, vlastní text klienta pod citací (odpověď vložená do citace) zůstává.
- * Pod oddělovačem původní zprávy bez „>“ (Outlook, Seznam) vlastní text od citace odlišit
- * nejde – tam se řeže. Kde to jisté není, vrátí se celý text.
+ * Text odpovědi bez citované historie, ořezaný na MAX_REPLY_CHARS. Když zpráva cituje
+ * řádky „>“, vynechají se jen ty a úvody / hlavičky citací – vlastní text klienta kdekoli
+ * mezi nimi zůstává. Historie bez „>“ pod oddělovačem nebo hlavičkou Outlooku se odřízne
+ * (vlastní text od ní odlišit nejde). Úvod „Dne … napsal(a):“ bez řádků „>“ je nejistý –
+ * vrátí se celý text.
  */
 export function replyText(text: string | null | undefined): string | null {
   const full = (text ?? '').replace(/\r\n?/g, '\n').trim();
   if (!full) return null;
   const lines = full.split('\n');
-  const nextContent = (from: number) => lines.slice(from).find((l) => l.trim()) ?? null;
+  const quotedAfter = (i: number) => lines.slice(i + 1).some(isQuoted);
   const kept: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (isQuoted(line)) continue;
     if (isIntro(line)) {
-      const next = nextContent(i + 1);
-      if (next !== null && isQuoted(next)) continue;
+      if (quotedAfter(i)) continue;
       return clip(full);
     }
     if (QUOTE_SEPARATOR.test(line) || isOutlookHeader(lines, i)) {
-      let after = i + 1;
-      while (after < lines.length && (OUTLOOK_FROM.test(lines[after]) || OUTLOOK_NEXT.test(lines[after]))) after++;
-      const next = nextContent(after);
-      if (next !== null && isQuoted(next)) {
-        i = after - 1;
-        continue;
-      }
-      break;
+      if (!quotedAfter(i)) break;
+      // Hlavička citace (Od/Odesláno/Komu/Předmět, prázdné řádky) až po první další text.
+      while (i + 1 < lines.length && (!lines[i + 1].trim() || OUTLOOK_FROM.test(lines[i + 1]) || OUTLOOK_NEXT.test(lines[i + 1]))) i++;
+      continue;
     }
-    if (!isQuoted(line)) kept.push(line);
+    kept.push(line);
   }
   const own = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return clip(own || full);
@@ -117,20 +114,30 @@ export interface RepliesDb {
   prepare(query: string): { bind(...values: unknown[]): { all<T = Record<string, unknown>>(): Promise<{ results: T[] }> } };
 }
 
+/** Je chyba „tabulka mail_attachments ještě není“ (web nasazený dřív než schéma)? */
+export function isMissingMailAttachments(err: unknown): boolean {
+  return /no such table:?\s*mail_attachments/i.test(err instanceof Error ? err.message : String(err));
+}
+
 /** Příchozí odpovědi zakázky, nejnovější první. */
 export async function listReplies(db: RepliesDb, jobId: number, limit = 20): Promise<ReplyRow[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT m.id, m.from_email, m.from_name, m.subject, m.body_text, m.ai_label, m.created_at,
-              (SELECT group_concat(a.filename, ', ') FROM mail_attachments a WHERE a.message_id = m.id) AS attachments
-         FROM messages m
-        WHERE m.job_id = ? AND m.direction = 'in' AND m.kind = 'odpoved' AND m.status = 'ok'
-        ORDER BY m.created_at DESC, m.id DESC
-        LIMIT ?`,
-    )
-    .bind(jobId, limit)
-    .all<ReplyRow>();
-  return results;
+  const query = (attachments: string) =>
+    db
+      .prepare(
+        `SELECT m.id, m.from_email, m.from_name, m.subject, m.body_text, m.ai_label, m.created_at, ${attachments} AS attachments
+           FROM messages m
+          WHERE m.job_id = ? AND m.direction = 'in' AND m.kind = 'odpoved' AND m.status = 'ok'
+          ORDER BY m.created_at DESC, m.id DESC
+          LIMIT ?`,
+      )
+      .bind(jobId, limit)
+      .all<ReplyRow>();
+  try {
+    return (await query(`(SELECT group_concat(a.filename, ', ') FROM mail_attachments a WHERE a.message_id = m.id)`)).results;
+  } catch (err) {
+    if (!isMissingMailAttachments(err)) throw err;
+    return (await query('NULL')).results;
+  }
 }
 
 // ─── Přílohy e-mailů (mail_attachments) ─────────────────────────────────────
@@ -164,16 +171,19 @@ export async function saveMailAttachment(
     .run();
 }
 
-/** Podklady nabídky z přílohy zprávy, které ještě nikdo neohodnotil ani nečte – patří do fronty. */
-export async function pendingMailFiles(db: RepliesDb, mailKey: string, quoteId: number): Promise<number[]> {
+/**
+ * Podklady nabídky z příloh e-mailů, které ještě nikdo neohodnotil – patří do fronty. U zprávy
+ * `mailKey` (retry) i ty, které visí jako „zpracovává se“, protože jejich zařazení mohlo selhat.
+ */
+export async function pendingMailFiles(db: RepliesDb, quoteId: number, mailKey: string | null = null): Promise<number[]> {
   const { results } = await db
     .prepare(
       `SELECT f.id FROM quote_files f JOIN mail_attachments a ON a.r2_key = f.r2_key
-        WHERE a.mail_key = ? AND f.quote_id = ? AND f.relevance IS NULL
-          AND (f.analysis IS NULL OR f.analysis LIKE '%"pending":true%')
-        ORDER BY a.idx`,
+        WHERE f.quote_id = ? AND f.relevance IS NULL
+          AND (f.analysis IS NULL OR (a.mail_key = ? AND f.analysis LIKE '%"pending":true%'))
+        ORDER BY f.id`,
     )
-    .bind(mailKey, quoteId)
+    .bind(quoteId, mailKey)
     .all<{ id: number }>();
   return results.map((r) => r.id);
 }

@@ -226,8 +226,19 @@ test('zakázka bez nabídky: přílohy čekají u zprávy, s první nabídkou jd
   assert.equal(count(t.raw, 'SELECT count(*) n FROM quote_files'), 0);
 
   const quote = ins(t.raw, `INSERT INTO quotes (customer_id, client_name, source, created_at, updated_at) VALUES (?, 'Anna', 'manual', ?, ?)`, c, now(), now());
+  // Převzetí jednou selže (nabídka už má zakázku) – další ensureQuoteJob ho doplní.
+  t.failOnce.add('INSERT INTO quote_files');
+  assert.equal(await jobs.ensureQuoteJob(t.db, quote, 'admin'), job);
+  assert.equal(count(t.raw, 'SELECT count(*) n FROM quote_files'), 0);
+  assert.equal(await jobs.ensureQuoteJob(t.db, quote, 'admin'), job);
   assert.equal(await jobs.ensureQuoteJob(t.db, quote, 'admin'), job);
   assert.deepEqual({ ...t.raw.prepare('SELECT quote_id, job_id, message_id FROM quote_files').get() }, { quote_id: quote, job_id: job, message_id: msgId });
+  assert.equal(count(t.raw, 'SELECT count(*) n FROM quote_files'), 1);
+  // Nově převzatý podklad je nezařazený – volající (nová nabídka) ho pošle ke čtení.
+  const fileId = t.raw.prepare('SELECT id FROM quote_files').get().id;
+  assert.deepEqual([...(await replies.pendingMailFiles(t.db, quote))], [fileId]);
+  t.raw.prepare(`UPDATE quote_files SET relevance = 'vysoka', analysis = '{}' WHERE id = ?`).run(fileId);
+  assert.deepEqual([...(await replies.pendingMailFiles(t.db, quote))], []);
 });
 
 test('fronta „K zařazení“: příloha čeká u zprávy, ruční přiřazení ji převezme', async () => {
@@ -243,7 +254,13 @@ test('fronta „K zařazení“: příloha čeká u zprávy, ruční přiřazen�
   assert.equal(t.raw.prepare('SELECT message_id FROM mail_attachments').get().message_id, msg.id);
   assert.equal(count(t.raw, 'SELECT count(*) n FROM quote_files'), 0);
 
+  // Převzetí příloh selže: zpráva zůstává ve frontě, opakované přiřazení ji dokončí.
+  t.failOnce.add('INSERT INTO quote_files');
+  await assert.rejects(matching.assignInboxMessage(t.db, inboxId, q, 'admin'), /simulované selhání/);
+  assert.equal(t.raw.prepare('SELECT status FROM inbox_messages WHERE id = ?').get(inboxId).status, 'dotaz');
   const mailKey = await matching.assignInboxMessage(t.db, inboxId, q, 'admin');
+  assert.equal(t.raw.prepare('SELECT status FROM inbox_messages WHERE id = ?').get(inboxId).status, 'odpoved');
+  assert.equal(count(t.raw, `SELECT count(*) n FROM quote_messages WHERE direction = 'in'`), 1);
   assert.deepEqual({ ...t.raw.prepare('SELECT quote_id, job_id, message_id FROM quote_files').get() }, { quote_id: q, job_id: job, message_id: msg.id });
-  assert.equal((await replies.pendingMailFiles(t.db, mailKey, q)).length, 1);
+  assert.equal((await replies.pendingMailFiles(t.db, q, mailKey)).length, 1);
 });

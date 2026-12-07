@@ -117,7 +117,10 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
     .bind(quoteId)
     .first<{ job_id: number | null; customer_id: number | null; site_name: string | null; site_address: string | null; city: string | null; region: string | null; source: string }>();
   if (!quote) throw new Error(`nabídka ${quoteId} neexistuje`);
-  if (quote.job_id) return quote.job_id;
+  if (quote.job_id) {
+    await adoptJobMailAttachments(db, quoteId, quote.job_id);
+    return quote.job_id;
+  }
 
   let jobId = quote.customer_id ? await openJobOf(db, quote.customer_id, { withoutQuote: true }) : null;
   if (jobId) {
@@ -135,10 +138,17 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
     });
   }
   await db.prepare('UPDATE quotes SET job_id = ? WHERE id = ? AND job_id IS NULL').bind(jobId, quoteId).run();
-  // Odpovědi zakázky bez nabídky nechaly přílohy čekat; s první nabídkou jdou do podkladů.
-  const linkedJob = jobId;
-  await bestEffort('přílohy zakázky', () => linkMailAttachments(db, { jobId: linkedJob }, { quoteId, jobId: linkedJob }));
-  return linkedJob;
+  await adoptJobMailAttachments(db, quoteId, jobId);
+  return jobId;
+}
+
+/**
+ * Přílohy odpovědí, které u zakázky čekaly bez nabídky, převezme do podkladů nabídky.
+ * Běží při každém ensureQuoteJob (idempotentně), takže převzetí, které jednou selhalo,
+ * se při dalším dotyku nabídky doplní. Do fronty je zařadí volající (pendingMailFiles).
+ */
+export async function adoptJobMailAttachments(db: JobsDb, quoteId: number, jobId: number): Promise<void> {
+  await bestEffort('přílohy zakázky', () => linkMailAttachments(db, { jobId }, { quoteId, jobId }));
 }
 
 export type MailAttachmentScope = { mailKey: string } | { jobId: number };
@@ -155,7 +165,10 @@ export async function linkMailAttachments(
   at: string = nowIso(),
 ): Promise<void> {
   const [where, key] =
-    'mailKey' in scope ? ['a.mail_key = ?', scope.mailKey] : ['a.message_id IN (SELECT id FROM messages WHERE job_id = ?)', scope.jobId];
+    'mailKey' in scope
+      ? ['a.mail_key = ?', scope.mailKey]
+      : // Přes zakázku jen dosud nepřevzaté – převzaté patří nabídce, ke které přišly.
+        ['a.file_id IS NULL AND a.message_id IN (SELECT id FROM messages WHERE job_id = ?)', scope.jobId];
   const jobId = target.jobId ?? null;
   const messageId = target.messageId ?? null;
   if (messageId !== null) {

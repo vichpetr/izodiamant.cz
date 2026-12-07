@@ -86,6 +86,13 @@ test('text odpovědi: bez citované historie (Gmail, Seznam, Outlook, > řádky)
     replyText('Viz níže.\n-----Original Message-----\nFrom: IZODIAMANT <info@izodiamant.cz>\nSent: Monday\n> Cena 50 000 Kč\nSouhlasím.'),
     'Viz níže.\nSouhlasím.',
   );
+  // Oddělovač, prázdný řádek, hlavičky, citace „>“ a pod ní vlastní odmítnutí.
+  assert.equal(
+    replyText(
+      'Dobrý den, odpovídám níže.\n\n-----Original Message-----\n\nFrom: IZODIAMANT <info@izodiamant.cz>\nSent: Monday, December 1, 2026 10:00 AM\nTo: anna@x.cz\nSubject: Nabídka NAB-20261201-001\n\n> Máte o nabídku zájem?\n\nNe, nabídku odmítám, je pro nás drahá.\nAnna',
+    ),
+    'Dobrý den, odpovídám níže.\n\nNe, nabídku odmítám, je pro nás drahá.\nAnna',
+  );
   // Úvod citace bez řádků „>“ – nejisté, vrátí se celý text.
   const unsure = 'Odpovídám.\nDne 1. 12. 2026 IZODIAMANT napsal(a):\nNabídka 50 000 Kč\nNe, děkujeme.';
   assert.equal(replyText(unsure), unsure);
@@ -151,9 +158,9 @@ test('uložení: text a štítek u zprávy, přílohy v podkladech se zakázkou 
     { id: undefined, quote_id: quoteId, job_id: jobId, message_id: msgId, kind: 'plan', analysis: null, relevance: null, r2_key: await mailAttachmentKey('<r1@x.cz>', 0, 'pudorys.pdf') },
   );
   assert.equal(raw.prepare('SELECT file_id FROM mail_attachments').get().file_id, file.id);
-  assert.deepEqual([...(await pendingMailFiles(db, '<r1@x.cz>', quoteId))], [file.id]);
+  assert.deepEqual([...(await pendingMailFiles(db, quoteId, '<r1@x.cz>'))], [file.id]);
   raw.prepare(`UPDATE quote_files SET relevance = 'nizka' WHERE id = ?`).run(file.id);
-  assert.deepEqual([...(await pendingMailFiles(db, '<r1@x.cz>', quoteId))], []);
+  assert.deepEqual([...(await pendingMailFiles(db, quoteId, '<r1@x.cz>'))], []);
 });
 
 test('retry: příloha i podklad jen jednou, nezařazený podklad jde do fronty znovu', async () => {
@@ -171,7 +178,7 @@ test('retry: příloha i podklad jen jednou, nezařazený podklad jde do fronty 
   assert.equal(count(raw, 'SELECT count(*) n FROM quote_files WHERE quote_id = ?', quoteId), 2);
   // Zařazení do fronty minule selhalo po markPending – podklad visí jako „pending“.
   raw.prepare(`UPDATE quote_files SET analysis = '{"pending":true}'`).run();
-  assert.equal((await pendingMailFiles(db, '<m@x>', quoteId)).length, 2);
+  assert.equal((await pendingMailFiles(db, quoteId, '<m@x>')).length, 2);
 });
 
 test('zakázka bez nabídky: přílohy čekají u zprávy, první nabídka je převezme', async () => {
@@ -205,7 +212,23 @@ test('fronta „K zařazení“: přílohy čekají, ruční přiřazení je př
   assert.equal(await matching.assignInboxMessage(db, inboxId, quoteId, 'admin'), '<k@x>');
   assert.deepEqual({ ...raw.prepare('SELECT quote_id, job_id, message_id FROM quote_files').get() }, { quote_id: quoteId, job_id: jobId, message_id: msgId });
   assert.equal(count(raw, 'SELECT count(*) n FROM quote_files'), 1);
-  assert.equal((await pendingMailFiles(db, '<k@x>', quoteId)).length, 1);
+  assert.equal((await pendingMailFiles(db, quoteId, '<k@x>')).length, 1);
+});
+
+test('chybějící tabulka mail_attachments (web dřív než schéma): odpovědi bez příloh, přiřazení skončí jasnou chybou', async () => {
+  const { raw, db } = freshDb();
+  const { jobId, quoteId } = seedJobWithQuote(raw);
+  const msgId = await jobs.recordMessage(db, { jobId: null, direction: 'in', kind: 'odpoved', messageId: '<t@x>', bodyText: 'Ano', createdBy: 'system' });
+  await jobs.recordMessage(db, { jobId, direction: 'in', kind: 'odpoved', messageId: '<u@x>', bodyText: 'Souhlas', createdBy: 'system' });
+  const inboxId = Number(
+    raw.prepare(`INSERT INTO inbox_messages (mailbox, message_id, status, processed_at, msg_id) VALUES ('box', '<t@x>', 'dotaz', 'x', ?)`).run(msgId).lastInsertRowid,
+  );
+  raw.exec('DROP TABLE mail_attachments');
+  const rows = await listReplies(db, jobId);
+  assert.deepEqual(rows.map((r) => [r.body_text, r.attachments]), [['Souhlas', null]]);
+  const err = await matching.assignInboxMessage(db, inboxId, quoteId, 'admin').catch((e) => e);
+  assert.ok(replies.isMissingMailAttachments(err), String(err));
+  assert.equal(raw.prepare('SELECT status FROM inbox_messages WHERE id = ?').get(inboxId).status, 'dotaz');
 });
 
 test('podklad smazané nabídky se do jiné nabídky znovu nepřevezme', async () => {
