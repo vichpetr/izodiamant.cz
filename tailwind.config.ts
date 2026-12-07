@@ -22,9 +22,14 @@ const config: Config = {
           "0%": { transform: "translateX(-100%)" },
           "100%": { transform: "translateX(300%)" },
         },
+        "hero-fade": {
+          "0%": { opacity: "0" },
+          "100%": { opacity: "1" },
+        },
       },
       animation: {
         "quote-progress": "quote-progress 1.4s ease-in-out infinite",
+        "hero-fade": "hero-fade 700ms ease-out",
       },
       colors: {
         background: "#f8f9fa",
