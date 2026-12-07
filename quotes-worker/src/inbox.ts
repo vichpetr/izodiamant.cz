@@ -11,6 +11,9 @@
 // - pokračování (podle AI, nebo Re:/Odp: s neznámým vláknem) → fronta „K zařazení“,
 //   nabídku nezakládá, přiřadí ji člověk v adminu;
 // - ostatní → zůstává netknutá.
+// Odpověď přiřazená k zakázce se uloží do konverzace (text bez citované historie),
+// přílohy jdou do podkladů stejně jako u poptávky a AI k ní přidá štítek obsahu
+// (src/lib/quotes/replies.ts) – akci podle něj nabídne admin, sama se nic nespustí.
 //
 // Obsah e-mailu je NEDŮVĚRYHODNÝ vstup: AI z něj smí jen vyplnit strukturovaná
 // pole (validovaná níže), nikdy nic neodesílá ani nespouští.
@@ -20,6 +23,7 @@ import type { ImapFlow } from 'imapflow';
 import { findContact } from '../../src/lib/quotes/contact';
 import { bestEffort, ensureQuoteJob, recordMessage, type MatchRule } from '../../src/lib/quotes/jobs';
 import { isReplySubject, matchInbound, type InboundMatch } from '../../src/lib/quotes/matching';
+import { insertMailAttachment, parseReplyLabel, replyText, type ReplyLabel } from '../../src/lib/quotes/replies';
 import { computeTotals, cutArea, missingInputs, recommendedTechnology, suggestedPricePerM2 } from '../../src/lib/quotes/calc';
 import { detectRegion, loadPricing, regionDistance, siteConditions, transportCalcFor } from '../../src/lib/quotes/pricing';
 import { SPREADSHEET_TYPES, isTechnology, type QuoteItem, type TechnologyId } from '../../src/lib/quotes/model';
@@ -49,6 +53,53 @@ function attachmentType(mimeType: string, filename: string | null): string | nul
   return Object.values(SPREADSHEET_TYPES).includes(mimeType) ? mimeType : null;
 }
 
+type MailAttachment = NonNullable<ParsedEmail['attachments']>[number] & { type: string };
+
+function mailAttachments(parsed: ParsedEmail): MailAttachment[] {
+  return (parsed.attachments ?? [])
+    .map((a) => ({ ...a, type: attachmentType(a.mimeType, a.filename) }))
+    .filter((a): a is MailAttachment => a.type !== null && byteLength(a.content) <= MAX_ATTACHMENT_BYTES)
+    .slice(0, MAX_ATTACHMENTS);
+}
+
+/**
+ * Přílohy do R2 a do podkladů nabídky; relevance a čtení běží ve frontě – u ručního
+ * spuštění se tak nečeká v prohlížeči a u cronu se dávka nezdrží dlouhými rozbory.
+ */
+async function storeAttachments(
+  env: Env,
+  quoteId: number,
+  attachments: MailAttachment[],
+  link: { jobId: number | null; msgId: number } | null,
+): Promise<void> {
+  for (const [idx, att] of attachments.entries()) {
+    const data = toArrayBuffer(att.content);
+    const filename = (att.filename || `priloha-${idx + 1}`).replace(/[^\w.\-áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ ]/g, '_');
+    const key = `prilohy/${quoteId}/${crypto.randomUUID()}-${filename}`;
+    await env.BUCKET.put(key, data, { httpMetadata: { contentType: att.type } });
+    const fileId = await insertMailAttachment(env.DB, {
+      quoteId,
+      r2Key: key,
+      filename,
+      contentType: att.type,
+      size: data.byteLength,
+      jobId: link?.jobId ?? null,
+      messageId: link?.msgId ?? null,
+      at: nowIso(),
+    });
+    await queueAttachment(env, fileId, null, false);
+  }
+}
+
+function triageInput(
+  base: { fromEmail: string; fromName: string | null; subject: string },
+  attachments: MailAttachment[],
+  text: string,
+  reply: boolean,
+): string {
+  return `${reply ? 'Kontext: odpověď klienta v rozjeté zakázce (category "pokracovani").\n' : ''}Od: ${base.fromName ?? ''} <${base.fromEmail}>\nPředmět: ${base.subject}\nPřílohy: ${attachments.map((a) => a.filename).join(', ') || 'žádné'}\n\n--- TEXT E-MAILU ---\n${text}\n--- KONEC ---`;
+}
+
 export type InboxOutcome = 'nabidka' | 'dotaz' | 'odpoved' | 'ignorovano';
 
 export interface PollResult {
@@ -75,6 +126,7 @@ interface Extracted {
   thicknessCm?: unknown;
   lengthM?: unknown;
   technologies?: unknown;
+  replyLabel?: unknown;
 }
 
 function category(x: Extracted): 'poptavka' | 'pokracovani' | 'dotaz' | 'ostatni' {
@@ -289,20 +341,15 @@ export async function handleEmail(
 
   // Pokračování rozjeté zakázky (vlákno, číslo nabídky, odesílatel) – PŘED tříděním AI,
   // ať odpověď klienta nikdy nezaloží novou nabídku. Zpráva zůstává ve schránce.
+  const attachments = mailAttachments(parsed);
   const match = await matchInbound(env.DB, { fromEmail, subject, inReplyTo: mail.inReplyTo, references: mail.references });
-  if (match) return recordReply(env, inboxId, match, base, mail);
-
-  const text = (bodyText ?? '').slice(0, 8000);
-  const attachments = (parsed.attachments ?? [])
-    .map((a) => ({ ...a, type: attachmentType(a.mimeType, a.filename) }))
-    .filter((a): a is typeof a & { type: string } => a.type !== null && byteLength(a.content) <= MAX_ATTACHMENT_BYTES)
-    .slice(0, MAX_ATTACHMENTS);
+  if (match) return recordReply(env, inboxId, match, base, mail, attachments);
 
   const extracted = await runJson<Extracted>(env, {
     task: 'triage',
     prompt: 'triage',
     system: await getSystemPrompt(env, 'triage'),
-    user: `Od: ${fromName ?? ''} <${fromEmail}>\nPředmět: ${subject}\nPřílohy: ${attachments.map((a) => a.filename).join(', ') || 'žádné'}\n\n--- TEXT E-MAILU ---\n${text}\n--- KONEC ---`,
+    user: triageInput(base, attachments, (bodyText ?? '').slice(0, 8000), false),
   });
   const kind = category(extracted);
 
@@ -314,7 +361,10 @@ export async function handleEmail(
     const status = kind === 'dotaz' || continuation ? 'dotaz' : 'ignorovano';
     await finishRecord(env, inboxId, { ...base, status, extracted });
     // Do modelu zakázky jako vlákno bez zakázky (fronta „K zařazení“).
-    if (status === 'dotaz') await recordInbound(env, inboxId, null, null, base, mail, continuation ? 'odpoved' : 'dotaz', null);
+    if (status === 'dotaz') {
+      const label: ReplyLabel = continuation ? parseReplyLabel(extracted.replyLabel) : 'dotaz';
+      await recordInbound(env, inboxId, null, null, continuation ? { ...base, bodyText: replyText(bodyText) } : base, mail, continuation ? 'odpoved' : 'dotaz', null, null, label);
+    }
     return status;
   }
 
@@ -322,20 +372,8 @@ export async function handleEmail(
   const trace = currentTrace();
   if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
 
-  for (const [idx, att] of attachments.entries()) {
-    const data = toArrayBuffer(att.content);
-    const filename = (att.filename || `priloha-${idx + 1}`).replace(/[^\w.\-áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ ]/g, '_');
-    const key = `prilohy/${quoteId}/${crypto.randomUUID()}-${filename}`;
-    await env.BUCKET.put(key, data, { httpMetadata: { contentType: att.type } });
-    const res = await env.DB.prepare(
-      `INSERT INTO quote_files (quote_id, r2_key, filename, content_type, size, kind, analysis, created_at) VALUES (?, ?, ?, ?, ?, 'plan', NULL, ?)`,
-    )
-      .bind(quoteId, key, filename, att.type, data.byteLength, nowIso())
-      .run();
-    // Hodnocení a čtení běží ve frontě – u ručního spuštění se tak nečeká v prohlížeči
-    // a u cronu se dávka nezdrží dlouhými rozbory. Silný model čte jen relevantní.
-    await queueAttachment(env, Number(res.meta.last_row_id), null, false);
-  }
+  // Zakázka a zpráva vzniknou až v recordInbound, ten podklady k nim dopíše.
+  await storeAttachments(env, quoteId, attachments, null);
   // Bez příloh stačí text e-mailu – jestli má nabídka všechno, posoudí fronta.
   if (attachments.length === 0) {
     const job: Job = { type: 'autogen', quoteId };
@@ -367,8 +405,9 @@ async function recordInbound(
   kind: 'poptavka' | 'odpoved' | 'dotaz',
   rule: MatchRule | null,
   confidence: number | null = null,
-): Promise<void> {
-  await bestEffort(`e-mail ${kind}`, async () => {
+  aiLabel: ReplyLabel | null = null,
+): Promise<{ jobId: number | null; msgId: number } | null> {
+  return bestEffort(`e-mail ${kind}`, async () => {
     const jobId = knownJobId ?? (quoteId ? await ensureQuoteJob(env.DB, quoteId, 'system') : null);
     const received = base.receivedAt ? new Date(base.receivedAt) : null;
     const msgId = await recordMessage(env.DB, {
@@ -382,6 +421,7 @@ async function recordInbound(
       fromName: base.fromName,
       subject: base.subject,
       bodyText: base.bodyText,
+      aiLabel,
       matchRule: rule,
       matchConfidence: confidence ?? (rule === 'nova_poptavka' ? 1 : null),
       createdBy: 'system',
@@ -393,7 +433,31 @@ async function recordInbound(
         .bind(jobId, msgId, quoteId)
         .run();
     }
+    return { jobId, msgId };
   });
+}
+
+/** Štítek obsahu odpovědi tím samým tříděním jako nová pošta; selhání AI odpověď nezahodí. */
+async function labelReply(
+  env: Env,
+  base: { fromEmail: string; fromName: string | null; subject: string },
+  attachments: MailAttachment[],
+  text: string | null,
+  quoteId: number | null,
+): Promise<{ label: ReplyLabel; extracted: Extracted | null }> {
+  try {
+    const extracted = await runJson<Extracted>(env, {
+      task: 'triage',
+      prompt: 'triage',
+      system: await getSystemPrompt(env, 'triage'),
+      user: triageInput(base, attachments, (text ?? '').slice(0, 8000), true),
+      quoteId,
+    });
+    return { label: parseReplyLabel(extracted.replyLabel), extracted };
+  } catch (err) {
+    console.warn('Štítek odpovědi se nepodařilo určit:', err instanceof Error ? err.message : err);
+    return { label: 'jine', extracted: null };
+  }
 }
 
 async function recordReply(
@@ -402,11 +466,20 @@ async function recordReply(
   match: InboundMatch,
   base: { fromEmail: string; fromName: string | null; subject: string; receivedAt: string | null; bodyText: string | null },
   mail: MailHeaders,
+  attachments: MailAttachment[],
 ): Promise<'odpoved'> {
   const { quoteId } = match;
   if (quoteId) {
     const trace = currentTrace();
     if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
+  }
+  const text = replyText(base.bodyText);
+  const { label, extracted } = await labelReply(env, base, attachments, text, quoteId);
+  // Konverzace dostane jen vlastní text odpovědi, celý e-mail zůstává v inbox_messages.
+  const linked = await recordInbound(env, inboxId, quoteId, match.jobId, { ...base, bodyText: text }, mail, 'odpoved', match.rule, match.confidence, label);
+  // Podklad potřebuje nabídku (quote_files.quote_id); zakázka bez nabídky přílohy nepřevezme.
+  if (quoteId && attachments.length) await storeAttachments(env, quoteId, attachments, linked);
+  if (quoteId) {
     await logQuoteMessage(env, {
       quoteId,
       direction: 'in',
@@ -418,8 +491,7 @@ async function recordReply(
       createdBy: 'system',
     });
   }
-  await finishRecord(env, inboxId, { ...base, status: 'odpoved', quoteId });
-  await recordInbound(env, inboxId, quoteId, match.jobId, base, mail, 'odpoved', match.rule, match.confidence);
+  await finishRecord(env, inboxId, { ...base, status: 'odpoved', quoteId, extracted });
   return 'odpoved';
 }
 

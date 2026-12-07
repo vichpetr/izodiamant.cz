@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS messages (
   to_email TEXT,
   subject TEXT,
   body_text TEXT,
-  ai_label TEXT,                          -- doplneni | souhlas | odmitnuti | termin | dotaz | reklamace
+  ai_label TEXT,                          -- doplneni | dotaz | souhlas | odmitnuti | termin | reklamace | jine (src/lib/quotes/replies.ts)
   match_rule TEXT,                        -- které pravidlo zprávu přiřadilo (hlavicky | cislo_nabidky | odesilatel | ai | rucne)
   match_confidence REAL,
   status TEXT NOT NULL DEFAULT 'ok',      -- ok | error

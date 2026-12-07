@@ -41,12 +41,15 @@ const STEPS: { step: Step; label: string }[] = [
 
 export default function QuoteWizard({
   initialStep,
+  top,
   hints,
   step1,
   step2,
   step3,
 }: {
   initialStep: Step;
+  /** Nad kroky, viditelné ve všech krocích a s přístupem k průvodci (useWizard). */
+  top?: React.ReactNode;
   /** Krátký stav pod názvem kroku, např. „3 přílohy“, „verze 2“. */
   hints: Partial<Record<Step, string>>;
   step1: React.ReactNode;
@@ -95,6 +98,7 @@ export default function QuoteWizard({
 
   return (
     <WizardContext.Provider value={api}>
+      {top}
       <nav aria-label="Kroky nabídky" className="grid grid-cols-3 gap-2">
         {STEPS.map(({ step: s, label }) => (
           <button

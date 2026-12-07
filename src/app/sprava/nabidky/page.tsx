@@ -26,6 +26,7 @@ import {
   type QuoteItem,
 } from '@/lib/quotes/model';
 import { regionName } from '@/lib/quotes/pricing';
+import { listReplies } from '@/lib/quotes/replies';
 import SpravaNav from '../SpravaNav';
 import {
   createQuoteAction,
@@ -62,6 +63,7 @@ import {
 } from './actions';
 import AttachmentsPanel from './AttachmentsPanel';
 import EmailPanel from './EmailPanel';
+import RepliesPanel from './RepliesPanel';
 import InboxPanel from './InboxPanel';
 import NewQuoteModal from './NewQuoteModal';
 import NextStepCard from './NextStepCard';
@@ -234,6 +236,8 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
         .first<{ stage: string; realized_at: string | null; review_status: string | null; next_step: string | null; next_step_at: string | null; lost_reason: string | null }>()
         .catch(() => null)
     : null;
+  const db = getDB();
+  const replies = quote.job_id && db ? await listReplies(db, quote.job_id).catch(() => []) : [];
   const missing = parseJsonArray(quote.missing);
   const latest = versions[0] ?? null;
   // Změnily se údaje od poslední verze? (Verze 1 převzatá z doby před verzováním nemá otisk.)
@@ -307,6 +311,11 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
 
       <QuoteWizard
         initialStep={initialStep}
+        top={
+          quote.job_id && (
+            <RepliesPanel jobId={quote.job_id} stage={job?.stage ?? null} replies={replies} acceptAction={acceptJobAction} stageAction={changeStageAction} />
+          )
+        }
         hints={{
           1: `${source ? 'e-mail · ' : ''}${plural(files.length, 'příloha', 'přílohy', 'příloh')}`,
           2: items.length ? `${plural(items.length, 'položka', 'položky', 'položek')}${missing.length ? ` · chybí ${missing.length}` : ''}` : 'bez položek',
