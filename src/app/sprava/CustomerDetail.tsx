@@ -4,6 +4,7 @@
 // „Zakázka / poznámka" (v tabulce se sloupec kvůli místu neukazuje).
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Customer } from '@/lib/db';
 import { Icons } from '@/components/Icons';
 
@@ -50,7 +51,8 @@ export default function CustomerDetail({ customer: c }: { customer: Customer }) 
         <Icons.Info className="w-5 h-5" />
       </button>
 
-      {open && (
+      {/* Portál do <body>: buňka akcí je sticky (vlastní vrstva), modal by jinak zůstal pod dalšími řádky. */}
+      {open && createPortal(
         <div className="fixed inset-0 z-[110] flex items-start justify-center bg-black/50 p-4 overflow-auto" onClick={() => setOpen(false)} role="presentation">
           <div
             className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 sm:p-8 my-8"
@@ -80,7 +82,8 @@ export default function CustomerDetail({ customer: c }: { customer: Customer }) 
               </Row>
             </dl>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
