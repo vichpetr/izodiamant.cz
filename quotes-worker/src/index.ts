@@ -15,7 +15,7 @@ import { pollInbox } from './inbox';
 import { autoSendReviews, suggestSalutation } from './reviews';
 import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
-import { bestEffort, ensureQuoteJob, recordMessage } from '../../src/lib/quotes/jobs';
+import { bestEffort, ensureQuoteJob, markQuoteSent, recordMessage } from '../../src/lib/quotes/jobs';
 import { pdfToImages } from './plans';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -348,6 +348,7 @@ async function recordOutbound(
       bodyText: mail.text ?? null,
       createdBy: admin,
     });
+    if (kind === 'nabidka') await markQuoteSent(env.DB, quoteId, jobId, admin);
   });
 }
 

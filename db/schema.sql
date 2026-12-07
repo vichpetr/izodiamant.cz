@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   site_address TEXT,
   city TEXT,
   region TEXT,
-  stage TEXT NOT NULL DEFAULT 'poptavka', -- poptavka | podklady | nabidka | odeslano | prijato | realizace | hotovo | hodnoceni | odmitnuto | dotaz
+  stage TEXT NOT NULL DEFAULT 'poptavka', -- kódy, popisky a povolené přechody: src/lib/quotes/pipeline.ts
   value_czk INTEGER,
   realized_at TEXT,
   review_status TEXT,                     -- nevyzadano | vyzadano | kliknuto | napsano | odmitl | reklamace

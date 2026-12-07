@@ -15,9 +15,10 @@ function load(path, modules = {}) {
   return context.exports;
 }
 
-const jobs = load('src/lib/quotes/jobs.ts');
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const calculator = JSON.parse(readFileSync('src/data/calculator.json', 'utf8'));
-const { applyAttribution, calculatorSpec, createWebQuote, recentWebJob, sanitizeAttribution } = load('src/lib/quotes/webLead.ts', {
+const { applyAttribution, calculatorSpec, createWebQuote, recentWebJob, sanitizeAttribution } = load('src/lib/quotes/webLead.ts', { './pipeline': pipeline,
   './jobs': jobs,
   '../../data/calculator.json': { __esModule: true, default: calculator },
 });

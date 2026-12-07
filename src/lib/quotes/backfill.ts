@@ -4,6 +4,7 @@
 // Sdílí web i quotes-worker – relativní importy, žádné `@/` aliasy.
 
 import { createJob, recordMessage, type JobStage, type MessageKind } from './jobs';
+import { transitionStage } from './pipeline';
 
 export interface BackfillDb {
   prepare(query: string): {
@@ -252,14 +253,14 @@ async function steps(db: BackfillDb, actor: string, out: BackfillCounts, checkpo
   for (const c of realized) {
     checkpoint();
     const job = await db
-      .prepare('SELECT id FROM jobs WHERE customer_id = ? ORDER BY created_at DESC, id DESC LIMIT 1')
+      .prepare('SELECT id, updated_at FROM jobs WHERE customer_id = ? ORDER BY created_at DESC, id DESC LIMIT 1')
       .bind(c.id)
-      .first<{ id: number }>();
+      .first<{ id: number; updated_at: string }>();
     if (!job) continue;
-    await db.prepare(`UPDATE jobs SET stage = 'hotovo', realized_at = ?, updated_at = max(updated_at, ?) WHERE id = ?`).bind(c.realized_at, c.realized_at, job.id).run();
+    await transitionStage(db, job.id, 'hotovo', { actor, at: now, force: true, event: { source: 'backfill' } });
     await db
-      .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(job.id, 'stage', JSON.stringify({ to: 'hotovo', source: 'backfill' }), actor, now)
+      .prepare('UPDATE jobs SET realized_at = ?, updated_at = max(?, ?) WHERE id = ?')
+      .bind(c.realized_at, job.updated_at, c.realized_at, job.id)
       .run();
     out.realizovaneZakazky++;
   }

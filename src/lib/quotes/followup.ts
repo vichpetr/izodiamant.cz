@@ -3,6 +3,7 @@
 // i quotes-worker (odeslání připomínky) – relativní importy, žádné `@/` aliasy.
 
 import { logEvent, type JobsDb } from './jobs';
+import { ACTIVE_STAGES, LOST_STAGE, REALIZED_STAGES, isLostReason, transitionStage } from './pipeline';
 
 /** Dny bez reakce, po kterých se navrhne další krok. */
 export const FOLLOW_UP_DAYS = {
@@ -82,7 +83,7 @@ const maxIso = (...values: (string | null | undefined)[]) =>
   values.filter((v): v is string => Boolean(v)).reduce((a, b) => (b > a ? b : a), '');
 
 /** Zakázky v těchto stavech už nikdo nepřipomíná (rozhodnuto nebo se realizuje). */
-const CLOSED_STAGES = ['prijato', 'realizace', 'hotovo', 'hodnoceni', 'odmitnuto'];
+const CLOSED_STAGES: readonly string[] = ['prijato', 'realizace', ...REALIZED_STAGES, LOST_STAGE];
 
 function parseList(raw: string | null): string[] {
   try {
@@ -177,6 +178,8 @@ export interface NextStep {
   quoteId: number | null;
 }
 
+const DONE_STAGES = [...REALIZED_STAGES, LOST_STAGE];
+
 export async function dueNextSteps(db: FollowUpDb, now = new Date()): Promise<NextStep[]> {
   const { results } = await db
     .prepare(
@@ -184,10 +187,10 @@ export async function dueNextSteps(db: FollowUpDb, now = new Date()): Promise<Ne
               (SELECT max(id) FROM quotes WHERE job_id = j.id) AS quoteId
          FROM jobs j LEFT JOIN customers c ON c.id = j.customer_id
         WHERE j.next_step IS NOT NULL AND trim(j.next_step) != '' AND j.next_step_at IS NOT NULL AND j.next_step_at <= ?
-          AND j.stage NOT IN ('odmitnuto', 'hotovo')
+          AND j.stage NOT IN (${DONE_STAGES.map(() => '?').join(',')})
         ORDER BY j.next_step_at`,
     )
-    .bind(now.toISOString())
+    .bind(now.toISOString(), ...DONE_STAGES)
     .all<NextStep>();
   return results;
 }
@@ -211,10 +214,10 @@ export async function snoozeJob(db: JobsDb, jobId: number, actor: string | null,
   return until;
 }
 
-/** Nabídka i zakázka jako ztracená, s důvodem (do metrik trychtýře). */
+/** Nabídka i zakázka jako ztracená, s důvodem z `LOST_REASONS` (do metrik trychtýře). */
 export async function markLost(db: JobsDb, quoteId: number, reason: string, actor: string | null, now = new Date()): Promise<void> {
+  if (!isLostReason(reason)) throw new Error('Vyberte důvod ztráty.');
   const at = now.toISOString();
-  const why = reason.trim().slice(0, 300) || 'bez reakce klienta';
   await db.prepare(`UPDATE quotes SET status = 'odmitnuto', updated_at = ? WHERE id = ?`).bind(at, quoteId).run();
   const q = await db.prepare('SELECT job_id FROM quotes WHERE id = ?').bind(quoteId).first<{ job_id: number | null }>();
   if (!q?.job_id) return;
@@ -224,9 +227,5 @@ export async function markLost(db: JobsDb, quoteId: number, reason: string, acto
     .bind(q.job_id, quoteId)
     .first<{ id: number }>();
   if (other) return;
-  await db
-    .prepare(`UPDATE jobs SET stage = 'odmitnuto', lost_reason = ?, next_step = NULL, next_step_at = NULL, updated_at = ? WHERE id = ?`)
-    .bind(why, at, q.job_id)
-    .run();
-  await logEvent(db, q.job_id, 'stage', { to: 'odmitnuto', reason: why, quoteId }, actor, at);
+  await transitionStage(db, q.job_id, LOST_STAGE, { actor, reason, at, onlyFrom: ACTIVE_STAGES, event: { quoteId } });
 }
