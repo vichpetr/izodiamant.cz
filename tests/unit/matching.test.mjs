@@ -16,7 +16,8 @@ function load(path, modules = {}) {
 }
 
 const contact = load('src/lib/quotes/contact.ts');
-const jobs = load('src/lib/quotes/jobs.ts');
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const { assignInboxMessage, isReplySubject, matchInbound } = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs });
 
 function freshDb() {

@@ -16,8 +16,9 @@ function load(path, modules = {}) {
   return context.exports;
 }
 
-const jobs = load('src/lib/quotes/jobs.ts');
-const { backfillPreview, runBackfill, stageOfQuote } = load('src/lib/quotes/backfill.ts', { './jobs': jobs });
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
+const { backfillPreview, runBackfill, stageOfQuote } = load('src/lib/quotes/backfill.ts', { './pipeline': pipeline, './jobs': jobs });
 
 function freshDb() {
   const raw = new DatabaseSync(':memory:');

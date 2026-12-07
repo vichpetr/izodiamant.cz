@@ -28,6 +28,7 @@ import {
   createQuoteAction,
   deleteQuoteAction,
   acceptJobAction,
+  changeStageAction,
   draftEmailAction,
   followUpDraftAction,
   realizeJobAction,
@@ -279,6 +280,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
           realizedAt={job?.realized_at ?? null}
           reviewStatus={job?.review_status ?? null}
           acceptAction={acceptJobAction}
+          stageAction={changeStageAction}
           realizeAction={realizeJobAction}
         />
       )}

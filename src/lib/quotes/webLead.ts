@@ -3,7 +3,8 @@
 // relativní importy, žádné `@/` aliasy.
 
 import calculatorData from '../../data/calculator.json';
-import { logEvent, type JobsDb } from './jobs';
+import type { JobsDb } from './jobs';
+import { transitionStage } from './pipeline';
 import type { QuoteItem, TechnologyId } from './model';
 
 export interface Attribution {
@@ -160,7 +161,6 @@ export async function createWebQuote(db: JobsDb, jobId: number, draft: WebQuoteD
       .run();
   }
   await db.prepare('UPDATE quotes SET job_id = ? WHERE id = ?').bind(jobId, quoteId).run();
-  await db.prepare(`UPDATE jobs SET stage = 'nabidka', updated_at = ? WHERE id = ? AND stage = 'poptavka'`).bind(now, jobId).run();
-  await logEvent(db, jobId, 'stage', { to: 'nabidka', quoteId }, 'system', now);
+  await transitionStage(db, jobId, 'nabidka', { actor: 'system', at: now, onlyFrom: ['poptavka'], event: { quoteId } });
   return quoteId;
 }

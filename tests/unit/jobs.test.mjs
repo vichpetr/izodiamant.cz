@@ -7,12 +7,17 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-const source = ts.transpileModule(readFileSync('src/lib/quotes/jobs.ts', 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const context = { exports: {}, console: { warn() {} }, Date, JSON, Number, Set };
-vm.runInNewContext(source, context);
-const { bestEffort, createJob, ensureQuoteJob, openJobOf, recordMessage, referenceIds, subjectNorm } = context.exports;
+function load(path, modules = {}) {
+  const source = ts.transpileModule(readFileSync(path, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Date, JSON, Number, Set };
+  vm.runInNewContext(source, context);
+  return context.exports;
+}
+
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const { bestEffort, createJob, ensureQuoteJob, openJobOf, recordMessage, referenceIds, subjectNorm } = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 
 function freshDb() {
   const raw = new DatabaseSync(':memory:');

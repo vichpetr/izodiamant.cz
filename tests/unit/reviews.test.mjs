@@ -15,9 +15,10 @@ function load(path, modules = {}) {
   return context.exports;
 }
 
-const jobs = load('src/lib/quotes/jobs.ts');
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const model = { QUOTE_AUTHOR: { name: 'Václav Ropek', company: 'IZODIAMANT – sanace zdiva' } };
-const reviews = load('src/lib/quotes/reviews.ts', { './jobs': jobs, './model': model });
+const reviews = load('src/lib/quotes/reviews.ts', { './pipeline': pipeline, './jobs': jobs, './model': model });
 const { acceptJob, confirmRealization, dueReviewRequests, realizationJobFor, recordReviewRequest, reviewEmail, reviewThreadAnchor, setReviewStatus } = reviews;
 
 function freshDb() {

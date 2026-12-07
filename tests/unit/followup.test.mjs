@@ -15,8 +15,9 @@ function load(path, modules = {}) {
   return context.exports;
 }
 
-const jobs = load('src/lib/quotes/jobs.ts');
-const { dueFollowUps, dueNextSteps, markLost, setNextStep, snoozeJob } = load('src/lib/quotes/followup.ts', { './jobs': jobs });
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
+const { dueFollowUps, dueNextSteps, markLost, setNextStep, snoozeJob } = load('src/lib/quotes/followup.ts', { './pipeline': pipeline, './jobs': jobs });
 
 function freshDb() {
   const raw = new DatabaseSync(':memory:');
@@ -134,15 +135,19 @@ test('markLost: nabídka i zakázka ztracené s důvodem, jen když zakázka nem
   const { quote, job, c } = setup(raw, { status: 'odeslano', created: daysAgo(30) });
   const other = ins(raw, `INSERT INTO quotes (customer_id, client_name, status, job_id, created_at, updated_at) VALUES (?, 'Anna', 'ceka_na_udaje', ?, ?, ?)`, c, job, daysAgo(1), daysAgo(1));
 
-  await markLost(db, quote, '  ', 'admin@x.cz', NOW);
+  await assert.rejects(markLost(db, quote, '  ', 'admin@x.cz', NOW), /důvod/);
+  await assert.rejects(markLost(db, quote, 'jiná firma', 'admin@x.cz', NOW), /důvod/);
+  assert.equal(raw.prepare('SELECT status FROM quotes WHERE id = ?').get(quote).status, 'odeslano', 'bez důvodu se nic nezmění');
+
+  await markLost(db, quote, 'bez_odpovedi', 'admin@x.cz', NOW);
   assert.equal(raw.prepare('SELECT status FROM quotes WHERE id = ?').get(quote).status, 'odmitnuto');
   assert.equal(raw.prepare('SELECT stage FROM jobs WHERE id = ?').get(job).stage, 'nabidka');
 
-  await markLost(db, other, 'jiná firma', 'admin@x.cz', NOW);
+  await markLost(db, other, 'konkurence', 'admin@x.cz', NOW);
   const j = raw.prepare('SELECT stage, lost_reason FROM jobs WHERE id = ?').get(job);
-  assert.deepEqual({ ...j }, { stage: 'odmitnuto', lost_reason: 'jiná firma' });
-  const ev = raw.prepare(`SELECT payload FROM job_events WHERE job_id = ? AND type = 'stage'`).get(job);
-  assert.equal(JSON.parse(ev.payload).reason, 'jiná firma');
+  assert.deepEqual({ ...j }, { stage: 'odmitnuto', lost_reason: 'konkurence' });
+  const ev = JSON.parse(raw.prepare(`SELECT payload FROM job_events WHERE job_id = ? AND type = 'stage'`).get(job).payload);
+  assert.deepEqual({ from: ev.from, to: ev.to, reason: ev.reason }, { from: 'nabidka', to: 'odmitnuto', reason: 'konkurence' });
   assert.equal((await dueFollowUps(db, NOW)).length, 0);
 });
 

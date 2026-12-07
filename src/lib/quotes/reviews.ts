@@ -1,11 +1,12 @@
 // Realizace a prosba o hodnocení (crm/realizace-a-hodnoceni). Zakázka jde Přijato →
-// Naplánováno (stage 'realizace' s termínem v dalším kroku) → Realizováno ('hotovo').
-// Po realizaci se klientovi pošle poděkování s prosbou o hodnocení, po 6 dnech nanejvýš
+// Naplánováno (stage 'realizace' s termínem v dalším kroku) → Realizováno ('hotovo') →
+// Hodnocení vyžádáno ('hodnoceni', viz pipeline.ts). Po realizaci se klientovi pošle poděkování s prosbou o hodnocení, po 6 dnech nanejvýš
 // jedna připomínka. Sdílí web (panel „Dnes udělat“) i quotes-worker (automatické
 // odesílání, když ho admin zapne) – relativní importy, žádné `@/` aliasy.
 
 import type { FollowUpDb } from './followup';
 import { createJob, logEvent, recordMessage, type JobsDb } from './jobs';
+import { REALIZED_STAGES, jobStage, transitionStage } from './pipeline';
 import { QUOTE_AUTHOR } from './model';
 
 export const REVIEW_REMINDER_DAYS = 6;
@@ -43,23 +44,32 @@ const nowIso = () => new Date().toISOString();
 export async function acceptJob(db: JobsDb, jobId: number, plannedAt: string | null, actor: string | null, now = new Date()): Promise<void> {
   const at = now.toISOString();
   const stage = plannedAt ? 'realizace' : 'prijato';
-  await db
-    .prepare(
-      `UPDATE jobs SET stage = ?, next_step = CASE WHEN ? IS NULL THEN next_step ELSE ? END,
-              next_step_at = CASE WHEN ? IS NULL THEN next_step_at ELSE ? END, updated_at = ? WHERE id = ?`,
-    )
-    .bind(stage, plannedAt, REALIZATION_STEP, plannedAt, plannedAt, at, jobId)
-    .run();
+  await transitionStage(db, jobId, stage, { actor, at, event: { plannedAt } });
+  if (plannedAt) {
+    await db.prepare('UPDATE jobs SET next_step = ?, next_step_at = ?, updated_at = ? WHERE id = ?').bind(REALIZATION_STEP, plannedAt, at, jobId).run();
+  } else {
+    // Zrušené plánování: termín realizace v dalším kroku by jinak dál visel v „Dnes udělat“.
+    await db
+      .prepare('UPDATE jobs SET next_step = NULL, next_step_at = NULL WHERE id = ? AND next_step = ?')
+      .bind(jobId, REALIZATION_STEP)
+      .run();
+  }
   await acceptLatestQuote(db, jobId, at);
-  await logEvent(db, jobId, 'stage', { to: stage, plannedAt }, actor, at);
 }
 
-/** Realizace proběhla: zakázka hotová, čeká na poděkování s prosbou o hodnocení. */
+/**
+ * Realizace proběhla: zakázka hotová, čeká na poděkování s prosbou o hodnocení.
+ * U už realizované zakázky se jen opraví datum.
+ */
 export async function confirmRealization(db: JobsDb, jobId: number, date: string, actor: string | null, now = new Date()): Promise<void> {
   const at = now.toISOString();
+  const from = await jobStage(db, jobId);
+  if (!from || !(REALIZED_STAGES as readonly string[]).includes(from)) {
+    await transitionStage(db, jobId, 'hotovo', { actor, at, event: { realizedAt: date } });
+  }
   await db
     .prepare(
-      `UPDATE jobs SET stage = 'hotovo', realized_at = ?, review_status = coalesce(review_status, 'nevyzadano'),
+      `UPDATE jobs SET realized_at = ?, review_status = coalesce(review_status, 'nevyzadano'),
               next_step = CASE WHEN next_step = ? THEN NULL ELSE next_step END,
               next_step_at = CASE WHEN next_step = ? THEN NULL ELSE next_step_at END, updated_at = ? WHERE id = ?`,
     )
@@ -71,19 +81,19 @@ export async function confirmRealization(db: JobsDb, jobId: number, date: string
     .prepare('UPDATE customers SET realized_at = ? WHERE id = (SELECT customer_id FROM jobs WHERE id = ?)')
     .bind(date, jobId)
     .run();
-  await logEvent(db, jobId, 'stage', { to: 'hotovo', realizedAt: date }, actor, at);
 }
 
 /**
  * Zakázka, ke které patří realizace zadaná u kontaktu (seznam Zákazníci):
- * naplánovaná, přijatá, už hotová, jinak nejnovější neztracená. Když kontakt
+ * naplánovaná, přijatá, už realizovaná (s datem), jinak nejnovější otevřená. Když kontakt
  * žádnou nemá, založí se hotová ruční zakázka.
  */
 export async function realizationJobFor(db: JobsDb, customerId: number, actor: string | null): Promise<number> {
   const row = await db
     .prepare(
-      `SELECT id FROM jobs WHERE customer_id = ? AND stage <> 'odmitnuto'
-        ORDER BY CASE stage WHEN 'realizace' THEN 0 WHEN 'prijato' THEN 1 WHEN 'hotovo' THEN 2 ELSE 3 END,
+      `SELECT id FROM jobs WHERE customer_id = ? AND stage NOT IN ('odmitnuto', 'dotaz')
+          AND (stage NOT IN ('hotovo', 'hodnoceni', 'uzavreno') OR realized_at IS NOT NULL)
+        ORDER BY CASE stage WHEN 'realizace' THEN 0 WHEN 'prijato' THEN 1 WHEN 'hotovo' THEN 2 WHEN 'hodnoceni' THEN 2 WHEN 'uzavreno' THEN 2 ELSE 3 END,
                  coalesce(realized_at, '') DESC, updated_at DESC, id DESC LIMIT 1`,
     )
     .bind(customerId)
@@ -183,9 +193,9 @@ export async function dueReviewRequests(db: FollowUpDb, now = new Date()): Promi
                    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.job_id = j.id AND m.kind = 'podekovani' AND m.message_id = email_log.resend_id))) AS sent,
               (SELECT max(created_at) FROM messages WHERE job_id = j.id AND direction = 'in' AND status = 'ok') AS lastIn
          FROM jobs j JOIN customers c ON c.id = j.customer_id
-        WHERE j.stage = 'hotovo' AND j.realized_at IS NOT NULL AND c.merged_into_id IS NULL
+        WHERE j.stage IN ('hotovo', 'hodnoceni') AND j.realized_at IS NOT NULL AND c.merged_into_id IS NULL
           -- Jeden kontakt = jedno poděkování: rozhoduje jeho poslední realizovaná zakázka.
-          AND NOT EXISTS (SELECT 1 FROM jobs j2 WHERE j2.customer_id = j.customer_id AND j2.stage = 'hotovo' AND j2.realized_at IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM jobs j2 WHERE j2.customer_id = j.customer_id AND j2.stage IN ('hotovo', 'hodnoceni', 'uzavreno') AND j2.realized_at IS NOT NULL
                            AND (j2.realized_at > j.realized_at OR (j2.realized_at = j.realized_at AND j2.id > j.id)))`,
     )
     .bind()
@@ -240,6 +250,7 @@ export async function recordReviewRequest(
     .run();
   await db.prepare(`UPDATE jobs SET review_status = 'vyzadano' WHERE id = ? AND coalesce(review_status, 'nevyzadano') IN ('nevyzadano', 'vyzadano')`).bind(input.jobId).run();
   await logEvent(db, input.jobId, 'review', { status: 'vyzadano', attempt: input.attempt }, input.actor, at);
+  await transitionStage(db, input.jobId, 'hodnoceni', { actor: input.actor, at, onlyFrom: ['hotovo'] });
 }
 
 // ─── Text e-mailu ───────────────────────────────────────────────────────────

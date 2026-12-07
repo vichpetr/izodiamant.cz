@@ -3,21 +3,24 @@
 // zápis sem je best-effort: chyba se zaloguje a původní tok (poptávka, nabídka, e-mail)
 // pokračuje. Sdílí web i quotes-worker – relativní importy, žádné `@/` aliasy.
 
+import { ACTIVE_STAGES, logEvent, transitionStage, type JobStage } from './pipeline';
+
+export { logEvent, type JobStage };
+
 export interface JobsDb {
   prepare(query: string): {
     bind(...values: unknown[]): {
       first<T = Record<string, unknown>>(): Promise<T | null>;
-      run(): Promise<{ meta: { last_row_id?: number | null } }>;
+      run(): Promise<{ meta: { last_row_id?: number | null; changes?: number } }>;
     };
   };
 }
 
-export type JobStage = 'poptavka' | 'nabidka' | 'odeslano' | 'prijato' | 'realizace' | 'odmitnuto' | 'hotovo';
 export type MessageKind = 'poptavka' | 'odpoved' | 'dotaz' | 'nabidka' | 'koncept' | 'podekovani' | 'pripominka';
 export type MatchRule = 'web' | 'nova_poptavka' | 'hlavicky' | 'odesilatel' | 'nabidka' | 'rucne';
 
-/** Stavy, ve kterých zakázka ještě „žije“ – nová poptávka téhož člověka se k ní připojí. */
-const OPEN_STAGES = ['poptavka', 'podklady', 'nabidka', 'odeslano', 'prijato', 'realizace'];
+/** Nová poptávka téhož člověka se připojí k zakázce, která ještě „žije“. */
+const OPEN_STAGES = ACTIVE_STAGES;
 const OPEN_DAYS = 90;
 
 const nowIso = () => new Date().toISOString();
@@ -49,13 +52,6 @@ async function insertId(db: JobsDb, sql: string, values: unknown[]): Promise<num
   const id = Number(res.meta.last_row_id);
   if (!Number.isFinite(id) || id <= 0) throw new Error('INSERT nevrátil id');
   return id;
-}
-
-export async function logEvent(db: JobsDb, jobId: number, type: string, payload: unknown, actor: string | null, at?: string | null): Promise<void> {
-  await db
-    .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(jobId, type, JSON.stringify(payload), actor, at || nowIso())
-    .run();
 }
 
 export async function createJob(
@@ -125,8 +121,7 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
 
   let jobId = quote.customer_id ? await openJobOf(db, quote.customer_id, { withoutQuote: true }) : null;
   if (jobId) {
-    await db.prepare(`UPDATE jobs SET stage = 'nabidka', updated_at = ? WHERE id = ? AND stage = 'poptavka'`).bind(nowIso(), jobId).run();
-    await logEvent(db, jobId, 'stage', { to: 'nabidka', quoteId }, createdBy);
+    await transitionStage(db, jobId, 'nabidka', { actor: createdBy, onlyFrom: ['poptavka'], event: { quoteId } });
   } else {
     jobId = await createJob(db, {
       customerId: quote.customer_id,
@@ -141,6 +136,14 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
   }
   await db.prepare('UPDATE quotes SET job_id = ? WHERE id = ? AND job_id IS NULL').bind(jobId, quoteId).run();
   return jobId;
+}
+
+/** Stavy před odesláním nabídky; skutečné odeslání z nich vždy vede do Nabídka odeslána. */
+export const SENDABLE_STAGES = ['poptavka', 'podklady', 'nabidka', 'jednani'] as const;
+
+/** Nabídka odešla klientovi: zakázka → Nabídka odeslána (připomínky počítá followup.ts z odeslání). */
+export async function markQuoteSent(db: JobsDb, quoteId: number, jobId: number, actor: string | null): Promise<void> {
+  await transitionStage(db, jobId, 'odeslano', { actor, onlyFrom: SENDABLE_STAGES, event: { quoteId } });
 }
 
 /**

@@ -35,6 +35,7 @@ import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
 import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
 import { assignInboxMessage } from '@/lib/quotes/matching';
+import { STAGES_WITH_OWN_ACTION, STAGE_LABELS, isStage, transitionStage } from '@/lib/quotes/pipeline';
 import { REVIEWS_AUTO_KEY, acceptJob, confirmRealization, sendReviewRequest, setReviewStatus, type ReviewStatus } from '@/lib/quotes/reviews';
 import { isMailerAvailable, sendWebMail } from '@/lib/mailer';
 import { reviewUrls } from '@/lib/thankYouEmail';
@@ -605,6 +606,23 @@ export async function setNextStepAction(_prev: ActionState, formData: FormData):
     await setNextStep(db, jobId(formData), step || null, step ? new Date(`${date}T06:00:00Z`).toISOString() : null, admin);
     revalidatePath(PATH);
     return { ok: true, message: step ? 'Další krok uložen.' : 'Další krok odškrtnut.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Ruční změna stavu zakázky; povolené přechody a důvod u Ztraceno hlídá pipeline. */
+export async function changeStageAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const stage = String(formData.get('stage') ?? '');
+    if (!isStage(stage)) return { ok: false, message: 'Vyberte stav.' };
+    if (STAGES_WITH_OWN_ACTION.includes(stage)) return { ok: false, message: `Pro stav „${STAGE_LABELS[stage]}“ použijte jeho tlačítko.` };
+    await transitionStage(db, jobId(formData), stage, { actor: admin, reason: text(formData, 'lost_reason', 40) });
+    revalidatePath(PATH);
+    return { ok: true, message: `Stav zakázky: ${STAGE_LABELS[stage]}.` };
   } catch (err) {
     return fail(err);
   }

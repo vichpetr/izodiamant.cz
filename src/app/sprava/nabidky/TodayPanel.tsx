@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { FOLLOW_UP_LABELS, type FollowUp, type NextStep } from '@/lib/quotes/followup';
+import { LOST_REASONS } from '@/lib/quotes/pipeline';
 import { DEFAULT_SALUTATION, REALIZATION_STEP, REVIEW_SITES, REVIEW_URLS, normalizeSalutation, reviewEmail, shortUrl, type ReviewRequest } from '@/lib/quotes/reviews';
 import { toast } from '../toast';
 import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, primarySmall } from './ui';
@@ -218,7 +219,14 @@ function FollowUpRow({
       {losing && (
         <form onSubmit={submitWithoutReset(lostFormAction)} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="id" value={item.quoteId} />
-          <input name="reason" placeholder="Důvod (např. bez reakce, cena, jiná firma)" defaultValue={item.kind === 'ztraceno' ? 'bez reakce klienta' : ''} className={`${inputCls} flex-1 min-w-[14rem] !py-1.5 text-sm`} maxLength={300} />
+          <select name="reason" required aria-label="Důvod ztráty" defaultValue={item.kind === 'ztraceno' ? 'bez_odpovedi' : ''} className={`${inputCls} !w-auto !py-1.5 text-sm`}>
+            <option value="">Důvod ztráty…</option>
+            {Object.entries(LOST_REASONS).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
           <button type="submit" disabled={markingLost} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-red-100 text-red-800 hover:bg-red-200 disabled:opacity-50">
             Označit jako ztracené
           </button>
