@@ -28,7 +28,7 @@ Cílová skupina dotazů:
 | Dotaz | Zobr. / prokl. / poz. | Kdo ho dnes obsluhuje (odvozeno) |
 |---|---|---|
 | podřezání kamenného zdiva | 334 / 3 / 14,9 | `/clanky/podrezani-kamenneho-zdiva` |
-| izolace vlhkého zdiva diamantovým lanem | 178 / 0 / 33,2 | homepage nebo články, žádná stránka nedrží top 30 |
+| izolace vlhkého zdiva diamantovým lanem | 178 / 0 / 33,2 | pravděpodobně homepage nebo články (export nemá dimenzi dotaz × stránka) |
 | podřezání betonu | 147 / 0 / 6,4 | `/clanky/podrezani-betonu` |
 | podřezání smíšeného zdiva | 84 / 0 / 7,9 | `/clanky/podrezani-kamenneho-zdiva` |
 | podřezání zdiva diamantovým lanem | 61 / 0 / 8,7 | homepage nebo články |
@@ -54,7 +54,7 @@ Cena se pořád bere z `calculator.json` přes `minPriceLabel()`. Z titulku vypa
 | podřezání zdiva řetězovou pilou | 33 / 0 / 8,8 | homepage nebo `/clanky/lano-vs-retezova-pila` |
 | pila na podrezani domu | 13 / 0 / 10,8 | homepage nebo `/clanky/jak-probiha-podrezani-domu` |
 
-Obecné dotazy bez metody, které připadají v úvahu pro pilu i lano: „podřezání zdiva“ 283 / 1 / 22,4, „podřezání vlhkého zdiva“ 138 / 1 / 20,3, „izolace vlhkého zdiva podřezáním“ 125 / 0 / 26,9, „podřezávání zdiva“ 62 / 0 / 10,6. Ty dnes obsluhuje homepage a `/clanky/jak-probiha-podrezani-domu` a služební stránka je sama nezíská. Cílem jsou dotazy s metodou v názvu.
+Obecné dotazy bez metody, které připadají v úvahu pro pilu i lano: „podřezání zdiva“ 283 / 1 / 22,4, „podřezání vlhkého zdiva“ 138 / 1 / 20,3, „izolace vlhkého zdiva podřezáním“ 125 / 0 / 26,9, „podřezávání zdiva“ 62 / 0 / 10,5. Ty dnes obsluhuje homepage a `/clanky/jak-probiha-podrezani-domu` a služební stránka je sama nezíská. Cílem jsou dotazy s metodou v názvu.
 
 | | Před | Po |
 |---|---|---|
