@@ -329,3 +329,31 @@ test('kraj z AI doplní obec, kterou adresa neprozradí; PSČ v adrese má před
   await send(t, '<bez-obce@x.cz>');
   assert.equal(latest(t).region, null);
 });
+
+test('uložení nabídky drží štítek AI u nezměněného kraje a ruční změna ho ruší', async (ctx) => {
+  const t = setup(ctx);
+  const db = { prepare: t.db.prepare, batch: async (stmts) => { for (const s of stmts) await s.run(); } };
+  const quotesDb = load('src/lib/quotesDb.ts', {
+    './db': { getDB: () => db }, './quotes/calc': calc, './quotes/pricing': pricing, './quotes/jobs': jobs, './quotes/model': model,
+  });
+  Object.assign(t.extracted, { siteAddress: 'Zahradní 112', city: 'Borovnice u Potštejna', region: 'kralovehradecky' });
+  const inboxId = ins(t.raw, `INSERT INTO inbox_messages (mailbox, message_id, status, processed_at) VALUES ('info@izodiamant.cz', '<kraj@x.cz>', 'chyba', ?)`, now());
+  await inbox.handleEmail(t.env, { from: { name: 'Jan', address: 'jan@x.cz' }, subject: 'Poptávka', text: '32 m, 45 cm', headers: [], messageId: '<kraj@x.cz>', attachments: [], date: now() }, inboxId);
+  const quote = t.raw.prepare('SELECT * FROM quotes').get();
+  const items = t.raw.prepare('SELECT * FROM quote_items WHERE quote_id = ?').all(quote.id);
+  const fields = (region) => ({
+    client_name: quote.client_name, client_email: quote.client_email, client_phone: quote.client_phone, site_name: quote.site_name,
+    site_address: quote.site_address, city: quote.city, material: quote.material, thickness_cm: quote.thickness_cm, length_m: quote.length_m,
+    mode: quote.mode, transport_price: quote.transport_price, region, distance_km: quote.distance_km, transport_calc: quote.transport_calc,
+    intro: quote.intro, conditions: quote.conditions, note: quote.note,
+  });
+
+  let result = await quotesDb.saveQuote(quote.id, fields('kralovehradecky'), items);
+  assert.equal(result.aiFields.kept.region, 'e-mail');
+  assert.equal(result.aiFields.corrected.region, undefined);
+  assert.equal(JSON.parse(t.raw.prepare('SELECT field_sources FROM quotes').get().field_sources).region, 'e-mail');
+
+  result = await quotesDb.saveQuote(quote.id, fields('pardubicky'), items);
+  assert.equal(result.aiFields.corrected.region, 'e-mail');
+  assert.equal(JSON.parse(t.raw.prepare('SELECT field_sources FROM quotes').get().field_sources).region, undefined);
+});

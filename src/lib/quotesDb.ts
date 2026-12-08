@@ -144,7 +144,7 @@ export type QuoteFormFields = Pick<
 >;
 
 /** Pole formuláře, u kterých se eviduje, že je doplnila AI (štítek „z e-mailu“ apod.). */
-const SOURCED_FIELDS = ['client_name', 'client_phone', 'site_name', 'site_address', 'city', 'material', 'thickness_cm', 'length_m'] as const;
+const SOURCED_FIELDS = ['client_name', 'client_phone', 'site_name', 'site_address', 'city', 'region', 'material', 'thickness_cm', 'length_m'] as const;
 
 /**
  * Uloží formulář i položky najednou (D1 batch = jedna transakce). Stav se
