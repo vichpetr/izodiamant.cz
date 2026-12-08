@@ -249,7 +249,7 @@ test('platná stránka má noindex, všechny platformy bez podmínek a neprozraz
   const page = load('src/app/hodnoceni/[token]/page.tsx', {
     'react/jsx-runtime': jsxRuntime,
     'next/navigation': { notFound: () => { throw new Error('404'); } },
-    '@/lib/db': { getDB: () => db }, '@/lib/quotes/reviewLink': links,
+    '@/lib/db': { getDB: () => db }, '@/lib/quotes/reviewLink': links, '@/lib/quotes/reviews': reviews,
     '@/lib/seo': load('src/lib/seo.ts'),
   });
   const props = { params: Promise.resolve({ token }) };
@@ -260,6 +260,7 @@ test('platná stránka má noindex, všechny platformy bez podmínek a neprozraz
   assert.equal(meta.alternates.canonical, links.reviewLink(token));
   const html = renderToStaticMarkup(await page.default(props));
   for (const platform of ['google', 'firmy', 'facebook']) assert.ok(html.includes(`href="/hodnoceni/${token}/${platform}"`));
+  for (const logo of ['google.png', 'mapy.png', 'facebook.png']) assert.ok(html.includes(`src="/images/email/${logo}"`));
   for (const question of ['Co jsme pro vás dělali?', 'Jak probíhala spolupráce?', 'Doporučili byste nás?']) assert.ok(html.includes(question));
   assert.doesNotMatch(html, /Soukromá|spokojeni|sleva|<form|<script/);
   await assert.rejects(page.default({ params: Promise.resolve({ token: 'A'.repeat(43) }) }), /404/);
