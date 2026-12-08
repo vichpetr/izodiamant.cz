@@ -283,3 +283,25 @@ test('schéma přidá review_links k existujícím zakázkám bez ALTER a backfi
   raw.exec(schema);
   assert.equal(await links.ensureReviewToken(db, id), token);
 });
+
+
+test('karta hodnocení vytvoří odkaz automaticky i pro starší zakázku a při dalším zobrazení jej zachová', async () => {
+  const { raw, db } = freshDb();
+  const id = job(raw);
+  raw.prepare("UPDATE jobs SET stage = 'hotovo' WHERE id = ?").run(id);
+  const origin = 'https://preview.example.cz';
+  const card = load('src/app/sprava/nabidky/ReviewLinkCard.tsx', {
+    'react/jsx-runtime': jsxRuntime, '@/lib/db': { getDB: () => db },
+    '@/lib/quotes/reviewLink': links, '../siteOrigin': { siteOrigin: async () => origin },
+    './ui': { cardCls: '', headingCls: '' },
+  });
+  const html = renderToStaticMarkup(await card.default({ jobId: id }));
+  const token = raw.prepare('SELECT token FROM review_links WHERE job_id = ?').get(id).token;
+  assert.ok(html.includes(`href="${links.reviewLink(token, origin)}"`));
+  assert.ok(html.includes('Stejný odkaz je v děkovném e-mailu.'));
+  assert.doesNotMatch(html, /<button|<form|Vytvořit odkaz/);
+  assert.match(html, /focus-visible/);
+  assert.equal(renderToStaticMarkup(await card.default({ jobId: id })), html);
+  assert.equal(raw.prepare('SELECT count(*) AS n FROM review_links').get().n, 1);
+  raw.close();
+});

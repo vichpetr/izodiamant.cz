@@ -59,7 +59,7 @@ jobs:
         NEXT_PUBLIC_FIRMY_PROFILE_URL: https://www.firmy.cz/detail/13505805-izodiamant-nove-hrady-mokra-lhota.html
         NEXT_PUBLIC_REVIEWS_API_URL: https://izodiamant-reviews-api.vas-ucet.workers.dev
     - name: Run unit tests
-      run: node --test tests/unit/analytics.test.mjs tests/unit/contact.test.mjs tests/unit/jobs.test.mjs tests/unit/backfill.test.mjs tests/unit/merge.test.mjs tests/unit/matching.test.mjs tests/unit/webLead.test.mjs tests/unit/followup.test.mjs tests/unit/reviews.test.mjs tests/unit/pipeline.test.mjs tests/unit/review-summary.test.mjs tests/unit/uiFlags.test.mjs tests/unit/reviewLink.test.mjs tests/unit/funnel.test.mjs tests/unit/reviewMatch.test.mjs tests/unit/replies.test.mjs tests/unit/inbox.test.mjs tests/unit/jobQuote.test.mjs tests/unit/timeline.test.mjs tests/unit/attachmentQueue.test.mjs
+      run: node --test tests/unit/analytics.test.mjs tests/unit/contact.test.mjs tests/unit/jobs.test.mjs tests/unit/backfill.test.mjs tests/unit/merge.test.mjs tests/unit/matching.test.mjs tests/unit/webLead.test.mjs tests/unit/followup.test.mjs tests/unit/reviews.test.mjs tests/unit/pipeline.test.mjs tests/unit/review-summary.test.mjs tests/unit/uiFlags.test.mjs tests/unit/reviewLink.test.mjs tests/unit/funnel.test.mjs tests/unit/reviewMatch.test.mjs tests/unit/replies.test.mjs tests/unit/inbox.test.mjs tests/unit/jobQuote.test.mjs tests/unit/timeline.test.mjs tests/unit/attachmentQueue.test.mjs tests/unit/quoteWorkflow.test.mjs
     - name: Run Playwright tests
       run: npx playwright test
       env:

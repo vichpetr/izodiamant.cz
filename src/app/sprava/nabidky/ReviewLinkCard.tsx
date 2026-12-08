@@ -1,24 +1,17 @@
 import { getDB } from '@/lib/db';
-import { reviewLink } from '@/lib/quotes/reviewLink';
-import ActionForm from '../ActionForm';
+import { ensureReviewToken, reviewLink } from '@/lib/quotes/reviewLink';
 import { siteOrigin } from '../siteOrigin';
-import { createReviewLinkAction } from './reviewLinkActions';
-import { cardCls, headingCls, primarySmall } from './ui';
+import { cardCls, headingCls } from './ui';
 
 export default async function ReviewLinkCard({ jobId }: { jobId: number }) {
-  const link = await getDB()?.prepare('SELECT token FROM review_links WHERE job_id = ?').bind(jobId).first<{ token: string }>();
-  const url = link?.token ? reviewLink(link.token, await siteOrigin()) : null;
+  const db = getDB();
+  if (!db) return null;
+  const url = reviewLink(await ensureReviewToken(db, jobId), await siteOrigin());
   return (
     <section className={`${cardCls} space-y-3`}>
       <h2 className={headingCls}>Odkaz na hodnocení zakázky</h2>
-      {url ? (
-        <a href={url} target="_blank" rel="noreferrer" className="block break-all text-sm font-bold text-primary-ink underline">{url}</a>
-      ) : (
-        <ActionForm action={createReviewLinkAction}>
-          <input type="hidden" name="job_id" value={jobId} />
-          <button type="submit" className={primarySmall}>Vytvořit odkaz na hodnocení</button>
-        </ActionForm>
-      )}
+      <a href={url} target="_blank" rel="noreferrer" className="block break-all rounded text-sm font-bold text-primary-ink underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">{url}</a>
+      <p className="text-sm text-neutral-dark/70">Stejný odkaz je v děkovném e-mailu.</p>
     </section>
   );
 }

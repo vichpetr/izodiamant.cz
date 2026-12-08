@@ -7,6 +7,7 @@ export type ConfirmOptions = {
   message: React.ReactNode;
   confirmLabel: string;
   danger?: boolean;
+  formContent?: React.ReactNode;
 };
 
 type Pending = { form: HTMLFormElement; submitter: HTMLElement | null; opts: ConfirmOptions };
@@ -22,18 +23,35 @@ export function useConfirmSubmit() {
   const approved = useRef<HTMLFormElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const fieldsRef = useRef<HTMLFormElement>(null);
   const titleId = useId();
+  const messageId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!pending || !dialog) return;
     if (!dialog.open) dialog.showModal();
-    confirmRef.current?.focus();
+    const field = fieldsRef.current?.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea');
+    (field ?? confirmRef.current)?.focus();
   }, [pending]);
 
   const close = (submit: boolean) => {
     if (!pending) return;
     const { form, submitter } = pending;
+    if (submit && fieldsRef.current) {
+      for (const [name, value] of new FormData(fieldsRef.current)) {
+        const existing = form.elements.namedItem(name);
+        if (existing instanceof HTMLInputElement) {
+          existing.value = String(value);
+        } else {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = name;
+          input.value = String(value);
+          form.append(input);
+        }
+      }
+    }
     dialogRef.current?.close();
     setPending(null);
     if (submit) {
@@ -57,6 +75,7 @@ export function useConfirmSubmit() {
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
+      aria-describedby={messageId}
       onCancel={(e) => {
         e.preventDefault();
         close(false);
@@ -64,27 +83,27 @@ export function useConfirmSubmit() {
       onClick={(e) => e.target === e.currentTarget && close(false)}
       className="w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-0 shadow-2xl backdrop:bg-black/50"
     >
-      <div className="p-6 sm:p-8">
+      <form ref={fieldsRef} onSubmit={(e) => { e.preventDefault(); close(true); }} className="p-6 sm:p-8">
         <h2 id={titleId} className="text-lg font-black uppercase italic text-neutral-dark">{pending.opts.title}</h2>
-        <div className="mt-3 text-sm leading-relaxed text-neutral-dark/80">{pending.opts.message}</div>
+        <div id={messageId} className="mt-3 text-sm leading-relaxed text-neutral-dark/80">{pending.opts.message}</div>
+        {pending.opts.formContent && <div className="mt-4">{pending.opts.formContent}</div>}
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={() => close(false)}
-            className="rounded-lg px-4 py-2.5 text-[11px] font-black uppercase tracking-widest text-neutral-dark/60 hover:bg-neutral-light"
+            className="rounded-lg px-4 py-2.5 text-[11px] font-black uppercase tracking-widest text-neutral-dark/60 hover:bg-neutral-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
           >
             Zrušit
           </button>
           <button
             ref={confirmRef}
-            type="button"
-            onClick={() => close(true)}
-            className={`rounded-lg px-4 py-2.5 text-[11px] font-black uppercase tracking-widest text-white ${pending.opts.danger ? 'bg-red-700 hover:bg-red-800' : 'bg-neutral-dark hover:bg-neutral-dark/80'}`}
+            type="submit"
+            className={`rounded-lg px-4 py-2.5 text-[11px] font-black uppercase tracking-widest text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink ${pending.opts.danger ? 'bg-red-700 hover:bg-red-800' : 'bg-neutral-dark hover:bg-neutral-dark/80'}`}
           >
             {pending.opts.confirmLabel}
           </button>
         </div>
-      </div>
+      </form>
     </dialog>
   );
 

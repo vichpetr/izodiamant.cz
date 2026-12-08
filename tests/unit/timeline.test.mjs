@@ -123,6 +123,63 @@ test('seznam nejdřív řadí čekající zakázky a teprve poté uplatní limit
   assert.equal(list[0].id, 1);
 });
 
+test('filtry zakázek: všechny stavy, čekání podle poslední skutečné zprávy a počty', async (t) => {
+  const { db, raw } = freshDb(t);
+  raw.exec('DELETE FROM jobs');
+  const insert = raw.prepare("INSERT INTO jobs (id, customer_id, title, stage, created_at, updated_at) VALUES (?, 1, ?, ?, '2026-12-01', '2026-12-07')");
+  pipeline.STAGES.forEach((stage, i) => insert.run(i + 1, stage, stage));
+  const idFor = (stage) => pipeline.STAGES.indexOf(stage) + 1;
+  for (const stage of ['poptavka', 'hotovo', 'odmitnuto']) {
+    await jobs.recordMessage(db, incoming({ jobId: idFor(stage), messageId: `<${stage}@test.cz>` }));
+  }
+  await jobs.recordMessage(db, incoming({ direction: 'out', status: 'error', at: '2026-12-08', messageId: '<failed@test.cz>' }));
+  await jobs.recordMessage(db, incoming({ direction: 'out', kind: 'koncept', at: '2026-12-08', messageId: '<draft@test.cz>' }));
+  const expected = {
+    aktivni: pipeline.ACTIVE_STAGES, ceka: ['poptavka', 'hotovo', 'odmitnuto'],
+    odeslane: ['odeslano', 'jednani'], realizovane: pipeline.REALIZED_STAGES,
+    ztracene: ['odmitnuto'], vse: pipeline.STAGES,
+  };
+  const before = raw.prepare('SELECT total_changes() AS n').get().n;
+  const counts = await timeline.countJobs(db);
+  for (const [filter, stages] of Object.entries(expected)) {
+    const list = await timeline.listJobs(db, { filter });
+    assert.deepEqual(Array.from(list, (job) => job.stage).sort(), Array.from(stages).sort());
+    assert.equal(counts[filter], stages.length);
+  }
+  assert.equal((await timeline.listJobs(db)).length, pipeline.ACTIVE_STAGES.length);
+  for (const invalid of ['neexistuje', '__proto__', 'constructor', "' OR 1=1 --"]) {
+    assert.equal(timeline.jobFilter(invalid), 'aktivni');
+    assert.equal((await timeline.listJobs(db, { filter: invalid })).length, pipeline.ACTIVE_STAGES.length);
+  }
+  assert.equal(raw.prepare('SELECT total_changes() AS n').get().n, before);
+});
+
+test('hledání zakázek: klient, název, adresa, kombinace s filtrem a doslovné SQL znaky', async (t) => {
+  const { db, raw } = freshDb(t);
+  raw.exec("UPDATE jobs SET site_address = 'Brno, Hlavní 10' WHERE id = 1; UPDATE jobs SET stage = 'odmitnuto' WHERE id = 2;");
+  const ids = async (q, filter = 'vse') => Array.from(await timeline.listJobs(db, { filter, q }), (job) => job.id);
+  assert.deepEqual(await ids('  aNNa  '), [2, 1]);
+  assert.deepEqual(await ids('Dům'), [1]);
+  assert.deepEqual(await ids('Brno'), [1]);
+  assert.deepEqual(await ids('Chata', 'aktivni'), []);
+  assert.deepEqual(await ids('Chata', 'ztracene'), [2]);
+  for (const q of ["' OR 1=1 --", '%', '_']) assert.deepEqual(await ids(q), []);
+  raw.prepare('UPDATE jobs SET title = ? WHERE id = 1').run("100%_ ' OR 1=1 --");
+  for (const q of ["' OR 1=1 --", '%', '_']) assert.deepEqual(await ids(q), [1]);
+  const counts = await timeline.countJobs(db, '  Chata  ');
+  assert.deepEqual({ ...counts }, { aktivni: 0, ceka: 0, odeslane: 0, realizovane: 0, ztracene: 1, vse: 1 });
+});
+
+test('počty nejsou omezené limitem seznamu; filtr a hledání se uplatní před limitem', async (t) => {
+  const { db, raw } = freshDb(t);
+  const insert = raw.prepare("INSERT INTO jobs (title, stage, created_at, updated_at) VALUES ('Archiv', 'hotovo', '2026-12-08', '2026-12-08')");
+  for (let i = 0; i < timeline.JOB_LIST_LIMIT + 10; i++) insert.run();
+  assert.equal((await timeline.listJobs(db, { filter: 'vse' })).length, timeline.JOB_LIST_LIMIT);
+  assert.equal((await timeline.countJobs(db)).vse, timeline.JOB_LIST_LIMIT + 12);
+  assert.deepEqual(Array.from(await timeline.listJobs(db), (job) => job.id), [2, 1]);
+  assert.deepEqual(Array.from(await timeline.listJobs(db, { filter: 'vse', q: 'Dům' }), (job) => job.id), [1]);
+});
+
 test('hlavičky: Re předmět, In-Reply-To poslední příchozí zprávy a celý řetězec References', () => {
   const headers = conversation.replyHeaders({ message_id: '<last@example.cz>', in_reply_to: '<previous@example.cz>', references_ids: '<root@example.cz> <previous@example.cz> <root@example.cz>', subject: 'Odp: Re: Sanace domu' });
   assert.equal(headers.subject, 'Re: Sanace domu');

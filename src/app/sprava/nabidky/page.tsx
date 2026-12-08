@@ -21,6 +21,7 @@ import {
 } from '@/lib/quotes/model';
 import { regionName } from '@/lib/quotes/pricing';
 import { listReplies } from '@/lib/quotes/replies';
+import { REALIZED_STAGES } from '@/lib/quotes/pipeline';
 import SpravaNav from '../SpravaNav';
 import { uiFlag } from '../uiFlag';
 import DailyWork from './DailyWork';
@@ -42,7 +43,6 @@ import {
   setEmailVersionAction,
   setIncludeAction,
   setRelevanceAction,
-  setStatusAction,
   uploadPlansAction,
 } from './actions';
 import AttachmentsPanel from './AttachmentsPanel';
@@ -180,7 +180,10 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link href="/sprava/nabidky" className="text-[11px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-neutral-dark">← Všechny nabídky</Link>
+          <div className="flex flex-wrap gap-4 text-[11px] font-black uppercase tracking-widest text-neutral-dark/70">
+            <Link href="/sprava/nabidky" className="rounded hover:text-neutral-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">← Všechny nabídky</Link>
+            {quote.job_id && <Link href={`/sprava/zakazky/${quote.job_id}`} className="rounded hover:text-neutral-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">← Zakázka</Link>}
+          </div>
           <div className="flex flex-wrap items-center gap-3 mt-1">
             <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">{quote.number ?? `Nabídka #${quote.id}`}</h1>
             <StatusBadge status={quote.status} />
@@ -189,7 +192,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
             {quote.client_name} · založeno {fmtDateTime(quote.created_at)} {quote.created_by === 'system' ? 'automaticky z e-mailu' : quote.created_by ? `· ${quote.created_by}` : ''}
           </p>
         </div>
-        <QuoteActions id={quote.id} status={quote.status} setStatusAction={setStatusAction} deleteAction={deleteQuoteAction} />
+        <QuoteActions id={quote.id} deleteAction={deleteQuoteAction} />
       </div>
 
       {quote.status === 'pripraveno' && (
@@ -219,7 +222,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
         />
       )}
 
-      {quote.job_id && <ReviewLinkCard jobId={quote.job_id} />}
+      {quote.job_id && REALIZED_STAGES.some((stage) => stage === job?.stage) && <ReviewLinkCard jobId={quote.job_id} />}
 
       <QuoteWizard
         initialStep={initialStep}

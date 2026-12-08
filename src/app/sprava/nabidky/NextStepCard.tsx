@@ -1,19 +1,13 @@
 'use client';
 
-// Zakázka u nabídky: stav podle pipeline (src/lib/quotes/pipeline.ts) s ručním přechodem
-// jen na povolené stavy, a další krok + termín (crm/follow-up). S termínem v budoucnosti
-// se zakázce zároveň nepřipomínají automatické připomínky; v den termínu se krok ukáže
-// v „Dnes udělat“.
-
-import { useState } from 'react';
+import { useId } from 'react';
+import { useConfirmSubmit, type ConfirmOptions } from '../useConfirmSubmit';
 import {
   LOST_REASONS,
   LOST_STAGE,
   REALIZED_STAGES,
-  STAGES_WITH_OWN_ACTION,
   STAGE_LABELS,
   allowedTargets,
-  canTransition,
   lostReasonLabel,
   stageLabel,
   type JobStage,
@@ -21,6 +15,13 @@ import {
 import { REVIEW_STATUS_LABELS, type ReviewStatus } from '@/lib/quotes/reviews';
 import { cardCls, headingCls, inputCls, primarySmall, ghostBtn } from './ui';
 import { submitWithoutReset, useToastAction, type Action } from './useToastAction';
+
+const actionLabels: Partial<Record<JobStage, string>> = {
+  prijato: 'Klient přijal', realizace: 'Naplánovat termín', hotovo: 'Realizováno',
+  jednani: 'Jednání', odmitnuto: 'Ztraceno', nabidka: 'Zpět do přípravy',
+  odeslano: 'Nabídka odeslána', podklady: 'Čeká na podklady', dotaz: 'Jen dotaz',
+};
+const focusCls = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink';
 
 const fmtDate = (iso: string) => {
   const d = new Date(iso);
@@ -56,17 +57,54 @@ export default function NextStepCard({
   const [acceptFormAction, accepting] = useToastAction(acceptAction);
   const [realizeFormAction, realizing] = useToastAction(realizeAction);
   const date = nextStepAt ? nextStepAt.slice(0, 10) : '';
-  const [target, setTarget] = useState('');
-  const [stageFormAction, changing] = useToastAction(stageAction, () => setTarget(''));
-  const done = (REALIZED_STAGES as readonly (string | null)[]).includes(stage);
-  const canAccept = stage === 'prijato' || canTransition(stage, 'prijato');
-  const planned = stage === 'realizace';
-  const canRealize = canTransition(stage, 'hotovo');
-  const targets = allowedTargets(stage).filter((s) => !STAGES_WITH_OWN_ACTION.includes(s));
-  const today = new Date().toISOString().slice(0, 10);
+  const [stageFormAction, changing] = useToastAction(stageAction);
+  const { confirmSubmit, dialog } = useConfirmSubmit();
+  const fieldId = useId();
+  const reminderId = useId();
+  const reminderHelpId = useId();
+  const done = REALIZED_STAGES.some((s) => s === stage);
+  const targets = allowedTargets(stage);
+  if (stage === 'realizace') targets.push('realizace');
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
+
+  const options = (target: JobStage): ConfirmOptions => {
+    const title = stage === 'realizace' && target === 'realizace' ? 'Přeplánovat'
+      : stage === 'realizace' && target === 'prijato' ? 'Zrušit termín'
+      : actionLabels[target] ?? STAGE_LABELS[target];
+    const base = { title, confirmLabel: title, message: `Změnit stav zakázky na „${STAGE_LABELS[target]}“?` };
+    if (target === 'odmitnuto') return {
+      ...base, danger: true, message: 'Proč zakázka nevyšla?',
+      formContent: <>
+        <label htmlFor={fieldId} className="block text-sm font-bold mb-2">Důvod ztráty</label>
+        <select id={fieldId} name="lost_reason" required defaultValue="" className={`${inputCls} ${focusCls}`}>
+          <option value="">Vyberte důvod…</option>
+          {Object.entries(LOST_REASONS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+        </select>
+      </>,
+    };
+    if (stage === 'realizace' && target === 'prijato') return { ...base, message: 'Termín realizace se zruší a zakázka se vrátí do stavu Přijato.' };
+    if (target === 'prijato' || target === 'realizace' || target === 'hotovo') {
+      const realized = target === 'hotovo';
+      const optional = target === 'prijato';
+      return {
+        ...base,
+        message: realized ? 'Potvrďte, kdy práce proběhly.' : optional ? 'Termín realizace můžete doplnit později.' : 'Vyberte termín realizace.',
+        formContent: <>
+          <label htmlFor={fieldId} className="block text-sm font-bold mb-2">
+            {realized ? 'Datum realizace' : optional ? 'Termín realizace (nepovinné)' : 'Termín realizace'}
+          </label>
+          <input id={fieldId} type="date" name={realized ? 'realized_at' : 'planned_at'} required={!optional}
+            defaultValue={realized ? today : target === 'realizace' && stage === 'realizace' ? date : ''}
+            className={`${inputCls} ${focusCls}`} />
+        </>,
+      };
+    }
+    return base;
+  };
 
   return (
     <section className={`${cardCls} !py-4 space-y-3`}>
+      {dialog}
       <div className="flex flex-wrap items-center gap-3">
         <h2 className={`${headingCls} shrink-0`}>Zakázka</h2>
         <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full bg-neutral-light text-neutral-dark/70">
@@ -78,91 +116,49 @@ export default function NextStepCard({
           </span>
         )}
         {lostReason && stage === LOST_STAGE && <span className="text-xs text-red-800">důvod: {lostReasonLabel(lostReason)}</span>}
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
-          {canAccept && (
-            <form onSubmit={submitWithoutReset(acceptFormAction)} className="flex items-center gap-2">
-              <input type="hidden" name="job_id" value={jobId} />
-              <input
-                type="date"
-                name="planned_at"
-                key={`p-${planned ? date : ''}`}
-                defaultValue={planned ? date : ''}
-                aria-label="Termín realizace"
-                title={planned ? 'Nový termín realizace; prázdné pole plánování zruší (zpět na Přijato)' : 'Termín realizace (nepovinné)'}
-                className={`${inputCls} !w-auto !py-1.5 text-sm`}
-              />
-              <button type="submit" disabled={accepting} className={ghostBtn}>
-                {planned ? 'Přeplánovat' : 'Přijato'}
-              </button>
-            </form>
-          )}
-          {canRealize && (
-            <form onSubmit={submitWithoutReset(realizeFormAction)} className="flex items-center gap-2">
-              <input type="hidden" name="job_id" value={jobId} />
-              <input type="date" name="realized_at" defaultValue={today} aria-label="Datum realizace" className={`${inputCls} !w-auto !py-1.5 text-sm`} />
-              <button type="submit" disabled={realizing} className={primarySmall}>
-                Realizováno
-              </button>
-            </form>
-          )}
-        </div>
       </div>
-
       {targets.length > 0 && (
-        <form onSubmit={submitWithoutReset(stageFormAction)} className="flex flex-wrap items-center gap-3">
-          <span className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 shrink-0">Změnit stav</span>
-          <input type="hidden" name="job_id" value={jobId} />
-          <select
-            name="stage"
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            required
-            aria-label="Nový stav zakázky"
-            className={`${inputCls} !w-auto !py-1.5 text-sm`}
-          >
-            <option value="">Vyberte stav…</option>
-            {targets.map((s: JobStage) => (
-              <option key={s} value={s}>
-                {STAGE_LABELS[s]}
-              </option>
-            ))}
-          </select>
-          {target === LOST_STAGE && (
-            <select name="lost_reason" required defaultValue="" aria-label="Důvod ztráty" className={`${inputCls} !w-auto !py-1.5 text-sm`}>
-              <option value="">Důvod ztráty…</option>
-              {Object.entries(LOST_REASONS).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
-          <button type="submit" disabled={changing || !target} className={ghostBtn}>
-            Změnit
-          </button>
-        </form>
+        <div className="flex flex-wrap gap-2">
+          {targets.map((target) => {
+            const opts = options(target);
+            const handler = target === 'hotovo' ? realizeFormAction
+              : target === 'prijato' || target === 'realizace' ? acceptFormAction : stageFormAction;
+            return (
+              <form key={target} action={handler} onSubmit={confirmSubmit(opts)}>
+                <input type="hidden" name="job_id" value={jobId} />
+                <input type="hidden" name="stage" value={target} />
+                <button type="submit" disabled={accepting || realizing || changing}
+                  className={`${target === 'hotovo' || target === 'prijato' ? primarySmall : ghostBtn} ${focusCls}`}>
+                  {opts.title}
+                </button>
+              </form>
+            );
+          })}
+        </div>
       )}
 
       <form onSubmit={submitWithoutReset(formAction)} className="flex flex-wrap items-center gap-3">
-        <span className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 shrink-0">Další krok</span>
+        <label htmlFor={reminderId} className="text-xs font-bold text-neutral-dark/70 shrink-0">Připomenout</label>
         <input type="hidden" name="job_id" value={jobId} />
         <input
+          id={reminderId}
+          aria-describedby={reminderHelpId}
           name="next_step"
           key={`s-${nextStep}`}
           defaultValue={nextStep ?? ''}
-          placeholder="např. zavolat po prohlídce, poslat upravenou nabídku"
+          placeholder="Co udělat – zavolat, poslat upravenou nabídku…"
           maxLength={200}
-          className={`${inputCls} flex-1 min-w-[14rem] !py-1.5 text-sm`}
+          className={`${inputCls} flex-1 min-w-0 basis-64 !py-1.5 text-sm ${focusCls}`}
         />
-        <input name="next_step_at" type="date" key={`d-${date}`} defaultValue={date} aria-label="Termín dalšího kroku" className={`${inputCls} !w-auto !py-1.5 text-sm`} />
-        <button type="submit" disabled={pending} className={primarySmall}>
+        <input name="next_step_at" type="date" key={`d-${date}`} defaultValue={date} aria-label="Datum připomenutí" aria-describedby={reminderHelpId} className={`${inputCls} !w-auto !py-1.5 text-sm ${focusCls}`} />
+        <button type="submit" disabled={pending} className={`${primarySmall} ${focusCls}`}>
           Uložit
         </button>
         {nextStep && (
           <button
             type="submit"
             disabled={pending}
-            className={ghostBtn}
+            className={`${ghostBtn} ${focusCls}`}
             onClick={(e) => {
               const form = e.currentTarget.form;
               if (form) (form.elements.namedItem('next_step') as HTMLInputElement).value = '';
@@ -172,6 +168,7 @@ export default function NextStepCard({
           </button>
         )}
       </form>
+      <p id={reminderHelpId} className="text-xs text-neutral-dark/70">V ten den se zakázka ukáže v Dnes udělat.</p>
     </section>
   );
 }

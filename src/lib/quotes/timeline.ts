@@ -1,5 +1,5 @@
 import type { FollowUpDb } from './followup';
-import { lostReasonLabel, stageLabel } from './pipeline';
+import { ACTIVE_STAGES, REALIZED_STAGES, lostReasonLabel, stageLabel } from './pipeline';
 import { REPLY_LABEL_TEXT, parseReplyLabel } from './replies';
 import { REVIEW_STATUS_LABELS, type ReviewStatus } from './reviews';
 
@@ -114,9 +114,22 @@ export interface JobSummary {
 
 export const JOB_LIST_LIMIT = 200;
 
-export async function listJobs(db: FollowUpDb): Promise<JobSummary[]> {
-  const { results } = await db.prepare(
-    `SELECT j.id, j.customer_id, c.name AS customer_name, j.title, j.site_address, j.stage,
+export const JOB_FILTERS = {
+  aktivni: 'Aktivní',
+  ceka: 'Čeká na nás',
+  odeslane: 'Odeslané nabídky',
+  realizovane: 'Realizované',
+  ztracene: 'Ztracené',
+  vse: 'Vše',
+} as const;
+export type JobFilter = keyof typeof JOB_FILTERS;
+
+export function jobFilter(value?: string): JobFilter {
+  return value && Object.prototype.hasOwnProperty.call(JOB_FILTERS, value) ? value as JobFilter : 'aktivni';
+}
+
+const JOB_SUMMARY_SQL = `WITH job_summary AS (
+     SELECT j.id, j.customer_id, c.name AS customer_name, j.title, j.site_address, j.stage,
             j.next_step, j.next_step_at, j.updated_at, m.created_at AS last_message_at,
             m.direction AS last_direction, CASE WHEN m.direction = 'in' THEN 1 ELSE 0 END AS waiting
        FROM jobs j LEFT JOIN customers c ON c.id = j.customer_id
@@ -125,7 +138,39 @@ export async function listJobs(db: FollowUpDb): Promise<JobSummary[]> {
            AND direction IN ('in', 'out') AND kind <> 'koncept'
          ORDER BY julianday(created_at) DESC, id DESC LIMIT 1
        )
-      ORDER BY waiting DESC, julianday(coalesce(m.created_at, j.updated_at)) DESC, j.id DESC LIMIT ?`,
-  ).bind(JOB_LIST_LIMIT).all<JobSummary>();
+      WHERE ? = '' OR instr(lower(coalesce(c.name, '')), lower(?)) > 0
+         OR instr(lower(coalesce(j.title, '')), lower(?)) > 0
+         OR instr(lower(coalesce(j.site_address, '')), lower(?)) > 0
+    )`;
+
+export async function listJobs(db: FollowUpDb, options: { filter?: JobFilter; q?: string } = {}): Promise<JobSummary[]> {
+  const filter = jobFilter(options.filter);
+  const q = options.q?.trim() ?? '';
+  const stages = filter === 'aktivni' ? ACTIVE_STAGES : filter === 'odeslane' ? ['odeslano', 'jednani']
+    : filter === 'realizovane' ? REALIZED_STAGES : filter === 'ztracene' ? ['odmitnuto'] : null;
+  const { results } = await db.prepare(`${JOB_SUMMARY_SQL}
+     SELECT * FROM job_summary
+      WHERE (? IS NULL OR stage IN (SELECT value FROM json_each(?)))
+        AND (? = 0 OR waiting = 1)
+      ORDER BY waiting DESC, julianday(coalesce(last_message_at, updated_at)) DESC, id DESC LIMIT ?`)
+    .bind(q, q, q, q, stages ? JSON.stringify(stages) : null, stages ? JSON.stringify(stages) : null, filter === 'ceka' ? 1 : 0, JOB_LIST_LIMIT)
+    .all<JobSummary>();
   return results;
+}
+
+export async function countJobs(db: FollowUpDb, search = ''): Promise<Record<JobFilter, number>> {
+  const q = search.trim();
+  const { results } = await db.prepare(`${JOB_SUMMARY_SQL}
+     SELECT stage, waiting, count(*) AS total FROM job_summary GROUP BY stage, waiting`)
+    .bind(q, q, q, q).all<{ stage: string; waiting: number; total: number }>();
+  const counts: Record<JobFilter, number> = { aktivni: 0, ceka: 0, odeslane: 0, realizovane: 0, ztracene: 0, vse: 0 };
+  for (const row of results) {
+    counts.vse += row.total;
+    if (ACTIVE_STAGES.some((stage) => stage === row.stage)) counts.aktivni += row.total;
+    if (row.waiting === 1) counts.ceka += row.total;
+    if (row.stage === 'odeslano' || row.stage === 'jednani') counts.odeslane += row.total;
+    if (REALIZED_STAGES.some((stage) => stage === row.stage)) counts.realizovane += row.total;
+    if (row.stage === 'odmitnuto') counts.ztracene += row.total;
+  }
+  return counts;
 }
