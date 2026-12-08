@@ -17,9 +17,7 @@ function jobId(formData: FormData): number {
 
 function refresh(id: number) {
   revalidatePath(`/sprava/zakazky/${id}`);
-  revalidatePath('/sprava/zakazky');
-  revalidatePath('/sprava/nabidky');
-  revalidatePath('/sprava/zakaznici', 'layout');
+  revalidatePath('/sprava', 'layout');
 }
 
 async function updateJob(action: Action, prev: ActionState, formData: FormData): Promise<ActionState> {

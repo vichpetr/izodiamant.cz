@@ -15,7 +15,7 @@ export async function createReviewLinkAction(_prev: ActionState, formData: FormD
   if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, message: 'Neplatné id zakázky.' };
   try {
     await ensureReviewToken(db, id);
-    revalidatePath('/sprava/nabidky');
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Odkaz na hodnocení připraven.' };
   } catch {
     return { ok: false, message: 'Odkaz na hodnocení se nepodařilo připravit.' };

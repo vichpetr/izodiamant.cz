@@ -73,7 +73,7 @@ export default function TodayPanel({
         {funnelWarning?.warn && (
           <li className="py-3 flex flex-wrap items-center justify-between gap-2 text-amber-900 bg-amber-50 rounded-lg px-3">
             <span><strong>Pokles poptávek:</strong> poslední ukončený týden {funnelWarning.current}, průměr předchozích čtyř týdnů {funnelWarning.average.toLocaleString('cs-CZ')}.</span>
-            <Link href="/sprava/prehled" className={ghostBtn}>Prověřit přehled</Link>
+            <Link href="/sprava/statistiky" className={ghostBtn}>Zobrazit statistiky</Link>
           </li>
         )}
         {toSort > 0 && (

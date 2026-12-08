@@ -198,7 +198,7 @@ export default function CustomerTable({
                       </span>
                     ) : c.realized_at ? (
                       <Link
-                        href="/sprava/nabidky"
+                        href="/sprava/zakazky"
                         title="Poděkování se posílá u zakázky v panelu Dnes udělat"
                         className="text-xs font-bold text-primary-ink hover:underline whitespace-nowrap"
                       >

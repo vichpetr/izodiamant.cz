@@ -3,13 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable } from '@/lib/db';
-import { dueFollowUps, dueNextSteps } from '@/lib/quotes/followup';
-import { loadInquiryWarning } from '@/lib/quotes/funnel';
-import { fetchWorkerReviews, matchJobOptions, pendingReviewMatches, type MatchCandidate, type PendingReviewMatch } from '@/lib/quotes/reviewMatch';
-import { reviewsApiUrl } from '@/lib/reviewsApi';
-import { REVIEWS_AUTO_KEY, dueReviewRequests, normalizeSalutation, saveSalutation, type ReviewRequest } from '@/lib/quotes/reviews';
-import { callQuotesWorker } from '@/lib/quotesWorker';
-import { getPricing, getQuoteBundle, listCustomerOptions, listInbox, listQuotes, pricingUpdatedInfo } from '@/lib/quotesDb';
+import { getPricing, getQuoteBundle, listQuotes } from '@/lib/quotesDb';
 import { getWorkerStatus } from '@/lib/quotesWorker';
 import { computeTotals, fingerprintHash, formatArea, formatCzk, formatNumber } from '@/lib/quotes/calc';
 import {
@@ -29,30 +23,16 @@ import { regionName } from '@/lib/quotes/pricing';
 import { listReplies } from '@/lib/quotes/replies';
 import SpravaNav from '../SpravaNav';
 import {
-  createQuoteAction,
   deleteQuoteAction,
   acceptJobAction,
   changeStageAction,
-  confirmReviewMatchAction,
-  rejectReviewMatchAction,
   draftEmailAction,
-  followUpDraftAction,
   realizeJobAction,
-  reviewSendAction,
-  reviewStatusAction,
-  reviewsAutoAction,
-  followUpSendAction,
-  markLostAction,
-  pollInboxAction,
   setNextStepAction,
-  snoozeFollowUpAction,
   reanalyzeFileAction,
   addToDatasetAction,
   regenerateEmailAction,
-  retryInboxAction,
-  assignInboxAction,
   saveEmailAction,
-  savePricingAction,
   saveQuoteAction,
   sendEmailAction,
   setEmailVersionAction,
@@ -64,157 +44,60 @@ import {
 import AttachmentsPanel from './AttachmentsPanel';
 import EmailPanel from './EmailPanel';
 import RepliesPanel from './RepliesPanel';
-import InboxPanel from './InboxPanel';
-import NewQuoteModal from './NewQuoteModal';
 import NextStepCard from './NextStepCard';
 import ReviewLinkCard from './ReviewLinkCard';
 import OutputPanel from './OutputPanel';
-import PricingSettings from './PricingSettings';
 import QuoteActions from './QuoteActions';
 import QuoteEditor from './QuoteEditor';
 import QuoteWizard, { NextStepButton, type Step } from './QuoteWizard';
 import QuotesTable from './QuotesTable';
-import TodayPanel from './TodayPanel';
 import VersionsPanel from './VersionsPanel';
 import { StatusBadge, cardCls, fmtDateTime, headingCls } from './ui';
 
 export const metadata: Metadata = {
-  title: 'Cenové nabídky',
+  title: 'Nabídky',
   robots: { index: false, follow: false },
 };
 
-// Seznam, detail i ceník jsou jedna route (detail = ?id=…&krok=1|2|3, ceník = ?nastaveni=cenik).
+// Archiv nabídek a detail nabídky (?id=…&krok=1|2|3); denní práce je na /sprava/zakazky, ceník na /sprava/cenik.
 export default async function NabidkyPage({ searchParams }: { searchParams: Promise<{ id?: string; krok?: string; nastaveni?: string }> }) {
   const session = await safeAuth();
   if (!session?.user || !isAllowed(session.user.email)) redirect('/sprava/prihlaseni');
 
   const { id, krok, nastaveni } = await searchParams;
+  if (nastaveni) redirect('/sprava/cenik');
   const status = await getWorkerStatus();
 
   return (
     <main className="min-h-screen bg-neutral-light">
-      <SpravaNav active="/sprava/nabidky" email={session.user.email} />
+      <SpravaNav active="/sprava/zakazky" email={session.user.email} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
         {!isDbAvailable() && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-900">
             <strong>Databáze není připojená.</strong> Chybí binding <code>DB</code> (Cloudflare D1).
           </div>
         )}
-        {nastaveni ? (
-          <PricingPage />
-        ) : id ? (
+        {id ? (
           <QuoteDetail id={Number(id)} step={Number(krok)} status={status} />
         ) : (
-          <QuoteList status={status} />
+          <QuoteList />
         )}
       </div>
     </main>
   );
 }
 
-/**
- * Kontaktům, kterým se má poděkovat a ještě nemají oslovení, ho jednou navrhne AI
- * a uloží (příště se už neptá). Selhání nevadí – v e-mailu pak bude „Dobrý den,“.
- */
-async function withSalutations(reviews: ReviewRequest[]): Promise<ReviewRequest[]> {
-  const db = getDB();
-  return Promise.all(
-    reviews.map(async (r) => {
-      if (r.salutation || !db) return r;
-      try {
-        const res = await callQuotesWorker<{ salutation: string | null }>('/ai/salutation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: r.customerName }),
-        });
-        const salutation = normalizeSalutation(res.salutation);
-        if (salutation) await saveSalutation(db, r.customerId, salutation);
-        return { ...r, salutation };
-      } catch {
-        return r;
-      }
-    }),
-  );
-}
-
-async function loadReviewMatches(): Promise<{ pending: PendingReviewMatch[]; candidates: MatchCandidate[] }> {
-  const db = getDB();
-  if (!db) return { pending: [], candidates: [] };
-  return pendingReviewMatches(db, await fetchWorkerReviews(reviewsApiUrl())).catch(() => ({ pending: [], candidates: [] }));
-}
-
-async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
-  const db = getDB();
-  const [quotes, customers, inbox, followUps, nextSteps, reviews, reviewsAuto, funnelWarning, reviewMatches] = await Promise.all([
-    listQuotes(),
-    listCustomerOptions(),
-    listInbox(),
-    db ? dueFollowUps(db).catch(() => []) : [],
-    db ? dueNextSteps(db).catch(() => []) : [],
-    db ? dueReviewRequests(db).then(withSalutations, () => []) : [],
-    db
-      ? db.prepare('SELECT value FROM settings WHERE key = ?').bind(REVIEWS_AUTO_KEY).first<{ value: string }>().then((r) => r?.value === '1', () => false)
-      : false,
-    db ? loadInquiryWarning(db).catch(() => null) : null,
-    loadReviewMatches(),
-  ]);
+async function QuoteList() {
+  const quotes = await listQuotes();
   return (
     <>
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Cenové nabídky</h1>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/sprava/nabidky?nastaveni=cenik"
-            className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark/70 hover:text-neutral-dark"
-          >
-            Ceník a doprava
-          </Link>
-          <NewQuoteModal customers={customers} action={createQuoteAction} />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <Link href="/sprava/zakazky" className="text-[11px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-neutral-dark">← Zakázky</Link>
+          <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight mt-1">Všechny nabídky</h1>
         </div>
       </div>
-      <TodayPanel
-        funnelWarning={funnelWarning}
-        followUps={followUps}
-        nextSteps={nextSteps}
-        toSort={inbox.filter((m) => m.status === 'dotaz' && !m.quote_id).length}
-        sendEnabled={Boolean(status?.sendEnabled)}
-        draftAction={followUpDraftAction}
-        sendAction={followUpSendAction}
-        snoozeAction={snoozeFollowUpAction}
-        lostAction={markLostAction}
-        nextStepAction={setNextStepAction}
-        reviews={reviews}
-        reviewsAuto={reviewsAuto}
-        reviewActions={{ send: reviewSendAction, status: reviewStatusAction, realize: realizeJobAction, auto: reviewsAutoAction }}
-        reviewMatches={reviewMatches.pending}
-        matchJobs={matchJobOptions(reviewMatches.candidates)}
-        matchActions={{ confirm: confirmReviewMatchAction, reject: rejectReviewMatchAction }}
-      />
-      <InboxPanel
-        status={status}
-        inbox={inbox}
-        quotes={quotes
-          .filter((q) => q.status !== 'odmitnuto')
-          .map((q) => ({ id: q.id, label: [q.number ?? `#${q.id}`, q.client_name, q.city].filter(Boolean).join(' · ') }))}
-        pollAction={pollInboxAction}
-        retryAction={retryInboxAction}
-        assignAction={assignInboxAction}
-      />
       <QuotesTable quotes={quotes} />
-    </>
-  );
-}
-
-async function PricingPage() {
-  const [pricing, updated] = await Promise.all([getPricing(), pricingUpdatedInfo()]);
-  return (
-    <>
-      <div>
-        <Link href="/sprava/nabidky" className="text-[11px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-neutral-dark">← Všechny nabídky</Link>
-        <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight mt-1">Ceník a doprava</h1>
-        <p className="text-xs text-neutral-dark/50 mt-1">Ceny za m² řezné plochy. Nejsme plátci DPH – ceny jsou konečné.</p>
-      </div>
-      <PricingSettings key={updated?.updated_at ?? 'default'} pricing={pricing} updated={updated} saveAction={savePricingAction} />
     </>
   );
 }

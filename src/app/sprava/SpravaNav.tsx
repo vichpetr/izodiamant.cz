@@ -10,8 +10,8 @@ import UiFlagsMenu from './UiFlagsMenu';
 const TABS = [
   { href: '/sprava/zakazky', label: 'Zakázky' },
   { href: '/sprava/zakaznici', label: 'Zákazníci' },
-  { href: '/sprava/nabidky', label: 'Nabídky' },
-  { href: '/sprava/prehled', label: 'Přehled' },
+  { href: '/sprava/cenik', label: 'Ceník' },
+  { href: '/sprava/statistiky', label: 'Statistiky' },
   { href: '/sprava/prompty', label: 'AI prompty' },
   { href: '/sprava/clanky', label: 'Obsah pro FB' },
   { href: '/sprava/log', label: 'Audit log' },

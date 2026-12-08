@@ -100,7 +100,6 @@ export async function updateRealizedAtAction(_prev: ActionState, formData: FormD
       await updateRealizedAt(id, realized || null);
     }
     revalidatePath('/sprava', 'layout');
-    revalidatePath('/sprava/nabidky');
     return { ok: true, message: realized ? 'Realizace uložena, poděkování najdete v Nabídky → Dnes udělat.' : 'Datum realizace smazáno.' };
   } catch (err) {
     return fail(err);

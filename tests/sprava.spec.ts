@@ -24,7 +24,7 @@ test.describe('Admin /sprava: skrytá a chráněná', () => {
     await expect(page).toHaveURL(/\/sprava\/prihlaseni$/);
   });
 
-  for (const path of ['/sprava/zakazky', '/sprava/zakazky/1', '/sprava/zakaznici', '/sprava/zakaznici/1']) {
+  for (const path of ['/sprava/zakazky', '/sprava/zakazky/1', '/sprava/zakaznici', '/sprava/zakaznici/1', '/sprava/cenik', '/sprava/statistiky']) {
     test(`nepřihlášený ${path} se přesměruje na přihlášení`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(/\/sprava\/prihlaseni$/);

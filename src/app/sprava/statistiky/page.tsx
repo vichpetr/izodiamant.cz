@@ -7,7 +7,7 @@ import { LOST_REASONS, type LostReason } from '@/lib/quotes/pipeline';
 import SpravaNav from '../SpravaNav';
 
 export const metadata: Metadata = {
-  title: 'Přehled trychtýře',
+  title: 'Statistiky poptávek',
   robots: { index: false, follow: false },
 };
 
@@ -29,11 +29,11 @@ export default async function PrehledPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="min-h-screen bg-neutral-light text-neutral-dark">
-      <SpravaNav active="/sprava/prehled" email={session.user.email} />
+      <SpravaNav active="/sprava/statistiky" email={session.user.email} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
-        <h1 className="text-2xl font-black uppercase italic tracking-tight">Přehled trychtýře</h1>
+        <h1 className="text-2xl font-black uppercase italic tracking-tight">Statistiky poptávek</h1>
         {!data ? (
-          <p className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-amber-900">Databáze není připojená. Přehled zatím není dostupný.</p>
+          <p className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-amber-900">Databáze není připojená. Statistiky zatím nejsou dostupné.</p>
         ) : (
           <>
             {data.warning.warn && (
@@ -43,8 +43,8 @@ export default async function PrehledPage({ searchParams }: { searchParams: Prom
               </div>
             )}
             <section className={card}>
-              <h2 className="text-lg font-bold">Nové poptávky za posledních 12 týdnů</h2>
-              <p className="text-sm text-neutral-dark/60 mt-2">Zakázky podle data založení, bez stavu Dotaz. ISO týdny v časovém pásmu Europe/Prague. Aktuální týden ještě není ukončený.</p>
+              <h2 className="text-lg font-bold">Poptávky po týdnech</h2>
+              <p className="text-sm text-neutral-dark/60 mt-2">Kolik nových poptávek přišlo za posledních 12 týdnů a odkud. Počítají se nové zakázky podle data založení, bez obecných dotazů. Týden začíná pondělím, poslední řádek je týden, který ještě běží.</p>
               <div className="overflow-x-auto mt-4">
                 <table className="w-full text-sm text-right">
                   <caption className="sr-only">Poptávky po týdnech a zdrojích</caption>
@@ -66,7 +66,7 @@ export default async function PrehledPage({ searchParams }: { searchParams: Prom
             </section>
             <section className={card}>
               <h2 className="text-lg font-bold">Konverze a ztráty</h2>
-              <form action="/sprava/prehled" method="get" className="flex flex-wrap items-end gap-3 mt-4">
+              <form action="/sprava/statistiky" method="get" className="flex flex-wrap items-end gap-3 mt-4">
                 <label className="text-sm">Zakázky založené od
                   <input type="date" name="od" required defaultValue={period.from} max={funnelPeriod(undefined, undefined, now).to} className="block border border-neutral-dark/20 rounded-lg p-2 mt-1" />
                 </label>
