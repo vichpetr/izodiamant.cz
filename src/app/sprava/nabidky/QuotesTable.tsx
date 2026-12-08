@@ -96,7 +96,7 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
                   className="border-t border-neutral-light hover:bg-neutral-light/50 cursor-pointer"
                 >
                   <td className="px-4 py-3">
-                    <Link href={`/sprava/nabidky?id=${q.id}`} className="font-bold text-neutral-dark hover:text-primary-ink">
+                    <Link prefetch={false} href={`/sprava/nabidky?id=${q.id}`} className="font-bold text-neutral-dark hover:text-primary-ink">
                       {q.number ?? `Koncept #${q.id}`}
                     </Link>
                     <div className="text-[11px] text-neutral-dark/40">

@@ -199,7 +199,7 @@ export default function CustomerTable({
                         {fmt(c.last_email_at)}
                       </span>
                     ) : c.realized_at ? (
-                      <Link
+                      <Link prefetch={false}
                         href={todayHref}
                         title="Poděkování se posílá u zakázky v panelu Dnes udělat"
                         className="text-xs font-bold text-primary-ink hover:underline whitespace-nowrap"

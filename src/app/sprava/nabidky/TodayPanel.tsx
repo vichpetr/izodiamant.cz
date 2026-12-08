@@ -140,7 +140,7 @@ function NextStepRow({ step, action, realizeAction }: { step: NextStep; action: 
       </div>
       <div className="flex items-center gap-2">
         {step.quoteId && (
-          <Link href={`/sprava/nabidky?id=${step.quoteId}`} className={ghostBtn}>
+          <Link prefetch={false} href={`/sprava/nabidky?id=${step.quoteId}`} className={ghostBtn}>
             Nabídka
           </Link>
         )}
@@ -203,7 +203,7 @@ function FollowUpRow({
           <span className={`text-[10px] font-black uppercase tracking-widest mr-2 ${item.kind === 'ztraceno' ? 'text-red-700' : 'text-amber-700'}`}>
             {FOLLOW_UP_LABELS[item.kind]}
           </span>
-          <Link href={`/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
+          <Link prefetch={false} href={`/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
             {item.clientName}
           </Link>
           <span className="block text-xs text-neutral-dark/50">
@@ -311,7 +311,7 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
             {item.attempt > 1 ? 'Připomenout hodnocení' : 'Poděkovat a požádat o hodnocení'}
           </span>
           {item.quoteId ? (
-            <Link href={`/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
+            <Link prefetch={false} href={`/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
               {item.customerName}
             </Link>
           ) : (

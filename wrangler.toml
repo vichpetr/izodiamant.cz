@@ -114,8 +114,9 @@ database_id = "fb43aba4-c91a-4d90-8758-e473815ddee1"
 binding = "QUOTES"
 service = "izodiamant-quotes-preview"
 
-# Stejný rate limit jako produkce (src/lib/rateLimit.ts), ať se Preview chová stejně.
+# Stejný limit jako produkce, ale vlastní počítadlo: se sdíleným namespace_id by testování
+# preview ze stejné IP ubíralo z limitu produkce.
 [[previews.ratelimits]]
 name = "RATE_LIMITER"
-namespace_id = "1001"
+namespace_id = "1002"
 simple = { limit = 200, period = 60 }
