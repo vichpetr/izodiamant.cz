@@ -17,6 +17,11 @@ interface Review {
   sourceUrl?: string;
 }
 
+type ApiReview = Omit<Review, 'rating' | 'source'> & {
+  rating: number | null;
+  source?: ReviewSource | 'facebook';
+};
+
 const SOURCE_LABEL: Record<ReviewSource, string> = {
   firmy: 'Mapy.com',
   google: 'Google',
@@ -53,7 +58,9 @@ export default function ProjectReview({ reviewId }: { reviewId: string }) {
               if (text) {
                 const data = JSON.parse(text);
                 if (data && Array.isArray(data.reviews)) {
-                  const found = (data.reviews as Review[]).find((r) => normId(r.id) === target);
+                  const found = (data.reviews as ApiReview[]).find((r): r is Review =>
+                    r.source !== 'facebook' && r.rating != null && Number.isFinite(Number(r.rating)) && normId(r.id) === target,
+                  );
                   if (found) {
                     setReview({
                       ...found,

@@ -1,12 +1,14 @@
 // izodiamant-reviews-api – Cloudflare Worker
 //
-// Živé recenze ze Seznam Firmy.cz (HTML widget) a Google Places API,
-// sjednocené do jedné struktury s polem `source` ("firmy" | "google").
+// Živé recenze ze Seznam Firmy.cz (HTML widget), Google Places API a Facebooku,
+// sjednocené do jedné struktury s polem `source` ("firmy" | "google" | "facebook").
 //
 // Konfigurace (Cloudflare vars/secrets, viz worker/wrangler.toml a deployment.MD):
 //   FIRMY_PROFILE_URL  – vars   – URL Firmy.cz profilu (?widget&limit=...)
 //   GOOGLE_PLACE_ID    – vars   – Place ID (ChIJ...); prázdné = Google se přeskočí
 //   GOOGLE_API_KEY     – secret – klíč s povolenou Places API
+//   FACEBOOK_PAGE_ID   – vars   – ID stránky na Facebooku
+//   FACEBOOK_PAGE_TOKEN – secret – Page access token s pages_read_user_content
 //
 // Tento soubor je jediný zdroj pravdy pro worker. Nasazuje se automaticky
 // při změně worker/** (viz .github/workflows/deploy-worker.yml).
@@ -137,18 +139,86 @@ async function fetchGoogle(placeId, apiKey) {
   }
 }
 
+async function fetchFacebook(pageId, token) {
+  const empty = { reviews: [], positive: 0, negative: 0, error: null };
+  if (!pageId || !token) return empty;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const url = new URL(`https://graph.facebook.com/v24.0/${encodeURIComponent(pageId)}/ratings`);
+    url.searchParams.set('fields', 'created_time,recommendation_type,review_text,reviewer');
+    const sourceUrl = `https://www.facebook.com/${encodeURIComponent(pageId)}/reviews/`;
+    const reviews = [];
+    const cursors = new Set();
+    let after;
+    do {
+      if (after) url.searchParams.set('after', after);
+      const res = await fetch(url.toString(), {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
+      const data = await res.json();
+      if (!res.ok || data?.error) {
+        // API i síťové chyby mohou obsahovat token; vracíme jen stav a číselný kód.
+        const code = Number.isInteger(data?.error?.code) ? `, code ${data.error.code}` : '';
+        return { ...empty, error: `facebook: API error (HTTP ${res.status}${code})` };
+      }
+      if (!Array.isArray(data?.data)) return { ...empty, error: 'facebook: Invalid API response' };
+
+      for (const r of data.data) {
+        if (!r || (r.recommendation_type !== 'positive' && r.recommendation_type !== 'negative')) continue;
+        const d = new Date(r.created_time || '');
+        if (isNaN(d.getTime())) continue;
+        const date = d.toISOString().slice(0, 10);
+        const author = typeof r.reviewer?.name === 'string' && r.reviewer.name.trim()
+          ? r.reviewer.name.trim() : 'Uživatel Facebooku';
+        reviews.push({
+          id: `facebook-${date}-${slug(author)}`,
+          source: 'facebook',
+          author,
+          text: typeof r.review_text === 'string' ? r.review_text.trim() : '',
+          date,
+          rating: null,
+          recommendation: r.recommendation_type,
+          sourceUrl,
+        });
+      }
+
+      // Další stránku sestavujeme sami, aby token z paging.next nebyl součástí URL.
+      after = data.paging?.next && data.paging?.cursors?.after;
+      if (after && (typeof after !== 'string' || cursors.has(after))) {
+        return { ...empty, error: 'facebook: Invalid pagination' };
+      }
+      if (after) cursors.add(after);
+    } while (after);
+
+    return {
+      reviews,
+      positive: reviews.filter((r) => r.recommendation === 'positive').length,
+      negative: reviews.filter((r) => r.recommendation === 'negative').length,
+      error: null,
+    };
+  } catch {
+    return { ...empty, error: controller.signal.aborted ? 'facebook: Request timed out' : 'facebook: Request failed' };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: CORS });
     }
 
-    const [firmy, google] = await Promise.all([
+    const [firmy, google, facebook] = await Promise.all([
       fetchFirmy(env.FIRMY_PROFILE_URL),
       fetchGoogle(env.GOOGLE_PLACE_ID, env.GOOGLE_API_KEY),
+      fetchFacebook(env.FACEBOOK_PAGE_ID, env.FACEBOOK_PAGE_TOKEN),
     ]);
 
-    const allReviews = [...firmy.reviews, ...google.reviews].sort((a, b) =>
+    const allReviews = [...firmy.reviews, ...google.reviews, ...facebook.reviews].sort((a, b) =>
       b.date.localeCompare(a.date),
     );
 
@@ -177,6 +247,11 @@ export default {
           count: google.count,
           sourceUrl: google.sourceUrl || null,
           error: google.error || null,
+        },
+        facebook: {
+          positive: facebook.positive,
+          negative: facebook.negative,
+          error: facebook.error,
         },
       },
       lastUpdate: new Date().toISOString(),

@@ -27,6 +27,7 @@ const SOURCE_LABEL: Record<ReviewSource, string> = {
 function normalizeReview(r: unknown): Review | null {
   if (!r || typeof r !== 'object') return null;
   const o = r as Record<string, unknown>;
+  if (o.source === 'facebook' || o.rating == null) return null;
   if (typeof o.author !== 'string' || typeof o.text !== 'string' || typeof o.date !== 'string') return null;
   const ratingNum = Number(o.rating);
   if (!Number.isFinite(ratingNum)) return null;
