@@ -32,6 +32,16 @@ export function isReplySubject(subject: string | null | undefined): boolean {
   return /^\s*(re|odp|aw)\s*(\[\d+\])?\s*:/i.test(subject ?? '');
 }
 
+/** Shoda jen podle odesílatele u e-mailu, který není odpovědí – může jít o poptávku dalšího objektu. */
+export function senderOnlyMatch(match: { rule: MatchRule }, subject: string | null | undefined): boolean {
+  return match.rule === 'odesilatel' && !isReplySubject(subject);
+}
+
+/** Nabídku smí AI upravit jen podle odpovědi, jejíž příslušnost k nabídce je jistá (vlákno, číslo nabídky). */
+export function revisesQuote(match: { rule: MatchRule }): boolean {
+  return match.rule === 'hlavicky' || match.rule === 'nabidka';
+}
+
 /** Nejnovější nabídka zakázky (pro odkaz ve staré evidenci). */
 async function quoteOfJob(db: MatchDb, jobId: number): Promise<number | null> {
   const row = await db.prepare('SELECT id FROM quotes WHERE job_id = ? ORDER BY created_at DESC LIMIT 1').bind(jobId).first<{ id: number }>();

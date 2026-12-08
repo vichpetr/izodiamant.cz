@@ -33,7 +33,7 @@ async function finishRevision(env: Env, quote: Quote, version: QuoteVersion): Pr
   if (latest?.version !== version.version || latest.sent_at) return;
   if (quote.job_id) {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
-    await setNextStep(env.DB, quote.job_id, `Zkontrolovat a poslat upravenou nabídku (verze ${version.version})`, today, 'system');
+    await setNextStep(env.DB, quote.job_id, `Zkontrolovat a poslat upravenou nabídku (verze ${version.version})`, `${today}T06:00:00.000Z`, 'system');
     await logEvent(env.DB, quote.job_id, 'quote_revision', { quoteId: quote.id, version: version.version, summary: version.note, sourceMessageId: version.source_message_id }, 'system');
   }
 }

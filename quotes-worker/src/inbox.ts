@@ -23,7 +23,7 @@ import type { ImapFlow } from 'imapflow';
 import { findContact } from '../../src/lib/quotes/contact';
 import { bestEffort, ensureQuoteJob, linkMailAttachments, recordMessage, type MatchRule } from '../../src/lib/quotes/jobs';
 import { transitionStage } from '../../src/lib/quotes/pipeline';
-import { isReplySubject, matchInbound, type InboundMatch } from '../../src/lib/quotes/matching';
+import { isReplySubject, matchInbound, revisesQuote, senderOnlyMatch, type InboundMatch } from '../../src/lib/quotes/matching';
 import {
   hasMailAttachment,
   mailAttachmentKey,
@@ -352,14 +352,23 @@ export async function handleEmail(
   // ať odpověď klienta nikdy nezaloží novou nabídku. Zpráva zůstává ve schránce.
   const attachments = mailAttachments(parsed);
   const match = await matchInbound(env.DB, { fromEmail, subject, inReplyTo: mail.inReplyTo, references: mail.references });
-  if (match) return recordReply(env, inboxId, match, base, mail, mailKey, attachments);
-
-  const extracted = await runJson<Extracted>(env, {
+  const triage = async () => runJson<Extracted>(env, {
     task: 'triage',
     prompt: 'triage',
     system: await getSystemPrompt(env, 'triage'),
     user: triageInput(base, attachments, (bodyText ?? '').slice(0, 8000), false),
   });
+  // Shoda jen podle odesílatele u e-mailu, který není odpovědí: stálý klient může poptávat
+  // další objekt, proto rozhodne třídění AI.
+  let extracted: Extracted | null = null;
+  if (match && senderOnlyMatch(match, subject)) {
+    extracted = await triage();
+    if (category(extracted) !== 'poptavka') return recordReply(env, inboxId, match, base, mail, mailKey, attachments);
+  } else if (match) {
+    return recordReply(env, inboxId, match, base, mail, mailKey, attachments);
+  }
+
+  extracted ??= await triage();
   const kind = category(extracted);
 
   // Re:/Fwd: bez známého vlákna nebo pokračování podle AI nezakládá nabídku – čeká ve frontě
@@ -512,7 +521,7 @@ async function recordReply(
     });
   }
   await finishRecord(env, inboxId, { ...base, status: 'odpoved', quoteId, extracted });
-  if (quoteId && ['doplneni', 'dotaz', 'jine'].includes(label)) {
+  if (quoteId && revisesQuote(match) && ['doplneni', 'dotaz', 'jine'].includes(label)) {
     try {
       await reviseQuoteFromReply(env, quoteId, msgId, text ?? '');
     } catch (err) {

@@ -149,7 +149,7 @@ test('změna délky: nová verze s poznámkou, zachovaná ruční sazba, připra
   assert.doesNotMatch(revInput.user, /4321/);
   const job = t.raw.prepare('SELECT next_step, next_step_at FROM jobs WHERE id = ?').get(t.jobId);
   assert.equal(job.next_step, 'Zkontrolovat a poslat upravenou nabídku (verze 2)');
-  assert.equal(job.next_step_at, new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' }));
+  assert.equal(job.next_step_at, `${new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' })}T06:00:00.000Z`);
   const event = t.raw.prepare(`SELECT * FROM job_events WHERE type = 'quote_revision'`).get();
   assert.equal(JSON.parse(event.payload).version, 2);
   assert.equal(JSON.parse(event.payload).summary, version.note);

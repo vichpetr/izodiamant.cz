@@ -264,3 +264,32 @@ test('fronta „K zařazení“: příloha čeká u zprávy, ruční přiřazen�
   assert.deepEqual({ ...t.raw.prepare('SELECT quote_id, job_id, message_id FROM quote_files').get() }, { quote_id: q, job_id: job, message_id: msg.id });
   assert.equal((await replies.pendingMailFiles(t.db, q, mailKey)).length, 1);
 });
+
+test('nová poptávka bez Re: od známého klienta nezíská shodu odesílatelem, revizi spustí jen vlákno nebo číslo nabídky', () => {
+  assert.equal(matching.senderOnlyMatch({ rule: 'odesilatel' }, 'Poptávka podřezání zdiva – RD Borovnice'), true);
+  assert.equal(matching.senderOnlyMatch({ rule: 'odesilatel' }, 'Re: Nabídka'), false);
+  assert.equal(matching.senderOnlyMatch({ rule: 'hlavicky' }, 'Poptávka'), false);
+  assert.equal(matching.revisesQuote({ rule: 'hlavicky' }), true);
+  assert.equal(matching.revisesQuote({ rule: 'nabidka' }), true);
+  assert.equal(matching.revisesQuote({ rule: 'odesilatel' }), false);
+});
+
+test('nová poptávka od klienta s rozjetou zakázkou se nepřilepí jako odpověď', async () => {
+  const t = setup();
+  const { job } = seed(t.raw);
+  fake.ai = async () => ({ category: 'poptavka' });
+  const mail = reply({ subject: 'Poptávka – další dům', messageId: '<new@x.cz>', inReplyTo: null, references: null, attachments: [] });
+  // Cesta nové poptávky v tomto testu nemá ceník, stačí ověřit, že zpráva nešla do staré zakázky.
+  await process(t, mail).catch(() => {});
+  assert.equal(count(t.raw, `SELECT count(*) n FROM messages WHERE job_id = ? AND message_id = '<new@x.cz>'`, job), 0);
+});
+
+test('e-mail bez Re: od známého klienta, který není poptávkou, zůstane odpovědí k jeho zakázce', async () => {
+  const t = setup();
+  const { job } = seed(t.raw);
+  fake.ai = async () => ({ category: 'pokracovani', replyLabel: 'dotaz' });
+  const mail = reply({ subject: 'Dotaz k nabídce', messageId: '<q@x.cz>', inReplyTo: null, references: null, attachments: [] });
+  const { outcome } = await process(t, mail);
+  assert.equal(outcome, 'odpoved');
+  assert.equal(count(t.raw, `SELECT count(*) n FROM messages WHERE job_id = ? AND message_id = '<q@x.cz>'`, job), 1);
+});
