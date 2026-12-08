@@ -274,7 +274,13 @@ test('načtení z workeru: výpadek, chybový status, timeout a chybějící URL
   assert.equal((await fetchWorkerReviews('https://w.test', { fetch: async () => ({ ok: true, json: async () => { throw new SyntaxError('html'); } }) })).length, 0);
   const hanging = (_url, init) => new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason)));
   const started = Date.now();
-  assert.equal((await fetchWorkerReviews('https://w.test', { fetch: hanging, timeoutMs: 30 })).length, 0);
+  // AbortSignal.timeout nedrží event loop; bez vlastního časovače by Node test ukončil dřív, než timeout vyprší.
+  const keepAlive = setInterval(() => {}, 1000);
+  try {
+    assert.equal((await fetchWorkerReviews('https://w.test', { fetch: hanging, timeoutMs: 30 })).length, 0);
+  } finally {
+    clearInterval(keepAlive);
+  }
   assert.ok(Date.now() - started < 2000, 'timeout nečeká na worker');
   assert.equal((await fetchWorkerReviews(null)).length, 0);
 });
