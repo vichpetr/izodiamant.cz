@@ -22,7 +22,7 @@ export default async function ZakazkyPage() {
   const [jobs, customers, status] = await Promise.all([db ? listJobs(db) : [], nova ? listCustomerOptions() : [], nova ? getWorkerStatus() : null]);
   return (
     <main className="min-h-screen bg-neutral-light">
-      <SpravaNav active="/sprava/zakazky" email={email} wide />
+      <SpravaNav active="/sprava/zakazky" email={email} />
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-2xl font-black uppercase italic">Zakázky</h1>

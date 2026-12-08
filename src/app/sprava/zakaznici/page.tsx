@@ -27,7 +27,7 @@ export default async function SpravaPage() {
 
   return (
     <main className="min-h-screen bg-neutral-light">
-      <SpravaNav active="/sprava/zakaznici" email={session.user.email} wide />
+      <SpravaNav active="/sprava/zakaznici" email={session.user.email} />
 
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-8">
         {!dbReady && (

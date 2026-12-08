@@ -31,7 +31,7 @@ const OLD_TABS = [
 export type SpravaTab = (typeof NEW_TABS)[number]['href'] | (typeof OLD_TABS)[number]['href'];
 
 /** Horní lišta admin sekce se záložkami a odhlášením. */
-export default async function SpravaNav({ active, email, wide }: { active: SpravaTab; email?: string | null; wide?: boolean }) {
+export default async function SpravaNav({ active, email }: { active: SpravaTab; email?: string | null }) {
   const flags = await getUiFlags(getDB(), email);
   const tabs: readonly { href: SpravaTab; label: string }[] = flags.novaSprava ? NEW_TABS : OLD_TABS;
   // Zakázky a ceník nemají v původním rozložení vlastní záložku – patří pod Nabídky.
@@ -39,7 +39,7 @@ export default async function SpravaNav({ active, email, wide }: { active: Sprav
   const options = Object.entries(UI_FLAGS as Record<string, UiFlagDef>).map(([flag, def]) => ({ flag, ...def, on: flags[flag] ?? false }));
   return (
     <header className="bg-neutral-dark text-white">
-      <div className={cn(wide ? 'max-w-screen-2xl' : 'max-w-6xl', 'mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4')}>
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-6">
           <div className="font-black uppercase tracking-tighter">
             IZO<span className="text-primary">DIAMANT</span>

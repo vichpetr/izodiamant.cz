@@ -36,7 +36,7 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
   const last = timeline.filter((item) => item.message?.status === 'ok' && item.message.kind !== 'koncept' && ['incoming', 'outgoing'].includes(item.type)).at(-1)?.message ?? null;
   return (
     <main className="min-h-screen bg-neutral-light">
-      <SpravaNav active="/sprava/zakazky" email={email} wide />
+      <SpravaNav active="/sprava/zakazky" email={email} />
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-6">
         <Link href={nova ? '/sprava/zakazky' : '/sprava/nabidky'} className="text-sm text-primary-ink hover:underline">{nova ? '← Zakázky' : '← Nabídky'}</Link>
         <header className="flex flex-wrap items-center gap-3">
