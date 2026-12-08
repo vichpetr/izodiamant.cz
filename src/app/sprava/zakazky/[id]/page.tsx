@@ -10,6 +10,7 @@ import { REALIZATION_STEP, REVIEW_STATUS_LABELS, type ReviewStatus } from '@/lib
 import { waitingForUs } from '@/lib/quotes/timeline';
 import { reviewUrls } from '@/lib/thankYouEmail';
 import SpravaNav from '../../SpravaNav';
+import { uiFlag } from '../../uiFlag';
 import NextStepCard from '../../nabidky/NextStepCard';
 import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
 import { cardCls, fileUrl, fmtDateTime, headingCls } from '../../nabidky/ui';
@@ -31,13 +32,13 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
   const detail = await getJobDetail(db, jobId);
   if (!detail) notFound();
   const { job, timeline, quotes, files } = detail;
-  const incoming = await latestIncoming(db, jobId);
+  const [incoming, nova] = await Promise.all([latestIncoming(db, jobId), uiFlag(email, 'novaSprava')]);
   const last = timeline.filter((item) => item.message?.status === 'ok' && item.message.kind !== 'koncept' && ['incoming', 'outgoing'].includes(item.type)).at(-1)?.message ?? null;
   return (
     <main className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakazky" email={email} wide />
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-6">
-        <Link href="/sprava/zakazky" className="text-sm text-primary-ink hover:underline">← Zakázky</Link>
+        <Link href={nova ? '/sprava/zakazky' : '/sprava/nabidky'} className="text-sm text-primary-ink hover:underline">{nova ? '← Zakázky' : '← Nabídky'}</Link>
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-black uppercase italic">{job.title ?? `Zakázka #${job.id}`}</h1>
           <span className="rounded-full bg-white px-3 py-1 text-sm font-bold">{stageLabel(job.stage)}</span>

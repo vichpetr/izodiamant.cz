@@ -33,7 +33,9 @@ export type SpravaTab = (typeof NEW_TABS)[number]['href'] | (typeof OLD_TABS)[nu
 /** Horní lišta admin sekce se záložkami a odhlášením. */
 export default async function SpravaNav({ active, email, wide }: { active: SpravaTab; email?: string | null; wide?: boolean }) {
   const flags = await getUiFlags(getDB(), email);
-  const tabs = flags.novaSprava ? NEW_TABS : OLD_TABS;
+  const tabs: readonly { href: SpravaTab; label: string }[] = flags.novaSprava ? NEW_TABS : OLD_TABS;
+  // Zakázky a ceník nemají v původním rozložení vlastní záložku – patří pod Nabídky.
+  const current = tabs.some((t) => t.href === active) ? active : '/sprava/nabidky';
   const options = Object.entries(UI_FLAGS as Record<string, UiFlagDef>).map(([flag, def]) => ({ flag, ...def, on: flags[flag] ?? false }));
   return (
     <header className="bg-neutral-dark text-white">
@@ -49,7 +51,7 @@ export default async function SpravaNav({ active, email, wide }: { active: Sprav
                 href={t.href}
                 className={cn(
                   'text-xs font-black uppercase tracking-widest px-3 py-2 rounded-lg transition-colors',
-                  active === t.href
+                  current === t.href
                     ? 'bg-white/10 text-primary'
                     : 'text-white/60 hover:text-white',
                 )}
