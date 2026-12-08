@@ -47,25 +47,29 @@ interface Rating {
 
 // ─── Fronta ──────────────────────────────────────────────────────────────────
 
+function pendingMark(): string {
+  return JSON.stringify({ pending: true, startedAt: nowIso(), request: crypto.randomUUID() });
+}
+
 /** Zapíše k souboru značku, že se pracuje – UI podle ní ukáže průběh. */
 export async function markPending(env: Env, fileId: number): Promise<void> {
-  await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ?')
-    .bind(JSON.stringify({ pending: true, startedAt: nowIso() }), fileId)
-    .run();
+  await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ?').bind(pendingMark(), fileId).run();
 }
 
 /** Zařadí zpracování přílohy do fronty. `force` = přečíst i nerelevantní (ruční požadavek). */
 export async function queueAttachment(env: Env, fileId: number, hint: string | null, force: boolean): Promise<void> {
   const previous = await env.DB.prepare('SELECT analysis FROM quote_files WHERE id = ?').bind(fileId).first<{ analysis: string | null }>();
-  await markPending(env, fileId);
+  const mark = pendingMark();
+  await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ?').bind(mark, fileId).run();
   const job: Job = { type: 'attachment', fileId, hint, force };
   try {
     await env.JOBS.send(job);
   } catch (err) {
     // Bez úlohy ve frontě by značka „zpracovává se“ zůstala navždy a příloha by nešla přečíst znovu.
-    await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ?')
-      .bind(previous?.analysis ?? null, fileId)
-      .run();
+    // Přepíše se jen vlastní značka, takže rozbor dokončený mezitím zůstane. Cizí „pending“ se
+    // neobnovuje, protože nejde poznat, zda k němu úloha ve frontě existuje.
+    const restored = previous?.analysis?.includes('"pending":true') ? null : (previous?.analysis ?? null);
+    await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ? AND analysis = ?').bind(restored, fileId, mark).run();
     throw err;
   }
 }
