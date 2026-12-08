@@ -4,6 +4,7 @@
 
 import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
 import { useToastAction, type Action } from './useToastAction';
+import { useConfirmSubmit } from '../useConfirmSubmit';
 
 export default function QuoteActions({
   id,
@@ -18,9 +19,11 @@ export default function QuoteActions({
 }) {
   const [statusFormAction, changing] = useToastAction(setStatusAction);
   const [deleteFormAction, deleting] = useToastAction(deleteAction);
+  const { confirmSubmit, dialog } = useConfirmSubmit();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {dialog}
       <form action={statusFormAction}>
         <input type="hidden" name="id" value={id} />
         <select
@@ -38,9 +41,12 @@ export default function QuoteActions({
       </form>
       <form
         action={deleteFormAction}
-        onSubmit={(e) => {
-          if (!confirm('Smazat nabídku včetně PDF a nahraných plánků? Nelze vrátit.')) e.preventDefault();
-        }}
+        onSubmit={confirmSubmit({
+          title: 'Smazat nabídku',
+          message: 'Smaže se nabídka včetně PDF a nahraných plánků. Nejde to vrátit.',
+          confirmLabel: 'Smazat',
+          danger: true,
+        })}
       >
         <input type="hidden" name="id" value={id} />
         <button type="submit" disabled={deleting} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-50">

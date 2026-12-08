@@ -9,6 +9,7 @@ import type { Quote } from '@/lib/quotes/model';
 import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, labelCls, primarySmall } from './ui';
 import { submitWithoutReset, useToastAction, type Action } from './useToastAction';
 import Working from './Working';
+import { useConfirmSubmit } from '../useConfirmSubmit';
 
 export default function OutputPanel({
   quote,
@@ -44,6 +45,7 @@ export default function OutputPanel({
   const [regenFormAction, regenerating] = useToastAction(regenerateEmailAction);
   const [draftFormAction, drafting] = useToastAction(draftEmailAction);
   const [sendFormAction, sending] = useToastAction(sendEmailAction);
+  const { confirmSubmit, dialog } = useConfirmSubmit();
 
   const hasPdf = attachments.length > 0;
   const dirty = subject !== (quote.email_subject ?? '') || body !== (quote.email_body ?? '');
@@ -61,6 +63,7 @@ export default function OutputPanel({
 
   return (
     <section className={cardCls}>
+      {dialog}
       <h2 className={`${headingCls} mb-4`}>E-mail klientovi</h2>
 
       {hasPdf ? (
@@ -112,9 +115,11 @@ export default function OutputPanel({
               {sendEnabled && (
                 <form
                   action={sendFormAction}
-                  onSubmit={(e) => {
-                    if (!confirm(`Opravdu odeslat nabídku na ${quote.client_email}?`)) e.preventDefault();
-                  }}
+                  onSubmit={confirmSubmit({
+                    title: 'Odeslat nabídku',
+                    message: <>Nabídka odejde e-mailem na <strong>{quote.client_email}</strong>.</>,
+                    confirmLabel: 'Odeslat klientovi',
+                  })}
                 >
                   <input type="hidden" name="id" value={quote.id} />
                   <button type="submit" disabled={!canMail || sending} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-neutral-dark text-white hover:bg-neutral-dark/80 disabled:opacity-50">
