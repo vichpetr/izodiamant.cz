@@ -22,7 +22,17 @@ export const OPEN_QUOTE_STATUSES = ['koncept', 'ceka_na_udaje', 'pripraveno', 'v
 /** Jak staré nabídky ještě párujeme podle odesílatele. */
 const SENDER_DAYS = 180;
 
-const QUOTE_NUMBER = /\bNAB-\d{8}-\d{1,4}\b/i;
+const QUOTE_NUMBER = /\bNAB-\d{8}(?:-[A-Z0-9]{1,8})*/i;
+
+/** Kandidáti čísla nabídky od nejdelšího: NAB-20261208-06-BOR-v2 → …-06-BOR-V2, …-06-BOR, …-06. */
+export function quoteNumberCandidates(subject: string | null | undefined): string[] {
+  const found = (subject ?? '').match(QUOTE_NUMBER)?.[0];
+  if (!found) return [];
+  const parts = found.toUpperCase().split('-');
+  const out: string[] = [];
+  for (let n = parts.length; n >= 3; n--) out.push(parts.slice(0, n).join('-'));
+  return out;
+}
 
 /**
  * Předmět odpovědi (Re:, Odp:, AW:). Přeposlání (Fwd:) sem nepatří – tak k nám chodí
@@ -80,9 +90,8 @@ export async function matchInbound(
   }
 
   // 2) Číslo nabídky v předmětu.
-  const number = (mail.subject ?? '').match(QUOTE_NUMBER)?.[0];
-  if (number) {
-    const q = await db.prepare('SELECT id, job_id FROM quotes WHERE upper(number) = ?').bind(number.toUpperCase()).first<{ id: number; job_id: number | null }>();
+  for (const number of quoteNumberCandidates(mail.subject)) {
+    const q = await db.prepare('SELECT id, job_id FROM quotes WHERE upper(number) = ?').bind(number).first<{ id: number; job_id: number | null }>();
     if (q) return { quoteId: q.id, jobId: q.job_id, rule: 'nabidka', confidence: 0.95 };
   }
 
