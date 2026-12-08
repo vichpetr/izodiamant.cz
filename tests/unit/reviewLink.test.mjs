@@ -164,6 +164,15 @@ test('e-mail s tokenem používá stránku zakázky; bez tokenu zachovává př�
   }
 });
 
+test('odkaz vede na produkci, nebo na zadaný web (preview)', () => {
+  const token = links.createReviewToken();
+  assert.equal(links.reviewLink(token), `https://izodiamant.cz/hodnoceni/${token}`);
+  const preview = 'https://crm-preview-vse-izodiamant.petr-c3c.workers.dev';
+  const mail = reviews.reviewEmail(null, 1, undefined, token, preview);
+  assert.ok(mail.text.includes(`${preview}/hodnoceni/${token}`));
+  assert.ok(!mail.html.includes('https://izodiamant.cz/hodnoceni/'));
+});
+
 test('odeslání prosby vytvoří token před odesláním a uloží stejný odkaz i do historie', async () => {
   const { raw, db } = freshDb();
   const customer = Number(raw.prepare("INSERT INTO customers (name, email, source, created_at) VALUES ('Anna', 'anna@example.cz', 'manual', ?)").run(NOW.toISOString()).lastInsertRowid);

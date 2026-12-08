@@ -318,8 +318,8 @@ export function reviewSubject(attempt = 1): string {
   return attempt > 1 ? 'Ještě jednou díky – najdete chvilku na hodnocení?' : 'Děkujeme za důvěru – budeme rádi za vaše hodnocení';
 }
 
-export function reviewEmail(salutation: string | null, attempt = 1, urls: ReviewUrls = REVIEW_URLS, token?: string | null): { subject: string; html: string; text: string } {
-  const url = token ? reviewLink(token) : null;
+export function reviewEmail(salutation: string | null, attempt = 1, urls: ReviewUrls = REVIEW_URLS, token?: string | null, origin?: string): { subject: string; html: string; text: string } {
+  const url = token ? reviewLink(token, origin) : null;
   const greeting = normalizeSalutation(salutation) ?? DEFAULT_SALUTATION;
   const intro =
     attempt > 1
@@ -400,6 +400,8 @@ export async function sendReviewRequest(
     /** Návrh oslovení přes AI, když kontakt žádné uložené nemá. */
     suggest?: (name: string) => Promise<string | null>;
     now?: Date;
+    /** Web, na který vede odkaz na hodnocení (preview vede na sebe, ne na produkci). */
+    origin?: string;
   } = {},
 ): Promise<ReviewRequest> {
   const request = (await dueReviewRequests(db, opts.now)).find((r) => r.jobId === jobId);
@@ -408,7 +410,7 @@ export async function sendReviewRequest(
   if (!salutation && opts.suggest) salutation = normalizeSalutation(await opts.suggest(request.customerName).catch(() => null));
   if (salutation && salutation !== request.salutation) await saveSalutation(db, request.customerId, salutation);
   const token = await ensureReviewToken(db, jobId).catch(() => null);
-  const mail = reviewEmail(salutation, request.attempt, urls, token);
+  const mail = reviewEmail(salutation, request.attempt, urls, token, opts.origin);
   const inReplyTo = await reviewThreadAnchor(db, jobId);
   const { messageId } = await mailer({ to: request.email, subject: mail.subject, html: mail.html, inReplyTo });
   await recordReviewRequest(db, {

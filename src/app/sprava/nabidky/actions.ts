@@ -44,6 +44,7 @@ import { reviewUrls } from '@/lib/thankYouEmail';
 import { isRegion, parsePricing, parseTransportCalc } from '@/lib/quotes/pricing';
 import { isValidEmail } from '@/lib/validators';
 import type { ActionState } from '../ActionForm';
+import { siteOrigin } from '../siteOrigin';
 
 const PATH = '/sprava/nabidky';
 
@@ -731,6 +732,7 @@ export async function reviewSendAction(_prev: ActionState, formData: FormData): 
     const request = await sendReviewRequest(db, jobId(formData), (mail) => sendWebMail(mail), admin, reviewUrls, {
       salutation: String(formData.get('salutation') ?? '') || null,
       suggest: suggestSalutation,
+      origin: await siteOrigin(),
     });
     revalidatePath('/sprava', 'layout');
     return { ok: true, message: `${request.attempt > 1 ? 'Připomínka hodnocení' : 'Poděkování'} odesláno na ${request.email}.` };

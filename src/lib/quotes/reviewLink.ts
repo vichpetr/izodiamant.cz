@@ -16,8 +16,10 @@ export function createReviewToken(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export function reviewLink(token: string): string {
-  return `https://izodiamant.cz/hodnoceni/${token}`;
+export const PRODUCTION_ORIGIN = 'https://izodiamant.cz';
+
+export function reviewLink(token: string, origin: string = PRODUCTION_ORIGIN): string {
+  return `${origin}/hodnoceni/${token}`;
 }
 
 export async function ensureReviewToken(db: JobsDb, jobId: number): Promise<string> {
