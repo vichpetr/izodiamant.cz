@@ -7,19 +7,33 @@ import SignOutButton from './SignOutButton';
 import { Toaster } from './toast';
 import UiFlagsMenu from './UiFlagsMenu';
 
-const TABS = [
-  { href: '/sprava/zakazky', label: 'Zakázky' },
-  { href: '/sprava/zakaznici', label: 'Zákazníci' },
-  { href: '/sprava/cenik', label: 'Ceník' },
-  { href: '/sprava/statistiky', label: 'Statistiky' },
+const SHARED_TABS = [
   { href: '/sprava/prompty', label: 'AI prompty' },
   { href: '/sprava/clanky', label: 'Obsah pro FB' },
   { href: '/sprava/log', label: 'Audit log' },
 ] as const;
 
+const NEW_TABS = [
+  { href: '/sprava/zakazky', label: 'Zakázky' },
+  { href: '/sprava/zakaznici', label: 'Zákazníci' },
+  { href: '/sprava/cenik', label: 'Ceník' },
+  { href: '/sprava/statistiky', label: 'Statistiky' },
+  ...SHARED_TABS,
+] as const;
+
+const OLD_TABS = [
+  { href: '/sprava/zakaznici', label: 'Zákazníci' },
+  { href: '/sprava/nabidky', label: 'Nabídky' },
+  { href: '/sprava/statistiky', label: 'Statistiky' },
+  ...SHARED_TABS,
+] as const;
+
+export type SpravaTab = (typeof NEW_TABS)[number]['href'] | (typeof OLD_TABS)[number]['href'];
+
 /** Horní lišta admin sekce se záložkami a odhlášením. */
-export default async function SpravaNav({ active, email, wide }: { active: (typeof TABS)[number]['href']; email?: string | null; wide?: boolean }) {
+export default async function SpravaNav({ active, email, wide }: { active: SpravaTab; email?: string | null; wide?: boolean }) {
   const flags = await getUiFlags(getDB(), email);
+  const tabs = flags.novaSprava ? NEW_TABS : OLD_TABS;
   const options = Object.entries(UI_FLAGS as Record<string, UiFlagDef>).map(([flag, def]) => ({ flag, ...def, on: flags[flag] ?? false }));
   return (
     <header className="bg-neutral-dark text-white">
@@ -29,7 +43,7 @@ export default async function SpravaNav({ active, email, wide }: { active: (type
             IZO<span className="text-primary">DIAMANT</span>
           </div>
           <nav className="flex flex-wrap items-center gap-1">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <Link
                 key={t.href}
                 href={t.href}

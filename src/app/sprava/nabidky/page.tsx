@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable } from '@/lib/db';
-import { getPricing, getQuoteBundle, listQuotes } from '@/lib/quotesDb';
+import { getPricing, getQuoteBundle, listCustomerOptions, listQuotes } from '@/lib/quotesDb';
 import { getWorkerStatus } from '@/lib/quotesWorker';
 import { computeTotals, fingerprintHash, formatArea, formatCzk, formatNumber } from '@/lib/quotes/calc';
 import {
@@ -22,7 +22,11 @@ import {
 import { regionName } from '@/lib/quotes/pricing';
 import { listReplies } from '@/lib/quotes/replies';
 import SpravaNav from '../SpravaNav';
+import { uiFlag } from '../uiFlag';
+import DailyWork from './DailyWork';
+import NewQuoteModal from './NewQuoteModal';
 import {
+  createQuoteAction,
   deleteQuoteAction,
   acceptJobAction,
   changeStageAction,
@@ -59,18 +63,19 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Archiv nabídek a detail nabídky (?id=…&krok=1|2|3); denní práce je na /sprava/zakazky, ceník na /sprava/cenik.
+// Seznam a detail nabídky (?id=…&krok=1|2|3). S přepínačem novaSprava je seznam jen archiv a denní
+// práce je na /sprava/zakazky; bez něj je tu jako dřív i panel Dnes udělat a doručené e-maily.
 export default async function NabidkyPage({ searchParams }: { searchParams: Promise<{ id?: string; krok?: string; nastaveni?: string }> }) {
   const session = await safeAuth();
   if (!session?.user || !isAllowed(session.user.email)) redirect('/sprava/prihlaseni');
 
   const { id, krok, nastaveni } = await searchParams;
   if (nastaveni) redirect('/sprava/cenik');
-  const status = await getWorkerStatus();
+  const [status, nova] = await Promise.all([getWorkerStatus(), uiFlag(session.user.email, 'novaSprava')]);
 
   return (
     <main className="min-h-screen bg-neutral-light">
-      <SpravaNav active="/sprava/zakazky" email={session.user.email} />
+      <SpravaNav active={nova ? '/sprava/zakazky' : '/sprava/nabidky'} email={session.user.email} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
         {!isDbAvailable() && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-900">
@@ -79,8 +84,10 @@ export default async function NabidkyPage({ searchParams }: { searchParams: Prom
         )}
         {id ? (
           <QuoteDetail id={Number(id)} step={Number(krok)} status={status} />
-        ) : (
+        ) : nova ? (
           <QuoteList />
+        ) : (
+          <QuoteListWithDailyWork status={status} />
         )}
       </div>
     </main>
@@ -97,6 +104,28 @@ async function QuoteList() {
           <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight mt-1">Všechny nabídky</h1>
         </div>
       </div>
+      <QuotesTable quotes={quotes} />
+    </>
+  );
+}
+
+async function QuoteListWithDailyWork({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
+  const [quotes, customers] = await Promise.all([listQuotes(), listCustomerOptions()]);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Cenové nabídky</h1>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/sprava/cenik"
+            className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark/70 hover:text-neutral-dark"
+          >
+            Ceník a doprava
+          </Link>
+          <NewQuoteModal customers={customers} action={createQuoteAction} />
+        </div>
+      </div>
+      <DailyWork status={status} />
       <QuotesTable quotes={quotes} />
     </>
   );

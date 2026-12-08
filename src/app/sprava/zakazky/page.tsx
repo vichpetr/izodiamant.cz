@@ -10,6 +10,7 @@ import { createQuoteAction } from '../nabidky/actions';
 import DailyWork from '../nabidky/DailyWork';
 import NewQuoteModal from '../nabidky/NewQuoteModal';
 import { cardCls, fmtDateTime } from '../nabidky/ui';
+import { uiFlag } from '../uiFlag';
 import { requireAdmin } from './auth';
 
 export const metadata: Metadata = { title: 'Zakázky', robots: { index: false, follow: false } };
@@ -17,14 +18,15 @@ export const metadata: Metadata = { title: 'Zakázky', robots: { index: false, f
 export default async function ZakazkyPage() {
   const email = await requireAdmin(true);
   const db = getDB();
-  const [jobs, customers, status] = await Promise.all([db ? listJobs(db) : [], listCustomerOptions(), getWorkerStatus()]);
+  const nova = await uiFlag(email, 'novaSprava');
+  const [jobs, customers, status] = await Promise.all([db ? listJobs(db) : [], nova ? listCustomerOptions() : [], nova ? getWorkerStatus() : null]);
   return (
     <main className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakazky" email={email} wide />
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-2xl font-black uppercase italic">Zakázky</h1>
-          <div className="flex items-center gap-3">
+          {nova && <div className="flex items-center gap-3">
             <Link
               href="/sprava/nabidky"
               className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark/70 hover:text-neutral-dark"
@@ -32,9 +34,9 @@ export default async function ZakazkyPage() {
               Všechny nabídky
             </Link>
             <NewQuoteModal customers={customers} action={createQuoteAction} />
-          </div>
+          </div>}
         </div>
-        <DailyWork status={status} />
+        {nova && <DailyWork status={status} />}
         {!db && <p role="status">Databáze není připojená. Zakázky nyní nelze načíst.</p>}
         <section className={cardCls}>
           <p className="text-sm text-neutral-dark/60 mb-4">Nejvýše {JOB_LIST_LIMIT} zakázek. Nejdříve ty, které čekají na naši odpověď, potom podle poslední aktivity.</p>
