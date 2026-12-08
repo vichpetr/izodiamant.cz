@@ -56,9 +56,18 @@ export async function markPending(env: Env, fileId: number): Promise<void> {
 
 /** Zařadí zpracování přílohy do fronty. `force` = přečíst i nerelevantní (ruční požadavek). */
 export async function queueAttachment(env: Env, fileId: number, hint: string | null, force: boolean): Promise<void> {
+  const previous = await env.DB.prepare('SELECT analysis FROM quote_files WHERE id = ?').bind(fileId).first<{ analysis: string | null }>();
   await markPending(env, fileId);
   const job: Job = { type: 'attachment', fileId, hint, force };
-  await env.JOBS.send(job);
+  try {
+    await env.JOBS.send(job);
+  } catch (err) {
+    // Bez úlohy ve frontě by značka „zpracovává se“ zůstala navždy a příloha by nešla přečíst znovu.
+    await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ?')
+      .bind(previous?.analysis ?? null, fileId)
+      .run();
+    throw err;
+  }
 }
 
 export async function runAttachmentJob(env: Env, job: Extract<Job, { type: 'attachment' | 'plan' }>): Promise<void> {
