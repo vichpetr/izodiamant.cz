@@ -102,24 +102,26 @@ export async function queueAttachment(env: Env, fileId: number, hint: string | n
   }
 }
 
+/** Hodnota `analysis` bez značky požadavku `request`, kdekoli v řetězu překrývajících se značek. */
+function withoutMark(analysis: string | null, request: string): { found: boolean; value: string | null } {
+  const mark = readMark(analysis);
+  if (!mark) return { found: false, value: analysis };
+  if (mark.request === request) return { found: true, value: mark.previous };
+  const below = withoutMark(mark.previous, request);
+  return below.found ? { found: true, value: JSON.stringify({ ...mark, previous: below.value }) } : below;
+}
+
 /**
- * Úloha do fronty nedošla: značka se nahradí hodnotou, kterou přepsala. Když ji mezitím překryla
- * značka jiného požadavku, převezme ta naši původní hodnotu, takže se při jejím návratu neobnoví
- * „zpracovává se“ bez úlohy. Rozbor dokončený mezitím zůstane.
+ * Úloha do fronty nedošla: značka zmizí a zbytek řetězu převezme hodnotu, kterou přepsala. Pozdější
+ * značka tak při svém návratu neobnoví „zpracovává se“ bez úlohy. Rozbor dokončený mezitím zůstane.
  */
 async function releaseMark(env: Env, fileId: number, mark: string): Promise<void> {
   const request = readMark(mark)!.request;
   for (let i = 0; i < SWAP_ATTEMPTS; i++) {
     const current = await currentAnalysis(env, fileId);
-    const top = readMark(current ?? null);
-    if (!current || !top) return;
-    if (top.request === request) {
-      if (await swapAnalysis(env, fileId, current, top.previous)) return;
-      continue;
-    }
-    const below = readMark(top.previous);
-    if (!below || below.request !== request) return;
-    if (await swapAnalysis(env, fileId, current, JSON.stringify({ ...top, previous: below.previous }))) return;
+    if (current === undefined) return;
+    const next = withoutMark(current, request);
+    if (!next.found || (await swapAnalysis(env, fileId, current, next.value))) return;
   }
 }
 

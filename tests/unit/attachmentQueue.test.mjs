@@ -145,3 +145,41 @@ test('rozbor dokončený mezi čtením a zápisem značky se nepřepíše bez n�
   await assert.rejects(queueAttachment(state.env, 1, null, false));
   assert.equal(state.read(), done);
 });
+
+const PERMUTATIONS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+for (const order of PERMUTATIONS) {
+  test(`tři neúspěšná překrývající se zařazení vrátí původní rozbor (pořadí ${order.join(',')})`, async () => {
+    const previous = JSON.stringify({ kind: 'plan', lengthM: 4 });
+    const q = gatedQueue(['fail', 'fail', 'fail']);
+    const { env, read } = setup(previous, q.send);
+    const calls = [];
+    for (let i = 0; i < 3; i++) {
+      calls.push(queueAttachment(env, 1, null, false));
+      await tick();
+    }
+    const settled = Promise.allSettled(calls);
+    for (const i of order) {
+      q.release(i);
+      await tick();
+    }
+    await settled;
+    assert.equal(read(), previous);
+  });
+}
+
+test('prostřední úspěšné ze tří zařazení nechá značku běžící úlohy', async () => {
+  const q = gatedQueue(['fail', 'ok', 'fail']);
+  const { env, read } = setup(null, q.send);
+  const calls = [];
+  for (let i = 0; i < 3; i++) {
+    calls.push(queueAttachment(env, 1, null, false));
+    await tick();
+  }
+  const settled = Promise.allSettled(calls);
+  for (const i of [2, 0, 1]) {
+    q.release(i);
+    await tick();
+  }
+  await settled;
+  assert.ok(isPending(read()));
+});
