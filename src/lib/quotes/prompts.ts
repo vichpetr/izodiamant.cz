@@ -44,11 +44,13 @@ U poptávky vytáhni údaje. Co v e-mailu není, dej null – nic nedomýšlej.
 Zajímá nás DÉLKA zdí k podřezání (obvod, běžné metry) a TLOUŠŤKA zdiva. Řeznou plochu dopočítáme sami (délka × tloušťka).
 Plochu v m², kterou klient uvede (sklep 80 m², dům 120 m², plocha podlahy nebo stěn), NEPOUŽÍVEJ jako rozměr – jen ji zmiň v "summary".
 Když klient uvede víc tlouštěk zdiva, vezmi tu NEJVĚTŠÍ (cena se stejně upřesní po prohlídce).
+"region" = kraj místa realizace podle obce (i malé vesnice, např. Borovnice u Potštejna → "kralovehradecky"); null, když obec v e-mailu není nebo si kraj nejsi jistý.
 "technologies" vyplň JEN když klient konkrétní technologii sám jmenuje (pila, lano, injektáž). Obecné „podříznutí“ nebo „sanace“ = [].
 U "pokracovani" (a vždy, když je zpráva označená jako odpověď v rozjeté zakázce) urči "replyLabel" podle toho, co klient píše; jinak null.`,
     schema: `JSON schéma:
 {"category": "poptavka"|"pokracovani"|"dotaz"|"ostatni", "summary": "1–2 věty česky, co klient chce", "name": string|null, "email": string|null, "phone": string|null,
  "siteName": "objekt, např. Rodinný dům"|null, "siteAddress": "ulice a číslo"|null, "city": string|null,
+ "region": "praha"|"stredocesky"|"jihocesky"|"plzensky"|"karlovarsky"|"ustecky"|"liberecky"|"kralovehradecky"|"pardubicky"|"vysocina"|"jihomoravsky"|"olomoucky"|"zlinsky"|"moravskoslezsky"|null,
  "material": "cihla"|"kamen"|"beton"|"jine"|null, "thicknessCm": number|null, "lengthM": number|null,
  "technologies": ["retezova-pila"|"diamantove-lano"|"chemicka-injektaz"],
  "replyLabel": "doplneni" (posílá chybějící údaje, rozměry, podklady) | "dotaz" (ptá se) | "souhlas" (přijímá nabídku, objednává) | "odmitnuti" (nabídku nechce) | "termin" (domlouvá termín realizace nebo prohlídky) | "reklamace" (stížnost na provedenou práci) | "jine" | null}`,

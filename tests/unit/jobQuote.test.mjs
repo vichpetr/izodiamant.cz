@@ -302,3 +302,30 @@ test('server action vrátí českou chybu workeru a nepřesměruje', async () =>
   assert.equal(result.ok, false);
   assert.match(result.message, /Nabídku se nepodařilo vytvořit: Zakázka neexistuje/);
 });
+
+test('kraj z AI doplní obec, kterou adresa neprozradí; PSČ v adrese má přednost a bez obce se AI kraj nebere', async (ctx) => {
+  const send = (t, id) => {
+    const inboxId = ins(t.raw, `INSERT INTO inbox_messages (mailbox, message_id, status, processed_at) VALUES ('info@izodiamant.cz', ?, 'chyba', ?)`, id, now());
+    return inbox.handleEmail(t.env, { from: { name: 'Jan', address: `${id}@x.cz` }, subject: 'Poptávka', text: 'Podříznutí 32 m, 45 cm', headers: [], messageId: id, attachments: [], date: now() }, inboxId);
+  };
+  const latest = (t) => t.raw.prepare('SELECT * FROM quotes ORDER BY id DESC').get();
+
+  const t = setup(ctx);
+  Object.assign(t.extracted, { siteAddress: 'Zahradní 112', city: 'Borovnice u Potštejna', region: 'kralovehradecky' });
+  await send(t, '<vesnice@x.cz>');
+  let quote = latest(t);
+  assert.equal(quote.region, 'kralovehradecky');
+  assert.equal(quote.distance_km, 70);
+  assert.ok(!JSON.parse(quote.missing).includes('vzdálenost pro dopravu (km)'));
+  assert.equal(JSON.parse(quote.field_sources).region, 'e-mail');
+
+  Object.assign(t.extracted, { siteAddress: 'Zahradní 112, 572 01', region: 'kralovehradecky' });
+  await send(t, '<psc@x.cz>');
+  quote = latest(t);
+  assert.equal(quote.region, 'pardubicky');
+  assert.equal(JSON.parse(quote.field_sources).region, undefined);
+
+  Object.assign(t.extracted, { siteAddress: null, city: null, region: 'praha' });
+  await send(t, '<bez-obce@x.cz>');
+  assert.equal(latest(t).region, null);
+});

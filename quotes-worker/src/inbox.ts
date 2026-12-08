@@ -34,7 +34,7 @@ import {
   type ReplyLabel,
 } from '../../src/lib/quotes/replies';
 import { computeTotals, cutArea, missingInputs, recommendedTechnology, suggestedPricePerM2 } from '../../src/lib/quotes/calc';
-import { detectRegion, loadPricing, regionDistance, siteConditions, transportCalcFor } from '../../src/lib/quotes/pricing';
+import { detectRegion, isRegion, loadPricing, regionDistance, siteConditions, transportCalcFor } from '../../src/lib/quotes/pricing';
 import { SPREADSHEET_TYPES, isTechnology, type QuoteItem, type TechnologyId } from '../../src/lib/quotes/model';
 import { num, runJson, str } from './ai';
 import { currentTrace, setTraceSession, withTrace } from './langfuse';
@@ -127,6 +127,7 @@ interface Extracted {
   siteName?: unknown;
   siteAddress?: unknown;
   city?: unknown;
+  region?: unknown;
   material?: unknown;
   thicknessCm?: unknown;
   lengthM?: unknown;
@@ -619,7 +620,8 @@ async function createQuoteFromExtracted(
   const pricing = await loadPricing(env.DB);
   const siteAddress = str(x.siteAddress, 200);
   const city = str(x.city, 80);
-  const region = detectRegion(siteAddress, city);
+  const addressRegion = detectRegion(siteAddress, city);
+  const region = addressRegion ?? (city && isRegion(x.region) ? x.region : null);
   const distanceKm = region ? regionDistance(pricing, region) : null;
   const transportCalc = JSON.stringify(transportCalcFor(pricing, region));
   const mode = uniqueTech.length > 1 ? 'varianty' : 'kombinace';
@@ -668,6 +670,7 @@ async function createQuoteFromExtracted(
   if (str(x.siteName, 200)) sources.site_name = fieldSource;
   if (quoteDraft.site_address) sources.site_address = fieldSource;
   if (quoteDraft.city) sources.city = fieldSource;
+  if (region && !addressRegion) sources.region = fieldSource;
   if (material) sources.material = fieldSource;
   if (thicknessCm !== null) sources.thickness_cm = fieldSource;
   if (lengthM !== null) sources.length_m = fieldSource;
