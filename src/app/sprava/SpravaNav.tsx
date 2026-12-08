@@ -1,7 +1,11 @@
 import Link from 'next/link';
+import { getDB } from '@/lib/db';
+import { UI_FLAGS, getUiFlags, type UiFlagDef } from '@/lib/uiFlags';
 import { cn } from '@/lib/utils';
+import { setUiFlagAction } from './actions';
 import SignOutButton from './SignOutButton';
 import { Toaster } from './toast';
+import UiFlagsMenu from './UiFlagsMenu';
 
 const TABS = [
   { href: '/sprava', label: 'Zákazníci' },
@@ -12,7 +16,9 @@ const TABS = [
 ] as const;
 
 /** Horní lišta admin sekce se záložkami a odhlášením. */
-export default function SpravaNav({ active, email, wide }: { active: (typeof TABS)[number]['href']; email?: string | null; wide?: boolean }) {
+export default async function SpravaNav({ active, email, wide }: { active: (typeof TABS)[number]['href']; email?: string | null; wide?: boolean }) {
+  const flags = await getUiFlags(getDB(), email);
+  const options = Object.entries(UI_FLAGS as Record<string, UiFlagDef>).map(([flag, def]) => ({ flag, ...def, on: flags[flag] ?? false }));
   return (
     <header className="bg-neutral-dark text-white">
       <div className={cn(wide ? 'max-w-screen-2xl' : 'max-w-6xl', 'mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4')}>
@@ -39,6 +45,7 @@ export default function SpravaNav({ active, email, wide }: { active: (typeof TAB
         </div>
         <div className="flex items-center gap-4">
           {email && <span className="text-xs text-white/40 hidden sm:inline">{email}</span>}
+          <UiFlagsMenu options={options} action={setUiFlagAction} />
           <SignOutButton />
         </div>
       </div>

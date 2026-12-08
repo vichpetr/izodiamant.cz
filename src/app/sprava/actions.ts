@@ -13,6 +13,7 @@ import { addCustomer, deleteCustomer, getDB, updateRealizedAt } from '@/lib/db';
 import { mergeCustomers, type MergeDb } from '@/lib/quotes/merge';
 import { confirmRealization, realizationJobFor } from '@/lib/quotes/reviews';
 import type { JobsDb } from '@/lib/quotes/jobs';
+import { UI_FLAGS, setUiFlag, type UiFlagDef } from '@/lib/uiFlags';
 import { isValidEmail, isValidPhone, isValidDate } from '@/lib/validators';
 import type { ActionState } from './ActionForm';
 
@@ -117,6 +118,22 @@ export async function mergeCustomersAction(_prev: ActionState, formData: FormDat
     const { keepName, dupName } = await mergeCustomers(db as unknown as MergeDb, keepId, dupId, admin);
     revalidatePath('/sprava');
     return { ok: true, message: `„${dupName}" sloučen do „${keepName}".` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function setUiFlagAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const flag = String(formData.get('flag') ?? '');
+    const on = formData.get('on') === '1';
+    await setUiFlag(db, admin, flag, on, new Date().toISOString());
+    revalidatePath('/sprava', 'layout');
+    const label = (UI_FLAGS as Record<string, UiFlagDef>)[flag]?.label ?? 'Přepínač';
+    return { ok: true, message: `${label}: ${on ? 'zapnuto' : 'vypnuto'}.` };
   } catch (err) {
     return fail(err);
   }
