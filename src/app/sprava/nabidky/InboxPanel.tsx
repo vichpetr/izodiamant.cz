@@ -91,7 +91,7 @@ export default function InboxPanel({
                   {STATUS_LABEL[m.status] ?? m.status}
                 </span>
                 {m.quote_id && (
-                  <Link href={`/sprava/nabidky?id=${m.quote_id}`} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline">
+                  <Link prefetch={false} href={`/sprava/nabidky?id=${m.quote_id}`} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline">
                     Nabídka
                   </Link>
                 )}

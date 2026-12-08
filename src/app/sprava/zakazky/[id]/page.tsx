@@ -69,7 +69,7 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
             <section className={`${cardCls} space-y-3`}>
               <h2 className={headingCls}>Nabídky</h2>
               {isQuotesWorkerAvailable() && <QuoteFromConversation jobId={job.id} hasQuotes={quotes.length > 0} action={createQuoteFromConversation} />}
-              {quotes.length === 0 ? <p className="text-sm">Zakázka zatím nemá nabídku.</p> : <ul className="space-y-2 text-sm">{quotes.map((quote) => <li key={quote.id}><Link className="text-primary-ink font-bold hover:underline" href={`/sprava/nabidky?id=${quote.id}&krok=1`}>{quote.number ?? `Nabídka #${quote.id}`}</Link><p>{QUOTE_STATUSES[quote.status as QuoteStatus] ?? quote.status} · {fmtDateTime(quote.created_at)}</p></li>)}</ul>}
+              {quotes.length === 0 ? <p className="text-sm">Zakázka zatím nemá nabídku.</p> : <ul className="space-y-2 text-sm">{quotes.map((quote) => <li key={quote.id}><Link prefetch={false} className="text-primary-ink font-bold hover:underline" href={`/sprava/nabidky?id=${quote.id}&krok=1`}>{quote.number ?? `Nabídka #${quote.id}`}</Link><p>{QUOTE_STATUSES[quote.status as QuoteStatus] ?? quote.status} · {fmtDateTime(quote.created_at)}</p></li>)}</ul>}
             </section>
             <section className={`${cardCls} space-y-3`}>
               <h2 className={headingCls}>Podklady</h2>

@@ -49,7 +49,7 @@ export default async function ZakazkyPage({ searchParams }: { searchParams: Prom
         <section className={cardCls}>
           <nav aria-label="Filtr zakázek" className="flex flex-wrap gap-2 mb-5">
             {(Object.entries(JOB_FILTERS) as [JobFilter, string][]).map(([key, label]) => (
-              <Link key={key} href={`/sprava/zakazky?${new URLSearchParams({ filtr: key, ...(q ? { q } : {}) })}`}
+              <Link prefetch={false} key={key} href={`/sprava/zakazky?${new URLSearchParams({ filtr: key, ...(q ? { q } : {}) })}`}
                 aria-current={filter === key ? 'page' : undefined}
                 className={`rounded-lg px-3 py-2 text-sm font-bold ${focusCls} ${filter === key ? 'bg-neutral-dark text-white' : 'bg-neutral-light text-neutral-dark/80 hover:bg-primary/15'}`}>
                 {label} <span className="tabular-nums">({counts?.[key] ?? 0})</span>
@@ -75,7 +75,7 @@ export default async function ZakazkyPage({ searchParams }: { searchParams: Prom
                 <tbody>{jobs.map((job) => (
                   <tr key={job.id} className="border-b border-neutral-light align-top">
                     <td className="p-3">
-                      <Link href={`/sprava/zakazky/${job.id}`} className={`rounded font-bold text-primary-ink hover:underline ${focusCls}`}>{job.customer_name ?? 'Bez klienta'} · {job.title ?? `Zakázka #${job.id}`}</Link>
+                      <Link prefetch={false} href={`/sprava/zakazky/${job.id}`} className={`rounded font-bold text-primary-ink hover:underline ${focusCls}`}>{job.customer_name ?? 'Bez klienta'} · {job.title ?? `Zakázka #${job.id}`}</Link>
                       {job.site_address && <p className="mt-1 text-neutral-dark/60">{job.site_address}</p>}
                     </td>
                     <td className="p-3">{stageLabel(job.stage)}</td>
