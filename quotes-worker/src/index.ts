@@ -17,6 +17,7 @@ import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, 
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
 import { bestEffort, ensureQuoteJob, markQuoteSent, recordMessage } from '../../src/lib/quotes/jobs';
 import { pdfToImages } from './plans';
+import { clearRevisionStep } from './revision';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_UPLOADS = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -323,6 +324,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       await recordOutbound(env, quoteId, mail, log.subject, messageId, 'nabidka', admin);
       await updateQuote(env, quoteId, { status: 'odeslano' });
       if (version) await env.DB.prepare('UPDATE quote_versions SET sent_at = ? WHERE id = ?').bind(nowIso(), version.id).run();
+      if (version && quote.job_id) await clearRevisionStep(env, quote.job_id, version.version);
       return json({ ok: true, version: version?.version ?? null });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

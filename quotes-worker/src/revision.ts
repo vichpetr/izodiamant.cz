@@ -22,6 +22,19 @@ async function revisionVersion(env: Env, quoteId: number, messageId: number): Pr
     .bind(quoteId, messageId).first<QuoteVersion>();
 }
 
+const REVISION_STEP = /^Zkontrolovat a poslat upravenou nabídku \(verze (\d+)\)$/;
+
+export function revisionStep(version: number): string {
+  return `Zkontrolovat a poslat upravenou nabídku (verze ${version})`;
+}
+
+/** Po odeslání verze N už krok „poslat upravenou nabídku (verze ≤ N)“ nemá co dělat v Dnes udělat. */
+export async function clearRevisionStep(env: Env, jobId: number, sentVersion: number): Promise<void> {
+  const job = await env.DB.prepare('SELECT next_step FROM jobs WHERE id = ?').bind(jobId).first<{ next_step: string | null }>();
+  const step = job?.next_step?.match(REVISION_STEP);
+  if (step && Number(step[1]) <= sentVersion) await setNextStep(env.DB, jobId, null, null, 'system');
+}
+
 async function finishRevision(env: Env, quote: Quote, version: QuoteVersion): Promise<void> {
   // Retry nesmí po pozdějším odeslání znovu otevřít dokončený krok.
   const done = quote.job_id ? await env.DB.prepare(
@@ -33,7 +46,7 @@ async function finishRevision(env: Env, quote: Quote, version: QuoteVersion): Pr
   if (latest?.version !== version.version || latest.sent_at) return;
   if (quote.job_id) {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
-    await setNextStep(env.DB, quote.job_id, `Zkontrolovat a poslat upravenou nabídku (verze ${version.version})`, `${today}T06:00:00.000Z`, 'system');
+    await setNextStep(env.DB, quote.job_id, revisionStep(version.version), `${today}T06:00:00.000Z`, 'system');
     await logEvent(env.DB, quote.job_id, 'quote_revision', { quoteId: quote.id, version: version.version, summary: version.note, sourceMessageId: version.source_message_id }, 'system');
   }
 }

@@ -414,3 +414,17 @@ test('neúspěšný a opakovaný pokus revize mají různé R2 klíče, aby nep�
   assert.notEqual(t.puts[0], 'nabidky/20261201-001-v2.pdf');
   assert.equal(t.versions()[1].pdf_key, t.puts[1]);
 });
+
+test('odeslání revize uklidí krok „poslat upravenou nabídku“, jiný krok nechá', async (ctx) => {
+  const t = setup(ctx);
+  await t.process();
+  const step = () => t.raw.prepare('SELECT next_step FROM jobs WHERE id = ?').get(t.jobId).next_step;
+  assert.equal(step(), revision.revisionStep(2));
+  await revision.clearRevisionStep(t.env, t.jobId, 1);
+  assert.equal(step(), revision.revisionStep(2));
+  await revision.clearRevisionStep(t.env, t.jobId, 2);
+  assert.equal(step(), null);
+  t.raw.prepare(`UPDATE jobs SET next_step = 'Zavolat klientovi', next_step_at = ? WHERE id = ?`).run(now(), t.jobId);
+  await revision.clearRevisionStep(t.env, t.jobId, 3);
+  assert.equal(step(), 'Zavolat klientovi');
+});
