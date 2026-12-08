@@ -213,6 +213,9 @@ async function rateAttachment(env: Env, file: QuoteFile, data: ArrayBuffer): Pro
   return { relevance, docKind, reason: str(raw.reason, 160) ?? '' };
 }
 
+/** Nabídky založené AI (z e-mailu nebo konverzace zakázky); ruční nabídky si obsluha vyplňuje sama. */
+const AI_SOURCES: readonly string[] = ['email', 'zakazka'];
+
 // ─── 3. Převzetí údajů do nabídky ────────────────────────────────────────────
 
 type Dims = Pick<PlanAnalysis, 'lengthM' | 'thicknessCm' | 'areaM2' | 'material' | 'confidence'>;
@@ -220,7 +223,7 @@ type Dims = Pick<PlanAnalysis, 'lengthM' | 'thicknessCm' | 'areaM2' | 'material'
 /** Rozměry z přílohy do PRÁZDNÝCH polí nabídky z e-mailu. Ruční údaje se nepřepisují. */
 async function autoApply(env: Env, quoteId: number, a: PlanAnalysis | VykazAnalysis, filename: string): Promise<void> {
   const quote = await getQuote(env, quoteId);
-  if (!quote || quote.source !== 'email' || quote.pdf_key) return;
+  if (!quote || !AI_SOURCES.includes(quote.source) || quote.pdf_key) return;
   const dims: Dims = a;
   if (dims.confidence === 'nizka') return; // nejistý návrh jen ukážeme, nepropisujeme
 
@@ -314,7 +317,7 @@ export function parseSources(raw: string | null): Record<string, string> {
  */
 export async function maybeAutoGenerate(env: Env, quoteId: number): Promise<void> {
   const quote = await getQuote(env, quoteId);
-  if (!quote || quote.source !== 'email' || !['ceka_na_udaje', 'koncept'].includes(quote.status) || quote.pdf_key) return;
+  if (!quote || !AI_SOURCES.includes(quote.source) || !['ceka_na_udaje', 'koncept'].includes(quote.status) || quote.pdf_key) return;
   const pending = await env.DB.prepare(`SELECT COUNT(*) AS n FROM quote_files WHERE quote_id = ? AND analysis LIKE '%"pending":true%'`)
     .bind(quoteId)
     .first<{ n: number }>();
