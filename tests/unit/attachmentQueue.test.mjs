@@ -19,6 +19,7 @@ const context = {
 };
 vm.runInNewContext(source, context);
 const { queueAttachment } = context.exports;
+const isPending = (analysis) => analysis !== null && JSON.parse(analysis).pending === true;
 
 function setup(analysis, send) {
   const raw = new DatabaseSync(':memory:');
@@ -28,7 +29,7 @@ function setup(analysis, send) {
     prepare: (q) => ({
       bind: (...v) => ({
         first: async () => raw.prepare(q).get(...v) ?? null,
-        run: async () => raw.prepare(q).run(...v),
+        run: async () => ({ meta: { changes: raw.prepare(q).run(...v).changes } }),
       }),
     }),
   };
@@ -53,7 +54,7 @@ test('přijatá úloha nechá přílohu ve stavu „zpracovává se“', async (
   const sent = [];
   const { env, read } = setup(null, async (job) => void sent.push(job));
   await queueAttachment(env, 1, 'nápověda', false);
-  assert.equal(JSON.parse(read()).pending, true);
+  assert.ok(isPending(read()));
   assert.equal(sent.length, 1);
   assert.equal(sent[0].fileId, 1);
 });
@@ -83,4 +84,64 @@ test('dvě souběžná neúspěšná zařazení nenechají přílohu ve stavu �
   release();
   await Promise.allSettled([first, second]);
   assert.equal(read(), null);
+});
+
+/** Fronta, ve které každé volání čeká na ruční uvolnění a pak uspěje, nebo selže. */
+function gatedQueue(outcomes) {
+  const gates = [];
+  let call = 0;
+  const send = () => {
+    const outcome = outcomes[call++];
+    return new Promise((resolve, reject) => gates.push(() => (outcome === 'ok' ? resolve() : reject(new Error('fronta nedostupná')))));
+  };
+  return { send, release: (i) => gates[i]() };
+}
+const tick = () => new Promise((r) => setImmediate(r));
+
+test('úspěšné první a neúspěšné druhé zařazení nechá značku běžící úlohy', async () => {
+  const q = gatedQueue(['ok', 'fail']);
+  const { env, read } = setup(null, q.send);
+  const first = queueAttachment(env, 1, null, false);
+  await tick();
+  const second = queueAttachment(env, 1, null, false);
+  const settled = Promise.allSettled([first, second]);
+  await tick();
+  q.release(0);
+  q.release(1);
+  await settled;
+  assert.ok(isPending(read()));
+});
+
+for (const order of [[0, 1], [1, 0]]) {
+  test(`dvě neúspěšná zařazení nad hotovým rozborem ho vrátí (pořadí selhání ${order.join(',')})`, async () => {
+    const previous = JSON.stringify({ kind: 'plan', lengthM: 3 });
+    const q = gatedQueue(['fail', 'fail']);
+    const { env, read } = setup(previous, q.send);
+    const first = queueAttachment(env, 1, null, false);
+    await tick();
+    const second = queueAttachment(env, 1, null, false);
+    const settled = Promise.allSettled([first, second]);
+    await tick();
+    q.release(order[0]);
+    await tick();
+    q.release(order[1]);
+    await settled;
+    assert.equal(read(), previous);
+  });
+}
+
+test('rozbor dokončený mezi čtením a zápisem značky se nepřepíše bez návratu', async () => {
+  const done = JSON.stringify({ kind: 'plan', lengthM: 9 });
+  let injected = false;
+  const state = setup(null, async () => { throw new Error('fronta nedostupná'); });
+  const prepare = state.env.DB.prepare;
+  state.env.DB.prepare = (q) => {
+    const stmt = prepare(q);
+    if (!injected && q.startsWith('SELECT')) {
+      return { bind: (...v) => ({ first: async () => { const row = await stmt.bind(...v).first(); injected = true; await prepare('UPDATE quote_files SET analysis = ? WHERE id = ?').bind(done, 1).run(); return row; } }) };
+    }
+    return stmt;
+  };
+  await assert.rejects(queueAttachment(state.env, 1, null, false));
+  assert.equal(state.read(), done);
 });

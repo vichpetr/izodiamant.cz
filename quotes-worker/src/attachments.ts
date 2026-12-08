@@ -47,30 +47,79 @@ interface Rating {
 
 // ─── Fronta ──────────────────────────────────────────────────────────────────
 
-function pendingMark(): string {
-  return JSON.stringify({ pending: true, startedAt: nowIso(), request: crypto.randomUUID() });
+interface PendingMark {
+  pending: true;
+  startedAt: string;
+  request: string;
+  /** Hodnota `analysis` před značkou – vrací se, když úloha do fronty nedojde. */
+  previous: string | null;
 }
 
-/** Zapíše k souboru značku, že se pracuje – UI podle ní ukáže průběh. */
-export async function markPending(env: Env, fileId: number): Promise<void> {
-  await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ?').bind(pendingMark(), fileId).run();
+function pendingMark(previous: string | null): string {
+  const mark: PendingMark = { pending: true, startedAt: nowIso(), request: crypto.randomUUID(), previous };
+  return JSON.stringify(mark);
 }
+
+function readMark(analysis: string | null): PendingMark | null {
+  if (!analysis) return null;
+  try {
+    const parsed = JSON.parse(analysis);
+    return parsed?.pending === true && typeof parsed.request === 'string' ? (parsed as PendingMark) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function currentAnalysis(env: Env, fileId: number): Promise<string | null | undefined> {
+  const row = await env.DB.prepare('SELECT analysis FROM quote_files WHERE id = ?').bind(fileId).first<{ analysis: string | null }>();
+  return row ? row.analysis : undefined;
+}
+
+/** Změní `analysis` jen tehdy, když má pořád hodnotu `expected` (porovnej a zapiš). */
+async function swapAnalysis(env: Env, fileId: number, expected: string | null, next: string | null): Promise<boolean> {
+  const res = await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ? AND analysis IS ?').bind(next, fileId, expected).run();
+  return (res.meta?.changes ?? 0) > 0;
+}
+
+const SWAP_ATTEMPTS = 5;
 
 /** Zařadí zpracování přílohy do fronty. `force` = přečíst i nerelevantní (ruční požadavek). */
 export async function queueAttachment(env: Env, fileId: number, hint: string | null, force: boolean): Promise<void> {
-  const previous = await env.DB.prepare('SELECT analysis FROM quote_files WHERE id = ?').bind(fileId).first<{ analysis: string | null }>();
-  const mark = pendingMark();
-  await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ?').bind(mark, fileId).run();
+  let mark: string | null = null;
+  for (let i = 0; i < SWAP_ATTEMPTS && mark === null; i++) {
+    const previous = await currentAnalysis(env, fileId);
+    if (previous === undefined) return;
+    const candidate = pendingMark(previous);
+    if (await swapAnalysis(env, fileId, previous, candidate)) mark = candidate;
+  }
+  if (mark === null) throw new Error('Přílohu teď zpracovává jiný požadavek, zkuste to znovu.');
   const job: Job = { type: 'attachment', fileId, hint, force };
   try {
     await env.JOBS.send(job);
   } catch (err) {
-    // Bez úlohy ve frontě by značka „zpracovává se“ zůstala navždy a příloha by nešla přečíst znovu.
-    // Přepíše se jen vlastní značka, takže rozbor dokončený mezitím zůstane. Cizí „pending“ se
-    // neobnovuje, protože nejde poznat, zda k němu úloha ve frontě existuje.
-    const restored = previous?.analysis?.includes('"pending":true') ? null : (previous?.analysis ?? null);
-    await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ? AND analysis = ?').bind(restored, fileId, mark).run();
+    await releaseMark(env, fileId, mark);
     throw err;
+  }
+}
+
+/**
+ * Úloha do fronty nedošla: značka se nahradí hodnotou, kterou přepsala. Když ji mezitím překryla
+ * značka jiného požadavku, převezme ta naši původní hodnotu, takže se při jejím návratu neobnoví
+ * „zpracovává se“ bez úlohy. Rozbor dokončený mezitím zůstane.
+ */
+async function releaseMark(env: Env, fileId: number, mark: string): Promise<void> {
+  const request = readMark(mark)!.request;
+  for (let i = 0; i < SWAP_ATTEMPTS; i++) {
+    const current = await currentAnalysis(env, fileId);
+    const top = readMark(current ?? null);
+    if (!current || !top) return;
+    if (top.request === request) {
+      if (await swapAnalysis(env, fileId, current, top.previous)) return;
+      continue;
+    }
+    const below = readMark(top.previous);
+    if (!below || below.request !== request) return;
+    if (await swapAnalysis(env, fileId, current, JSON.stringify({ ...top, previous: below.previous }))) return;
   }
 }
 
