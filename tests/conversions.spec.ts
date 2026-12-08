@@ -97,7 +97,10 @@ test.describe('Konverze bez souhlasu', () => {
     await page.goto('/');
     await page.locator('#contact-name').fill('Jan Novák');
     await expect(page.locator('#contact-name')).toHaveValue('Jan Novák');
-    await page.locator('a[href^="tel:"]:visible').first().click({ force: true });
+    // Odkaz u formuláře: po vyplnění jména je ve výřezu.
+    const link = page.locator('#contact a[href^="tel:"]').first();
+    await link.scrollIntoViewIfNeeded();
+    await link.click({ force: true });
     expect(await eventsNamed(page, 'click_to_call')).toEqual([]);
   });
 
