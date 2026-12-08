@@ -22,6 +22,7 @@ import PostalMime, { type Email as ParsedEmail } from 'postal-mime';
 import type { ImapFlow } from 'imapflow';
 import { findContact } from '../../src/lib/quotes/contact';
 import { bestEffort, ensureQuoteJob, linkMailAttachments, recordMessage, type MatchRule } from '../../src/lib/quotes/jobs';
+import { transitionStage } from '../../src/lib/quotes/pipeline';
 import { isReplySubject, matchInbound, type InboundMatch } from '../../src/lib/quotes/matching';
 import {
   hasMailAttachment,
@@ -96,7 +97,7 @@ async function queueMailFiles(env: Env, quoteId: number, mailKey: string): Promi
 
 function triageInput(
   base: { fromEmail: string; fromName: string | null; subject: string },
-  attachments: MailAttachment[],
+  attachments: { filename: string | null }[],
   text: string,
   reply: boolean,
 ): string {
@@ -121,6 +122,7 @@ interface Extracted {
   isInquiry?: unknown;
   summary?: unknown;
   name?: unknown;
+  email?: unknown;
   phone?: unknown;
   siteName?: unknown;
   siteAddress?: unknown;
@@ -510,6 +512,75 @@ async function recordReply(
   return 'odpoved';
 }
 
+async function recentJobQuote(env: Env, jobId: number, since: string): Promise<{ id: number } | null> {
+  return env.DB.prepare(`SELECT id FROM quotes WHERE job_id = ? AND source = 'zakazka' AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1`)
+    .bind(jobId, since)
+    .first<{ id: number }>();
+}
+
+export async function createQuoteFromJob(env: Env, jobId: number, actor: string | null): Promise<number | null> {
+  const job = await env.DB.prepare(
+    `SELECT j.customer_id, j.title, j.site_address, j.city, c.name, c.email, c.phone
+       FROM jobs j LEFT JOIN customers c ON c.id = j.customer_id WHERE j.id = ?`,
+  ).bind(jobId).first<{
+    customer_id: number | null; title: string | null; site_address: string | null; city: string | null;
+    name: string | null; email: string | null; phone: string | null;
+  }>();
+  if (!job) return null;
+  const recentSince = new Date(Date.now() - 2 * 60_000).toISOString();
+  const recent = await recentJobQuote(env, jobId, recentSince);
+  if (recent) return recent.id;
+
+  const { results: messages } = await env.DB.prepare(
+    `SELECT body_text, subject, from_name, from_email, created_at FROM messages
+      WHERE job_id = ? AND direction = 'in' ORDER BY created_at, id`,
+  ).bind(jobId).all<{ body_text: string | null; subject: string | null; from_name: string | null; from_email: string | null; created_at: string }>();
+  const { results: attachments } = await env.DB.prepare(
+    'SELECT filename FROM mail_attachments WHERE message_id IN (SELECT id FROM messages WHERE job_id = ?) ORDER BY id',
+  ).bind(jobId).all<{ filename: string }>();
+  const latest = messages.at(-1);
+  const base = { fromEmail: job.email ?? latest?.from_email ?? '', fromName: job.name ?? latest?.from_name ?? null, subject: job.title ?? `Zakázka #${jobId}` };
+  const text = [
+    `Zakázka: ${base.subject}\nAdresa: ${[job.site_address, job.city].filter(Boolean).join(', ')}`,
+    ...messages.map((message) => `${message.created_at} · ${message.from_name ?? ''} <${message.from_email ?? ''}>\n${message.subject ?? ''}\n${message.body_text ?? ''}`),
+  ].join('\n\n');
+  const extracted = await runJson<Extracted>(env, {
+    task: 'triage', prompt: 'triage', system: await getSystemPrompt(env, 'triage'),
+    user: triageInput(base, attachments, text, false),
+  });
+  const extractedEmail = str(extracted.email, 254);
+  const email = extractedEmail && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(extractedEmail) ? extractedEmail : latest?.from_email ?? '';
+  const { quoteId, created } = await createQuoteFromExtracted(env, {
+    ...extracted,
+    siteName: str(extracted.siteName, 200) ?? job.title,
+    siteAddress: str(extracted.siteAddress, 200) ?? job.site_address,
+    city: str(extracted.city, 80) ?? job.city,
+  }, email, latest?.from_name ?? job.title ?? 'Neznámý zákazník', {
+    source: 'zakazka', fieldSource: 'konverzace', actor, inboxId: null, subject: base.subject, jobId, recentSince,
+    customer: { id: job.customer_id, name: job.name, email: job.email, phone: job.phone },
+  });
+  if (!created) return quoteId;
+  const trace = currentTrace();
+  if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
+  await transitionStage(env.DB, jobId, 'nabidka', { actor, onlyFrom: ['poptavka', 'podklady'], event: { quoteId } });
+  await linkMailAttachments(env.DB, { jobId }, { quoteId, jobId });
+  for (const fileId of await pendingMailFiles(env.DB, quoteId)) await queueAttachment(env, fileId, null, false);
+  const file = await env.DB.prepare('SELECT id FROM quote_files WHERE quote_id = ? LIMIT 1').bind(quoteId).first<{ id: number }>();
+  if (!file) await env.JOBS.send({ type: 'autogen', quoteId });
+  return quoteId;
+}
+
+interface QuoteOrigin {
+  source: 'email' | 'zakazka';
+  fieldSource: 'e-mail' | 'konverzace';
+  actor: string | null;
+  inboxId: number | null;
+  subject: string;
+  jobId: number | null;
+  customer?: { id: number | null; name: string | null; email: string | null; phone: string | null };
+  recentSince?: string;
+}
+
 async function createQuoteFromEmail(
   env: Env,
   x: Extracted,
@@ -518,8 +589,22 @@ async function createQuoteFromEmail(
   inboxId: number,
   subject: string,
 ): Promise<number> {
-  const name = str(x.name, 120) ?? fromName ?? fromEmail;
-  const phone = str(x.phone, 40);
+  const result = await createQuoteFromExtracted(env, x, fromEmail, fromName, {
+    source: 'email', fieldSource: 'e-mail', actor: 'system', inboxId, subject, jobId: null,
+  });
+  return result.quoteId;
+}
+
+async function createQuoteFromExtracted(
+  env: Env,
+  x: Extracted,
+  fromEmail: string,
+  fromName: string | null,
+  origin: QuoteOrigin,
+): Promise<{ quoteId: number; created: boolean }> {
+  const name = str(origin.customer?.name, 120) ?? str(x.name, 120) ?? fromName ?? fromEmail;
+  const email = (str(origin.customer?.email, 254) ?? fromEmail) || null;
+  const phone = str(origin.customer?.phone, 40) ?? str(x.phone, 40);
   const material = typeof x.material === 'string' && ['cihla', 'kamen', 'beton', 'jine'].includes(x.material) ? x.material : null;
   const lengthM = num(x.lengthM, 0.1, 2000);
   const thicknessCm = num(x.thicknessCm, 5, 250);
@@ -540,7 +625,7 @@ async function createQuoteFromEmail(
   const mode = uniqueTech.length > 1 ? 'varianty' : 'kombinace';
 
   // Zákazník do CRM (stejná tabulka jako /sprava), existující podle e-mailu, jinak telefonu použijeme.
-  let customer: { id: number } | null = await findContact(env.DB, { email: fromEmail, phone });
+  let customer: { id: number | null } | null = origin.customer ?? await findContact(env.DB, { email: fromEmail, phone });
   if (!customer) {
     const res = await env.DB.prepare(
       `INSERT INTO customers (name, email, phone, project, job_size, source, created_at, created_by) VALUES (?, ?, ?, ?, ?, 'email', ?, 'system')`,
@@ -562,7 +647,7 @@ async function createQuoteFromEmail(
     : [];
   const quoteDraft = {
     client_name: name,
-    client_email: fromEmail,
+    client_email: email,
     client_phone: phone,
     site_address: siteAddress,
     city,
@@ -575,28 +660,29 @@ async function createQuoteFromEmail(
   const missing = missingInputs(quoteDraft, items);
   if (items.length === 0 && area === null) missing.push('rozměry zdiva');
 
-  // Odkud se který údaj vzal – v adminu se u pole ukáže štítek „z e-mailu“.
   const sources: Record<string, string> = {};
-  const fromMail = 'e-mail';
-  if (str(x.name, 120)) sources.client_name = fromMail;
-  if (phone) sources.client_phone = fromMail;
-  if (str(x.siteName, 200)) sources.site_name = fromMail;
-  if (quoteDraft.site_address) sources.site_address = fromMail;
-  if (quoteDraft.city) sources.city = fromMail;
-  if (material) sources.material = fromMail;
-  if (thicknessCm !== null) sources.thickness_cm = fromMail;
-  if (lengthM !== null) sources.length_m = fromMail;
-  if (items.length) sources.items = fromMail;
+  const fieldSource = origin.fieldSource;
+  if (!str(origin.customer?.name, 120) && str(x.name, 120)) sources.client_name = fieldSource;
+  if (origin.source === 'zakazka' && !str(origin.customer?.email, 254) && email) sources.client_email = fieldSource;
+  if (!str(origin.customer?.phone, 40) && phone) sources.client_phone = fieldSource;
+  if (str(x.siteName, 200)) sources.site_name = fieldSource;
+  if (quoteDraft.site_address) sources.site_address = fieldSource;
+  if (quoteDraft.city) sources.city = fieldSource;
+  if (material) sources.material = fieldSource;
+  if (thicknessCm !== null) sources.thickness_cm = fieldSource;
+  if (lengthM !== null) sources.length_m = fieldSource;
+  if (items.length) sources.items = fieldSource;
 
   const res = await env.DB.prepare(
     `INSERT INTO quotes (customer_id, client_name, client_email, client_phone, site_name, site_address, city, material, thickness_cm, length_m,
-       mode, transport_price, region, distance_km, transport_calc, conditions, note, status, missing, source, inbox_message_id, email_subject, field_sources, created_at, created_by, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ceka_na_udaje', ?, 'email', ?, ?, ?, ?, 'system', ?)`,
+       mode, transport_price, region, distance_km, transport_calc, conditions, note, status, missing, source, inbox_message_id, email_subject, field_sources, created_at, created_by, updated_at, job_id)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ceka_na_udaje', ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM quotes WHERE job_id = ? AND source = ? AND created_at >= ?)`,
   )
     .bind(
       customer.id,
       name,
-      fromEmail,
+      email,
       phone,
       str(x.siteName, 200),
       quoteDraft.site_address,
@@ -610,15 +696,26 @@ async function createQuoteFromEmail(
       distanceKm,
       transportCalc,
       JSON.stringify(siteConditions(pricing, uniqueTech)),
-      `Z e-mailu: ${str(x.summary, 500) ?? subject}`,
+      `${origin.source === 'email' ? 'Z e-mailu' : 'Z konverzace'}: ${str(x.summary, 500) ?? origin.subject}`,
       JSON.stringify([...new Set(missing)]),
-      inboxId,
-      subject ? `Re: ${subject.replace(/^(re|odp):\s*/i, '')}` : null,
+      origin.source,
+      origin.inboxId,
+      origin.subject ? `Re: ${origin.subject.replace(/^(re|odp):\s*/i, '')}` : null,
       JSON.stringify(sources),
       now,
+      origin.actor,
       now,
+      origin.jobId,
+      origin.jobId,
+      origin.source,
+      origin.recentSince ?? now,
     )
     .run();
+  if (res.meta.changes === 0 && origin.jobId !== null) {
+    const existing = await recentJobQuote(env, origin.jobId, origin.recentSince ?? now);
+    if (!existing) throw new Error('Nabídku se nepodařilo založit.');
+    return { quoteId: existing.id, created: false };
+  }
   const quoteId = Number(res.meta.last_row_id);
 
   for (const item of items) {
@@ -626,7 +723,7 @@ async function createQuoteFromEmail(
       .bind(quoteId, item.position, item.technology, item.length_m ?? null, item.thickness_cm ?? null, item.area_m2, item.price_per_m2)
       .run();
   }
-  return quoteId;
+  return { quoteId, created: true };
 }
 
 function byteLength(content: ArrayBuffer | Uint8Array | string): number {

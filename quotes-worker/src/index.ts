@@ -11,7 +11,7 @@ import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
 import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } from './generate';
 import { addDatasetItem, runEvalJob, startExperiment } from './evals';
 import { draftFollowUp, isSendableKind, sendFollowUp } from './followup';
-import { pollInbox } from './inbox';
+import { createQuoteFromJob, pollInbox } from './inbox';
 import { autoSendReviews, suggestSalutation } from './reviews';
 import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
@@ -38,6 +38,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
   const admin = request.headers.get('X-Admin-Email');
   const parts = url.pathname.split('/').filter(Boolean);
   const method = request.method;
+
+  if (method === 'POST' && parts.length === 3 && parts[0] === 'jobs' && parts[2] === 'quote') {
+    const jobId = Number(parts[1]);
+    if (!/^\d+$/.test(parts[1]) || !Number.isSafeInteger(jobId) || jobId <= 0) return json({ error: 'Neplatná zakázka.' }, 400);
+    const quoteId = await createQuoteFromJob(env, jobId, admin);
+    return quoteId === null ? json({ error: 'Zakázka neexistuje.' }, 404) : json({ ok: true, quoteId });
+  }
 
   if (method === 'GET' && url.pathname === '/status') {
     const last = await getState(env, 'inbox_last');

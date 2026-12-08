@@ -9,14 +9,16 @@ import { stageLabel } from '@/lib/quotes/pipeline';
 import { REALIZATION_STEP, REVIEW_STATUS_LABELS, type ReviewStatus } from '@/lib/quotes/reviews';
 import { waitingForUs } from '@/lib/quotes/timeline';
 import { reviewUrls } from '@/lib/thankYouEmail';
+import { isQuotesWorkerAvailable } from '@/lib/quotesWorker';
 import SpravaNav from '../../SpravaNav';
 import { uiFlag } from '../../uiFlag';
 import NextStepCard from '../../nabidky/NextStepCard';
 import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
 import { cardCls, fileUrl, fmtDateTime, headingCls } from '../../nabidky/ui';
-import { acceptJob, changeStage, realizeJob, replyAction, saveNextStep } from '../actions';
+import { acceptJob, changeStage, createQuoteFromConversation, realizeJob, replyAction, saveNextStep } from '../actions';
 import { requireAdmin } from '../auth';
 import ReplyForm from '../ReplyForm';
+import QuoteFromConversation from '../QuoteFromConversation';
 
 export const metadata: Metadata = { title: 'Detail zakázky', robots: { index: false, follow: false } };
 
@@ -66,6 +68,7 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
           <aside className="space-y-6 min-w-0">
             <section className={`${cardCls} space-y-3`}>
               <h2 className={headingCls}>Nabídky</h2>
+              {isQuotesWorkerAvailable() && <QuoteFromConversation jobId={job.id} hasQuotes={quotes.length > 0} action={createQuoteFromConversation} />}
               {quotes.length === 0 ? <p className="text-sm">Zakázka zatím nemá nabídku.</p> : <ul className="space-y-2 text-sm">{quotes.map((quote) => <li key={quote.id}><Link className="text-primary-ink font-bold hover:underline" href={`/sprava/nabidky?id=${quote.id}&krok=1`}>{quote.number ?? `Nabídka #${quote.id}`}</Link><p>{QUOTE_STATUSES[quote.status as QuoteStatus] ?? quote.status} · {fmtDateTime(quote.created_at)}</p></li>)}</ul>}
             </section>
             <section className={`${cardCls} space-y-3`}>

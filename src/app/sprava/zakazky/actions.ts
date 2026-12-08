@@ -1,9 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { getDB } from '@/lib/db';
 import { sendWebMail } from '@/lib/mailer';
 import { sendJobReply } from '@/lib/quotes/conversation';
+import { callQuotesWorker } from '@/lib/quotesWorker';
 import type { ActionState } from '../ActionForm';
 import { acceptJobAction, changeStageAction, realizeJobAction, setNextStepAction } from '../nabidky/actions';
 import type { Action } from '../nabidky/useToastAction';
@@ -46,6 +48,20 @@ export async function realizeJob(_prev: ActionState, formData: FormData): Promis
 
 export async function saveNextStep(_prev: ActionState, formData: FormData): Promise<ActionState> {
   return updateJob(setNextStepAction, _prev, formData);
+}
+
+export async function createQuoteFromConversation(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  let quoteId: number;
+  try {
+    const admin = await requireAdmin();
+    const id = jobId(formData);
+    const result = await callQuotesWorker<{ quoteId: number }>(`/jobs/${id}/quote`, { method: 'POST', admin });
+    quoteId = result.quoteId;
+    refresh(id);
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? `Nabídku se nepodařilo vytvořit: ${err.message}` : 'Nabídku se nepodařilo vytvořit.' };
+  }
+  redirect(`/sprava/nabidky?id=${quoteId}&krok=1`);
 }
 
 export async function replyAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

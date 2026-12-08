@@ -81,7 +81,7 @@ export interface Quote {
   missing: string | null;
   /** Zakázka (model zakázky); u starých řádků může chybět. */
   job_id?: number | null;
-  source: 'manual' | 'email' | 'kalkulacka';
+  source: 'manual' | 'email' | 'kalkulacka' | 'zakazka';
   inbox_message_id: number | null;
   pdf_key: string | null;
   pdf_generated_at: string | null;

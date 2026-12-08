@@ -47,7 +47,7 @@ Když klient uvede víc tlouštěk zdiva, vezmi tu NEJVĚTŠÍ (cena se stejně 
 "technologies" vyplň JEN když klient konkrétní technologii sám jmenuje (pila, lano, injektáž). Obecné „podříznutí“ nebo „sanace“ = [].
 U "pokracovani" (a vždy, když je zpráva označená jako odpověď v rozjeté zakázce) urči "replyLabel" podle toho, co klient píše; jinak null.`,
     schema: `JSON schéma:
-{"category": "poptavka"|"pokracovani"|"dotaz"|"ostatni", "summary": "1–2 věty česky, co klient chce", "name": string|null, "phone": string|null,
+{"category": "poptavka"|"pokracovani"|"dotaz"|"ostatni", "summary": "1–2 věty česky, co klient chce", "name": string|null, "email": string|null, "phone": string|null,
  "siteName": "objekt, např. Rodinný dům"|null, "siteAddress": "ulice a číslo"|null, "city": string|null,
  "material": "cihla"|"kamen"|"beton"|"jine"|null, "thicknessCm": number|null, "lengthM": number|null,
  "technologies": ["retezova-pila"|"diamantove-lano"|"chemicka-injektaz"],
