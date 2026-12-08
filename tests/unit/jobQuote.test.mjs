@@ -23,6 +23,7 @@ const replies = load('src/lib/quotes/replies.ts', { './pipeline': pipeline });
 const model = load('src/lib/quotes/model.ts', { '../../data/calculator.json': JSON.parse(readFileSync('src/data/calculator.json', 'utf8')) });
 const pricing = load('src/lib/quotes/pricing.ts', { './model': model, '../../data/pricing.json': JSON.parse(readFileSync('src/data/pricing.json', 'utf8')) });
 const calc = load('src/lib/quotes/calc.ts', { './model': model, './pricing': pricing });
+const inputs = load('src/lib/quotes/inputs.ts', { './model': model, './calc': calc, './pricing': pricing });
 const ai = load('quotes-worker/src/ai.ts');
 const dbModule = load('quotes-worker/src/db.ts', { './env': envModule });
 const tracing = { currentTrace: () => null, setTraceSession() {}, withTrace: (_e, _o, f) => f(), flushLangfuse: async () => {} };
@@ -37,6 +38,7 @@ const inbox = load('quotes-worker/src/inbox.ts', {
   [`${lib}model`]: model,
   [`${lib}pricing`]: pricing,
   [`${lib}calc`]: calc,
+  [`${lib}inputs`]: inputs,
   './ai': { ...ai, runJson: (env, opts) => env.triage(opts) },
   './langfuse': tracing,
   './prompts': { getSystemPrompt: async () => 'triage system' },

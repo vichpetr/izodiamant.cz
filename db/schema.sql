@@ -322,11 +322,14 @@ CREATE TABLE IF NOT EXISTS quote_versions (
   vykaz_key TEXT,                         -- vyplněný výkaz výměr k této verzi (R2) – první z vykaz_files
   vykaz_files TEXT,                       -- JSON [{key, technology}] – u variant výkaz za každou technologii
   input_hash TEXT NOT NULL,               -- otisk vstupů – bez změny nevzniká nová verze
+  note TEXT,
+  source_message_id INTEGER,
   total_label TEXT,                       -- „67 500 Kč“ / „2 varianty“ pro přehled
   sent_at TEXT,
   created_at TEXT NOT NULL,
   created_by TEXT,
-  UNIQUE (quote_id, version)
+  UNIQUE (quote_id, version),
+  UNIQUE (quote_id, source_message_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_quote_versions_quote ON quote_versions(quote_id, version DESC);

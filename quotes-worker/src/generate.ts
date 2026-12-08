@@ -93,14 +93,31 @@ export interface GenerateResult {
   vykazCount?: number;
 }
 
+interface GenerateOptions {
+  auto?: boolean;
+  createdBy?: string | null;
+  force?: boolean;
+  revision?: {
+    note: string;
+    sourceMessageId: number;
+    expectedUpdatedAt: string;
+    fields: Partial<Record<keyof Quote, unknown>>;
+    items: QuoteItem[];
+  };
+}
+
 export async function generateQuote(
   env: Env,
   id: number,
-  opts: { auto?: boolean; createdBy?: string | null; force?: boolean } = {},
+  opts: GenerateOptions = {},
 ): Promise<GenerateResult> {
-  const quote = await getQuote(env, id);
-  if (!quote) throw new UserError('Nabídka neexistuje.');
-  const items = await getItems(env, id);
+  const stored = await getQuote(env, id);
+  if (!stored) throw new UserError('Nabídka neexistuje.');
+  if (opts.revision && stored.updated_at !== opts.revision.expectedUpdatedAt) {
+    throw new UserError('Nabídka se během přípravy revize změnila.');
+  }
+  const quote = { ...stored, ...opts.revision?.fields } as Quote;
+  const items = opts.revision?.items ?? await getItems(env, id);
   if (!quote.client_name.trim()) throw new UserError('Chybí jméno klienta.');
   if (items.length === 0) throw new UserError('Nabídka nemá žádnou položku (technologie + m²).');
   if (items.some((i) => !(itemArea(i) > 0) || !(i.price_per_m2 > 0))) {
@@ -134,7 +151,9 @@ export async function generateQuote(
   // Na PDF je vidět i verze, ať se při telefonátu s klientem ví, o které se mluví.
   const shown = { ...numbered, number: version > 1 ? `${number} (verze ${version})` : number };
   const pdf = await renderPdf(env, renderQuoteHtml(shown, items, new Date()));
-  const pdfKey = `nabidky/${number}-v${version}.pdf`;
+  // Revize nesmí přepsat přílohy souběžného ručního generování.
+  const artifactName = `${number}-v${version}${opts.revision ? `-${crypto.randomUUID()}` : ''}`;
+  const pdfKey = `nabidky/${artifactName}.pdf`;
   await env.BUCKET.put(pdfKey, pdf, {
     httpMetadata: { contentType: 'application/pdf', contentDisposition: `inline; filename="${number}-v${version}.pdf"` },
   });
@@ -158,15 +177,17 @@ export async function generateQuote(
     for (const [i, group] of groups.entries()) {
       const filled = data ? fillVykaz(data, vykazAnalysis, group.items, thickness) : null;
       if (!filled) continue;
-      const key = `nabidky/${number}-v${version}-vykaz${groups.length > 1 ? `-${i + 1}` : ''}.xlsx`;
+      const key = `nabidky/${artifactName}-vykaz${groups.length > 1 ? `-${i + 1}` : ''}.xlsx`;
       await env.BUCKET.put(key, filled.data, { httpMetadata: { contentType: XLSX_TYPE } });
       vykazFiles.push({ key, technology: group.technology, fileId: vykazFile.id });
     }
   }
 
-  await env.DB.prepare(
-    `INSERT INTO quote_versions (quote_id, version, pdf_key, vykaz_key, vykaz_files, input_hash, total_label, created_at, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  // NULL otisk při souběžné úpravě zneplatní celou transakci.
+  const inputHashValue = opts.revision ? '(SELECT CASE WHEN updated_at = ? THEN ? ELSE NULL END FROM quotes WHERE id = ?)' : '?';
+  const insertVersion = env.DB.prepare(
+    `INSERT INTO quote_versions (quote_id, version, pdf_key, vykaz_key, vykaz_files, input_hash, total_label, created_at, created_by, note, source_message_id)
+     VALUES (?, ?, ?, ?, ?, ${inputHashValue}, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -174,28 +195,44 @@ export async function generateQuote(
       pdfKey,
       vykazFiles[0]?.key ?? null,
       vykazFiles.length ? JSON.stringify(vykazFiles) : null,
-      hash,
+      ...(opts.revision ? [opts.revision.expectedUpdatedAt, hash, id] : [hash]),
       totalLabel(quote, items),
       nowIso(),
       opts.createdBy ?? null,
-    )
-    .run();
+      opts.revision?.note ?? null,
+      opts.revision?.sourceMessageId ?? null,
+    );
 
   const fields: Partial<Record<keyof Quote, unknown>> = {
+    ...opts.revision?.fields,
     number,
     pdf_key: pdfKey,
     pdf_generated_at: nowIso(),
-    status: quote.status === 'odeslano' || quote.status === 'prijato' ? quote.status : opts.auto ? 'pripraveno' : 'vygenerovano',
+    status: opts.revision ? 'pripraveno' : quote.status === 'odeslano' || quote.status === 'prijato' ? quote.status : opts.auto ? 'pripraveno' : 'vygenerovano',
     missing: '[]',
   };
   // Text e-mailu navrhujeme jen poprvé – ruční úpravy nepřepisujeme. Předmět u nabídky
   // z e-mailu („Re: …“) zůstává, aby odpověď zůstala ve vlákně.
   if (!quote.email_body) {
-    const text = await draftEmailText(env, numbered, items);
+    const text = await draftEmailText(env, numbered, items, opts.revision?.note);
     fields.email_body = text.email_body;
     fields.email_subject = quote.email_subject || text.email_subject;
   }
-  await updateQuote(env, id, fields);
+  if (opts.revision) {
+    const entries = Object.entries({ ...fields, updated_at: nowIso() });
+    await env.DB.batch([
+      insertVersion,
+      env.DB.prepare(`UPDATE quotes SET ${entries.map(([key]) => `${key} = ?`).join(', ')} WHERE id = ?`)
+        .bind(...entries.map(([, value]) => value ?? null), id),
+      env.DB.prepare('DELETE FROM quote_items WHERE quote_id = ?').bind(id),
+      ...items.map((item) => env.DB.prepare(
+        'INSERT INTO quote_items (quote_id, position, technology, length_m, thickness_cm, area_m2, price_per_m2) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).bind(id, item.position, item.technology, item.length_m ?? null, item.thickness_cm ?? null, item.area_m2, item.price_per_m2)),
+    ]);
+  } else {
+    await insertVersion.run();
+    await updateQuote(env, id, fields);
+  }
   return { number, version, pdfKey, unchanged: false, vykazCount: vykazFiles.length };
 }
 
@@ -225,14 +262,14 @@ function priceSummary(quote: Quote, items: QuoteItem[]): string {
   return [...lines, `- Doprava: ${formatCzk(totals.transport)}`, `Celkem: ${formatCzk(totals.total)}`].join('\n');
 }
 
-export function fallbackEmail(quote: Quote, items: QuoteItem[]): { email_subject: string; email_body: string } {
+export function fallbackEmail(quote: Quote, items: QuoteItem[], revisionSummary?: string): { email_subject: string; email_body: string } {
   const place = quote.site_name || quote.site_address || quote.city;
   return {
     email_subject: `Cenová nabídka ${quote.number ?? ''}${place ? ` – ${place}` : ''}`.trim(),
     email_body: [
       'Dobrý den,',
       '',
-      `v příloze Vám posílám cenovou nabídku${place ? ` na sanaci zdiva – ${place}` : ' na sanaci zdiva'}.`,
+      `v příloze Vám posílám ${revisionSummary ? 'upravenou cenovou nabídku podle Vaší odpovědi' : 'cenovou nabídku'}${place ? ` na sanaci zdiva – ${place}` : ' na sanaci zdiva'}.`,
       '',
       priceSummary(quote, items),
       '',
@@ -252,15 +289,16 @@ export async function draftEmailText(
   env: Env,
   quote: Quote,
   items: QuoteItem[],
+  revisionSummary?: string,
 ): Promise<{ email_subject: string; email_body: string }> {
-  const fallback = fallbackEmail(quote, items);
+  const fallback = fallbackEmail(quote, items, revisionSummary);
   try {
     const raw = await runJson<{ subject?: unknown; body?: unknown }>(env, {
       task: 'text',
       prompt: 'email',
       quoteId: quote.id,
       system: await getSystemPrompt(env, 'email'),
-      user: `Klient: ${quote.client_name}
+      user: `${revisionSummary ? `Jde o upravenou nabídku podle odpovědi klienta: ${revisionSummary}\n` : ''}Klient: ${quote.client_name}
 Místo: ${[quote.site_name, quote.site_address, quote.city].filter(Boolean).join(', ') || 'neuvedeno'}
 Číslo nabídky: ${quote.number}
 Režim: ${quote.mode === 'varianty' ? 'varianty (klient platí jen jednu z nich)' : 'kombinace technologií (položky se sčítají)'}

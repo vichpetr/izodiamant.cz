@@ -169,6 +169,8 @@ export interface QuoteVersion {
   /** JSON [{key, technology}] – u variant jeden vyplněný výkaz za každou technologii. */
   vykaz_files: string | null;
   input_hash: string;
+  note: string | null;
+  source_message_id: number | null;
   total_label: string | null;
   sent_at: string | null;
   created_at: string;

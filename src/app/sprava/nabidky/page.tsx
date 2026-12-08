@@ -195,7 +195,11 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
         <QuoteActions id={quote.id} deleteAction={deleteQuoteAction} />
       </div>
 
-      {quote.status === 'pripraveno' && (
+      {latest?.note && !latest.sent_at ? (
+        <div role="status" className="bg-violet-50 border border-violet-200 rounded-2xl p-4 text-sm text-violet-900 break-words">
+          <strong>Verze {latest.version} vznikla podle odpovědi klienta:</strong> {latest.note.replace(/[.!?]$/, '')}. Zkontrolujte ji a odešlete.
+        </div>
+      ) : quote.status === 'pripraveno' && (
         <div className="bg-violet-50 border border-violet-200 rounded-2xl p-4 text-sm text-violet-900">
           <strong>Připraveno k odeslání.</strong> Nabídku i PDF připravila AI z e-mailu – zkontrolujte údaje a ceny, pak ji v kroku 3 odešlete.
         </div>

@@ -61,6 +61,8 @@ function eventText(event: TimelineEvent): string {
       return `Proklik${value('site') ? ` · ${value('site')}` : ''}`;
     case 'next_step':
       return payload.snooze ? `Odloženo do ${value('at') ?? '—'}` : value('step') ? `Další krok: ${value('step')}${value('at') ? ` · ${value('at')}` : ''}` : 'Další krok dokončen';
+    case 'quote_revision':
+      return `Upravená nabídka${typeof payload.version === 'number' ? ` · verze ${payload.version}` : ''}${value('summary') ? `: ${value('summary')}` : ''}`;
     case 'quote_version':
       return `Verze nabídky${typeof payload.version === 'number' ? ` ${payload.version}` : ''}`;
     case 'merge':

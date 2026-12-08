@@ -13,7 +13,7 @@
 // - ostatní → zůstává netknutá.
 // Odpověď přiřazená k zakázce se uloží do konverzace (text bez citované historie),
 // přílohy jdou do podkladů stejně jako u poptávky a AI k ní přidá štítek obsahu
-// (src/lib/quotes/replies.ts) – akci podle něj nabídne admin, sama se nic nespustí.
+// (src/lib/quotes/replies.ts). Výslovné změny připraví novou verzi nabídky ke kontrole.
 //
 // Obsah e-mailu je NEDŮVĚRYHODNÝ vstup: AI z něj smí jen vyplnit strukturovaná
 // pole (validovaná níže), nikdy nic neodesílá ani nespouští.
@@ -33,10 +33,11 @@ import {
   saveMailAttachment,
   type ReplyLabel,
 } from '../../src/lib/quotes/replies';
-import { computeTotals, cutArea, missingInputs, recommendedTechnology, suggestedPricePerM2 } from '../../src/lib/quotes/calc';
-import { detectRegion, isRegion, loadPricing, regionDistance, siteConditions, transportCalcFor } from '../../src/lib/quotes/pricing';
-import { SPREADSHEET_TYPES, isTechnology, type QuoteItem, type TechnologyId } from '../../src/lib/quotes/model';
-import { num, runJson, str } from './ai';
+import { cutArea, missingInputs } from '../../src/lib/quotes/calc';
+import { detectRegion, loadPricing, siteConditions } from '../../src/lib/quotes/pricing';
+import { SPREADSHEET_TYPES } from '../../src/lib/quotes/model';
+import { quoteDimensions, quoteItems, quoteLocation, quoteTechnologies, quoteTransport } from '../../src/lib/quotes/inputs';
+import { runJson, str } from './ai';
 import { currentTrace, setTraceSession, withTrace } from './langfuse';
 import { getSystemPrompt } from './prompts';
 import { queueAttachment } from './attachments';
@@ -44,6 +45,7 @@ import { acquireLock, logQuoteMessage, releaseLock, setState } from './db';
 import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
 import { WEB_FORM_HEADER, ensureFolder, withImap } from './mailbox';
 import { htmlToText } from './util';
+import { reviseQuoteFromReply } from './revision';
 
 const LOCK_KEY = 'inbox_lock';
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -491,7 +493,7 @@ async function recordReply(
   // Zakázka bez nabídky si přílohy drží u zprávy, do podkladů je převezme ensureQuoteJob.
   await storeAttachments(env, mailKey, attachments);
   // Konverzace dostane jen vlastní text odpovědi, celý e-mail zůstává v inbox_messages.
-  await recordInbound(env, inboxId, mailKey, quoteId, match.jobId, { ...base, bodyText: text }, mail, 'odpoved', match.rule, match.confidence, label);
+  const { msgId } = await recordInbound(env, inboxId, mailKey, quoteId, match.jobId, { ...base, bodyText: text }, mail, 'odpoved', match.rule, match.confidence, label);
   if (quoteId) await queueMailFiles(env, quoteId, mailKey);
   const logged =
     quoteId && mail.messageId
@@ -510,6 +512,13 @@ async function recordReply(
     });
   }
   await finishRecord(env, inboxId, { ...base, status: 'odpoved', quoteId, extracted });
+  if (quoteId && ['doplneni', 'dotaz', 'jine'].includes(label)) {
+    try {
+      await reviseQuoteFromReply(env, quoteId, msgId, text ?? '');
+    } catch (err) {
+      console.warn('Revize nabídky podle odpovědi selhala:', err instanceof Error ? err.message : err);
+    }
+  }
   return 'odpoved';
 }
 
@@ -606,24 +615,18 @@ async function createQuoteFromExtracted(
   const name = str(origin.customer?.name, 120) ?? str(x.name, 120) ?? fromName ?? fromEmail;
   const email = (str(origin.customer?.email, 254) ?? fromEmail) || null;
   const phone = str(origin.customer?.phone, 40) ?? str(x.phone, 40);
-  const material = typeof x.material === 'string' && ['cihla', 'kamen', 'beton', 'jine'].includes(x.material) ? x.material : null;
-  const lengthM = num(x.lengthM, 0.1, 2000);
-  const thicknessCm = num(x.thicknessCm, 5, 250);
-  // Řezná plocha jen z délky × tloušťky – m² od klienta bývají plocha podlahy.
+  const dimensions = quoteDimensions(x);
+  const { material, lengthM, thicknessCm } = dimensions;
   const area = cutArea(lengthM, thicknessCm);
-  const technologies = (Array.isArray(x.technologies) ? x.technologies : []).filter(isTechnology) as TechnologyId[];
-  // Klient technologii nejmenoval → navrhneme ji podle materiálu a tloušťky
-  // (kámen/beton nebo zeď od 50 cm → lano, jinak pila).
-  const uniqueTech = technologies.length ? [...new Set(technologies)] : [recommendedTechnology(material, thicknessCm)];
+  const uniqueTech = quoteTechnologies(x.technologies, material, thicknessCm);
   const now = nowIso();
   // Ceny a doprava podle kraje z adresy; nepoznaný kraj = výchozí nastavení ceníku.
   const pricing = await loadPricing(env.DB);
   const siteAddress = str(x.siteAddress, 200);
   const city = str(x.city, 80);
   const addressRegion = detectRegion(siteAddress, city);
-  const region = addressRegion ?? (city && isRegion(x.region) ? x.region : null);
-  const distanceKm = region ? regionDistance(pricing, region) : null;
-  const transportCalc = JSON.stringify(transportCalcFor(pricing, region));
+  const location = quoteLocation(pricing, siteAddress, city, x.region);
+  const { region, distance_km: distanceKm, transport_calc: transportCalc } = location;
   const mode = uniqueTech.length > 1 ? 'varianty' : 'kombinace';
 
   // Zákazník do CRM (stejná tabulka jako /sprava), existující podle e-mailu, jinak telefonu použijeme.
@@ -637,16 +640,7 @@ async function createQuoteFromExtracted(
     customer = { id: Number(res.meta.last_row_id) };
   }
 
-  const items: QuoteItem[] = area
-    ? uniqueTech.map((technology, position) => ({
-        position,
-        technology,
-        length_m: lengthM,
-        thickness_cm: thicknessCm,
-        area_m2: area,
-        price_per_m2: suggestedPricePerM2(technology, pricing, region),
-      }))
-    : [];
+  const items = quoteItems(dimensions, uniqueTech, pricing, region);
   const quoteDraft = {
     client_name: name,
     client_email: email,
@@ -658,7 +652,7 @@ async function createQuoteFromExtracted(
     distance_km: distanceKm,
     transport_calc: transportCalc,
   } as const;
-  const transportPrice = computeTotals(quoteDraft, items).transport;
+  const transportPrice = quoteTransport(quoteDraft, items);
   const missing = missingInputs(quoteDraft, items);
   if (items.length === 0 && area === null) missing.push('rozměry zdiva');
 
