@@ -28,10 +28,12 @@ export default function CustomerTable({
   customers,
   deleteCustomerAction,
   updateRealizedAtAction,
+  todayHref,
 }: {
   customers: Customer[];
   deleteCustomerAction: Action;
   updateRealizedAtAction: Action;
+  todayHref: string;
 }) {
   const [createdFrom, setCreatedFrom] = useState('');
   const [createdTo, setCreatedTo] = useState('');
@@ -198,7 +200,7 @@ export default function CustomerTable({
                       </span>
                     ) : c.realized_at ? (
                       <Link
-                        href="/sprava/nabidky"
+                        href={todayHref}
                         title="Poděkování se posílá u zakázky v panelu Dnes udělat"
                         className="text-xs font-bold text-primary-ink hover:underline whitespace-nowrap"
                       >

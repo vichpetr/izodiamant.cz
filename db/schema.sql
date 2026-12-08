@@ -100,6 +100,12 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS idx_jobs_customer ON jobs(customer_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_stage ON jobs(stage, updated_at DESC);
 
+CREATE TABLE IF NOT EXISTS review_links (
+  token TEXT PRIMARY KEY,
+  job_id INTEGER NOT NULL UNIQUE REFERENCES jobs(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
+
 -- Vlákno konverzace. job_id NULL = zpráva čeká ve frontě „K zařazení“.
 CREATE TABLE IF NOT EXISTS threads (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -130,7 +136,7 @@ CREATE TABLE IF NOT EXISTS messages (
   to_email TEXT,
   subject TEXT,
   body_text TEXT,
-  ai_label TEXT,                          -- doplneni | souhlas | odmitnuti | termin | dotaz | reklamace
+  ai_label TEXT,                          -- doplneni | dotaz | souhlas | odmitnuti | termin | reklamace | jine (src/lib/quotes/replies.ts)
   match_rule TEXT,                        -- které pravidlo zprávu přiřadilo (hlavicky | cislo_nabidky | odesilatel | ai | rucne)
   match_confidence REAL,
   status TEXT NOT NULL DEFAULT 'ok',      -- ok | error
@@ -146,7 +152,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_job ON messages(job_id, created_at DESC)
 CREATE TABLE IF NOT EXISTS job_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
-  type TEXT NOT NULL,                     -- stage | quote_version | merge | review | note
+  type TEXT NOT NULL,                     -- stage | quote_version | merge | review | review_click | note
   payload TEXT,                           -- JSON
   actor TEXT,                             -- e-mail admina nebo 'system'
   created_at TEXT NOT NULL
@@ -154,6 +160,22 @@ CREATE TABLE IF NOT EXISTS job_events (
 
 CREATE INDEX IF NOT EXISTS idx_job_events_job ON job_events(job_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_job_events_type ON job_events(type, created_at DESC);
+
+-- Rozhodnutí člověka o recenzi z workeru recenzí (src/lib/quotes/reviewMatch.ts). Zamítnutá
+-- recenze tu zůstává, aby se znovu nenabízela.
+CREATE TABLE IF NOT EXISTS review_matches (
+  review_id TEXT PRIMARY KEY,             -- id z workeru (`google-…` / `firmy-…`)
+  source TEXT NOT NULL,                   -- google | firmy
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  status TEXT NOT NULL,                   -- potvrzeno | zamitnuto
+  author TEXT,
+  rating INTEGER,
+  reviewed_at TEXT,
+  decided_by TEXT,
+  decided_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_review_matches_job ON review_matches(job_id);
 
 -- ─── Cenové nabídky (/sprava/nabidky + quotes-worker) ───────────────────────
 -- Klient je ve snapshotu (client_*), aby nabídka zůstala čitelná i po úpravě nebo
@@ -182,7 +204,7 @@ CREATE TABLE IF NOT EXISTS quotes (
   note TEXT,                              -- interní poznámka (do PDF nejde)
   status TEXT NOT NULL DEFAULT 'koncept', -- koncept | ceka_na_udaje | pripraveno | vygenerovano | odeslano | prijato | odmitnuto
   missing TEXT,                           -- JSON pole chybějících údajů (u nabídek z e-mailu)
-  source TEXT NOT NULL DEFAULT 'manual',  -- manual | email | kalkulacka
+  source TEXT NOT NULL DEFAULT 'manual',  -- manual | email | kalkulacka | zakazka
   inbox_message_id INTEGER,               -- zdrojový e-mail (inbox_messages.id)
   pdf_key TEXT,                           -- klíč v R2
   pdf_generated_at TEXT,
@@ -232,6 +254,26 @@ CREATE TABLE IF NOT EXISTS quote_files (
 
 CREATE INDEX IF NOT EXISTS idx_quote_files_quote ON quote_files(quote_id);
 
+-- Přijaté přílohy e-mailů se stálou identitou (Message-ID + pořadí), ať retry nezdvojí
+-- soubor ani podklad. Do quote_files se převezmou, až je známá nabídka (i později –
+-- odpověď ve frontě „K zařazení“ nebo u zakázky bez nabídky). file_id záměrně bez FK:
+-- podklad smazané nabídky tu zůstane jako stopa a soubor se znovu nepřevezme.
+CREATE TABLE IF NOT EXISTS mail_attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mail_key TEXT NOT NULL,                 -- RFC 5322 Message-ID zprávy
+  idx INTEGER NOT NULL,                   -- pořadí přijaté přílohy ve zprávě
+  r2_key TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+  file_id INTEGER,                        -- quote_files.id posledního převzetí
+  created_at TEXT NOT NULL,
+  UNIQUE (mail_key, idx)
+);
+
+CREATE INDEX IF NOT EXISTS idx_mail_attachments_message ON mail_attachments(message_id);
+
 -- Zprávy k nabídce: koncepty uložené do schránky, odeslané e-maily, odpovědi klienta.
 CREATE TABLE IF NOT EXISTS quote_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -280,11 +322,14 @@ CREATE TABLE IF NOT EXISTS quote_versions (
   vykaz_key TEXT,                         -- vyplněný výkaz výměr k této verzi (R2) – první z vykaz_files
   vykaz_files TEXT,                       -- JSON [{key, technology}] – u variant výkaz za každou technologii
   input_hash TEXT NOT NULL,               -- otisk vstupů – bez změny nevzniká nová verze
+  note TEXT,
+  source_message_id INTEGER,
   total_label TEXT,                       -- „67 500 Kč“ / „2 varianty“ pro přehled
   sent_at TEXT,
   created_at TEXT NOT NULL,
   created_by TEXT,
-  UNIQUE (quote_id, version)
+  UNIQUE (quote_id, version),
+  UNIQUE (quote_id, source_message_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_quote_versions_quote ON quote_versions(quote_id, version DESC);

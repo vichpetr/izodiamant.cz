@@ -3,10 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable } from '@/lib/db';
-import { dueFollowUps, dueNextSteps } from '@/lib/quotes/followup';
-import { REVIEWS_AUTO_KEY, dueReviewRequests, normalizeSalutation, saveSalutation, type ReviewRequest } from '@/lib/quotes/reviews';
-import { callQuotesWorker } from '@/lib/quotesWorker';
-import { getPricing, getQuoteBundle, listCustomerOptions, listInbox, listQuotes, pricingUpdatedInfo } from '@/lib/quotesDb';
+import { getPricing, getQuoteBundle, listCustomerOptions, listQuotes } from '@/lib/quotesDb';
 import { getWorkerStatus } from '@/lib/quotesWorker';
 import { computeTotals, fingerprintHash, formatArea, formatCzk, formatNumber } from '@/lib/quotes/calc';
 import {
@@ -23,132 +20,104 @@ import {
   type QuoteItem,
 } from '@/lib/quotes/model';
 import { regionName } from '@/lib/quotes/pricing';
+import { listReplies } from '@/lib/quotes/replies';
+import { REALIZED_STAGES } from '@/lib/quotes/pipeline';
 import SpravaNav from '../SpravaNav';
+import { uiFlag } from '../uiFlag';
+import DailyWork from './DailyWork';
+import NewQuoteModal from './NewQuoteModal';
 import {
   createQuoteAction,
   deleteQuoteAction,
   acceptJobAction,
   changeStageAction,
   draftEmailAction,
-  followUpDraftAction,
   realizeJobAction,
-  reviewSendAction,
-  reviewStatusAction,
-  reviewsAutoAction,
-  followUpSendAction,
-  markLostAction,
-  pollInboxAction,
   setNextStepAction,
-  snoozeFollowUpAction,
   reanalyzeFileAction,
   addToDatasetAction,
   regenerateEmailAction,
-  retryInboxAction,
-  assignInboxAction,
   saveEmailAction,
-  savePricingAction,
   saveQuoteAction,
   sendEmailAction,
   setEmailVersionAction,
   setIncludeAction,
   setRelevanceAction,
-  setStatusAction,
   uploadPlansAction,
 } from './actions';
 import AttachmentsPanel from './AttachmentsPanel';
 import EmailPanel from './EmailPanel';
-import InboxPanel from './InboxPanel';
-import NewQuoteModal from './NewQuoteModal';
+import RepliesPanel from './RepliesPanel';
 import NextStepCard from './NextStepCard';
+import ReviewLinkCard from './ReviewLinkCard';
 import OutputPanel from './OutputPanel';
-import PricingSettings from './PricingSettings';
 import QuoteActions from './QuoteActions';
 import QuoteEditor from './QuoteEditor';
 import QuoteWizard, { NextStepButton, type Step } from './QuoteWizard';
 import QuotesTable from './QuotesTable';
-import TodayPanel from './TodayPanel';
 import VersionsPanel from './VersionsPanel';
 import { StatusBadge, cardCls, fmtDateTime, headingCls } from './ui';
 
 export const metadata: Metadata = {
-  title: 'Cenové nabídky',
+  title: 'Nabídky',
   robots: { index: false, follow: false },
 };
 
-// Seznam, detail i ceník jsou jedna route (detail = ?id=…&krok=1|2|3, ceník = ?nastaveni=cenik).
+// Seznam a detail nabídky (?id=…&krok=1|2|3). S přepínačem novaSprava je seznam jen archiv a denní
+// práce je na /sprava/zakazky; bez něj je tu jako dřív i panel Dnes udělat a doručené e-maily.
 export default async function NabidkyPage({ searchParams }: { searchParams: Promise<{ id?: string; krok?: string; nastaveni?: string }> }) {
   const session = await safeAuth();
   if (!session?.user || !isAllowed(session.user.email)) redirect('/sprava/prihlaseni');
 
   const { id, krok, nastaveni } = await searchParams;
-  const status = await getWorkerStatus();
+  if (nastaveni) redirect('/sprava/cenik');
+  const [status, nova] = await Promise.all([getWorkerStatus(), uiFlag(session.user.email, 'novaSprava')]);
 
   return (
     <main className="min-h-screen bg-neutral-light">
-      <SpravaNav active="/sprava/nabidky" email={session.user.email} />
+      <SpravaNav active={nova ? '/sprava/zakazky' : '/sprava/nabidky'} email={session.user.email} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
         {!isDbAvailable() && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-900">
             <strong>Databáze není připojená.</strong> Chybí binding <code>DB</code> (Cloudflare D1).
           </div>
         )}
-        {nastaveni ? (
-          <PricingPage />
-        ) : id ? (
+        {id ? (
           <QuoteDetail id={Number(id)} step={Number(krok)} status={status} />
+        ) : nova ? (
+          <QuoteList />
         ) : (
-          <QuoteList status={status} />
+          <QuoteListWithDailyWork status={status} />
         )}
       </div>
     </main>
   );
 }
 
-/**
- * Kontaktům, kterým se má poděkovat a ještě nemají oslovení, ho jednou navrhne AI
- * a uloží (příště se už neptá). Selhání nevadí – v e-mailu pak bude „Dobrý den,“.
- */
-async function withSalutations(reviews: ReviewRequest[]): Promise<ReviewRequest[]> {
-  const db = getDB();
-  return Promise.all(
-    reviews.map(async (r) => {
-      if (r.salutation || !db) return r;
-      try {
-        const res = await callQuotesWorker<{ salutation: string | null }>('/ai/salutation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: r.customerName }),
-        });
-        const salutation = normalizeSalutation(res.salutation);
-        if (salutation) await saveSalutation(db, r.customerId, salutation);
-        return { ...r, salutation };
-      } catch {
-        return r;
-      }
-    }),
+async function QuoteList() {
+  const quotes = await listQuotes();
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <Link href="/sprava/zakazky" className="text-[11px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-neutral-dark">← Zakázky</Link>
+          <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight mt-1">Všechny nabídky</h1>
+        </div>
+      </div>
+      <QuotesTable quotes={quotes} />
+    </>
   );
 }
 
-async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
-  const db = getDB();
-  const [quotes, customers, inbox, followUps, nextSteps, reviews, reviewsAuto] = await Promise.all([
-    listQuotes(),
-    listCustomerOptions(),
-    listInbox(),
-    db ? dueFollowUps(db).catch(() => []) : [],
-    db ? dueNextSteps(db).catch(() => []) : [],
-    db ? dueReviewRequests(db).then(withSalutations, () => []) : [],
-    db
-      ? db.prepare('SELECT value FROM settings WHERE key = ?').bind(REVIEWS_AUTO_KEY).first<{ value: string }>().then((r) => r?.value === '1', () => false)
-      : false,
-  ]);
+async function QuoteListWithDailyWork({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
+  const [quotes, customers] = await Promise.all([listQuotes(), listCustomerOptions()]);
   return (
     <>
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Cenové nabídky</h1>
         <div className="flex items-center gap-3">
           <Link
-            href="/sprava/nabidky?nastaveni=cenik"
+            href="/sprava/cenik"
             className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark/70 hover:text-neutral-dark"
           >
             Ceník a doprava
@@ -156,45 +125,8 @@ async function QuoteList({ status }: { status: Awaited<ReturnType<typeof getWork
           <NewQuoteModal customers={customers} action={createQuoteAction} />
         </div>
       </div>
-      <TodayPanel
-        followUps={followUps}
-        nextSteps={nextSteps}
-        toSort={inbox.filter((m) => m.status === 'dotaz' && !m.quote_id).length}
-        sendEnabled={Boolean(status?.sendEnabled)}
-        draftAction={followUpDraftAction}
-        sendAction={followUpSendAction}
-        snoozeAction={snoozeFollowUpAction}
-        lostAction={markLostAction}
-        nextStepAction={setNextStepAction}
-        reviews={reviews}
-        reviewsAuto={reviewsAuto}
-        reviewActions={{ send: reviewSendAction, status: reviewStatusAction, realize: realizeJobAction, auto: reviewsAutoAction }}
-      />
-      <InboxPanel
-        status={status}
-        inbox={inbox}
-        quotes={quotes
-          .filter((q) => q.status !== 'odmitnuto')
-          .map((q) => ({ id: q.id, label: [q.number ?? `#${q.id}`, q.client_name, q.city].filter(Boolean).join(' · ') }))}
-        pollAction={pollInboxAction}
-        retryAction={retryInboxAction}
-        assignAction={assignInboxAction}
-      />
+      <DailyWork status={status} />
       <QuotesTable quotes={quotes} />
-    </>
-  );
-}
-
-async function PricingPage() {
-  const [pricing, updated] = await Promise.all([getPricing(), pricingUpdatedInfo()]);
-  return (
-    <>
-      <div>
-        <Link href="/sprava/nabidky" className="text-[11px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-neutral-dark">← Všechny nabídky</Link>
-        <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight mt-1">Ceník a doprava</h1>
-        <p className="text-xs text-neutral-dark/50 mt-1">Ceny za m² řezné plochy. Nejsme plátci DPH – ceny jsou konečné.</p>
-      </div>
-      <PricingSettings key={updated?.updated_at ?? 'default'} pricing={pricing} updated={updated} saveAction={savePricingAction} />
     </>
   );
 }
@@ -216,6 +148,8 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
         .first<{ stage: string; realized_at: string | null; review_status: string | null; next_step: string | null; next_step_at: string | null; lost_reason: string | null }>()
         .catch(() => null)
     : null;
+  const db = getDB();
+  const replies = quote.job_id && db ? await listReplies(db, quote.job_id).catch(() => []) : [];
   const missing = parseJsonArray(quote.missing);
   const latest = versions[0] ?? null;
   // Změnily se údaje od poslední verze? (Verze 1 převzatá z doby před verzováním nemá otisk.)
@@ -246,7 +180,10 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link href="/sprava/nabidky" className="text-[11px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-neutral-dark">← Všechny nabídky</Link>
+          <div className="flex flex-wrap gap-4 text-[11px] font-black uppercase tracking-widest text-neutral-dark/70">
+            <Link href="/sprava/nabidky" className="rounded hover:text-neutral-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">← Všechny nabídky</Link>
+            {quote.job_id && <Link href={`/sprava/zakazky/${quote.job_id}`} className="rounded hover:text-neutral-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">← Zakázka</Link>}
+          </div>
           <div className="flex flex-wrap items-center gap-3 mt-1">
             <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">{quote.number ?? `Nabídka #${quote.id}`}</h1>
             <StatusBadge status={quote.status} />
@@ -255,10 +192,14 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
             {quote.client_name} · založeno {fmtDateTime(quote.created_at)} {quote.created_by === 'system' ? 'automaticky z e-mailu' : quote.created_by ? `· ${quote.created_by}` : ''}
           </p>
         </div>
-        <QuoteActions id={quote.id} status={quote.status} setStatusAction={setStatusAction} deleteAction={deleteQuoteAction} />
+        <QuoteActions id={quote.id} deleteAction={deleteQuoteAction} />
       </div>
 
-      {quote.status === 'pripraveno' && (
+      {latest?.note && !latest.sent_at ? (
+        <div role="status" className="bg-violet-50 border border-violet-200 rounded-2xl p-4 text-sm text-violet-900 break-words">
+          <strong>Verze {latest.version} vznikla podle odpovědi klienta:</strong> {latest.note.replace(/[.!?]$/, '')}. Zkontrolujte ji a odešlete.
+        </div>
+      ) : quote.status === 'pripraveno' && (
         <div className="bg-violet-50 border border-violet-200 rounded-2xl p-4 text-sm text-violet-900">
           <strong>Připraveno k odeslání.</strong> Nabídku i PDF připravila AI z e-mailu – zkontrolujte údaje a ceny, pak ji v kroku 3 odešlete.
         </div>
@@ -285,8 +226,15 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
         />
       )}
 
+      {quote.job_id && REALIZED_STAGES.some((stage) => stage === job?.stage) && <ReviewLinkCard jobId={quote.job_id} />}
+
       <QuoteWizard
         initialStep={initialStep}
+        top={
+          quote.job_id && (
+            <RepliesPanel jobId={quote.job_id} stage={job?.stage ?? null} replies={replies} acceptAction={acceptJobAction} stageAction={changeStageAction} />
+          )
+        }
         hints={{
           1: `${source ? 'e-mail · ' : ''}${plural(files.length, 'příloha', 'přílohy', 'příloh')}`,
           2: items.length ? `${plural(items.length, 'položka', 'položky', 'položek')}${missing.length ? ` · chybí ${missing.length}` : ''}` : 'bez položek',

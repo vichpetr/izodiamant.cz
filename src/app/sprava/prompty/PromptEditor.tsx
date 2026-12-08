@@ -7,6 +7,7 @@ import { fmtDateTime, ghostBtn, primarySmall } from '../nabidky/ui';
 import { submitWithoutReset, useToastAction } from '../nabidky/useToastAction';
 import { resetPromptAction, savePromptAction } from './actions';
 import Markdown from './Markdown';
+import { useConfirmSubmit } from '../useConfirmSubmit';
 
 interface Props {
   def: PromptDef;
@@ -22,6 +23,8 @@ export default function PromptEditor({ def, override, model, fingerprint }: Prop
   const [value, setValue] = useState(saved);
   const [save, saving] = useToastAction(savePromptAction);
   const [reset, resetting] = useToastAction(resetPromptAction, () => setValue(def.instructions));
+  const { confirmSubmit, dialog } = useConfirmSubmit();
+  const confirmReset = confirmSubmit({ title: 'Vrátit výchozí text', message: 'Vaše úpravy promptu se smažou a znovu bude platit výchozí text.', confirmLabel: 'Vrátit výchozí', danger: true });
   const [preview, setPreview] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const dirty = value.trim() !== saved.trim();
@@ -50,6 +53,7 @@ export default function PromptEditor({ def, override, model, fingerprint }: Prop
 
   return (
     <div className="space-y-3">
+      {dialog}
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
         <span className={cn('px-2.5 py-1 rounded-full uppercase tracking-widest text-[10px] font-black', override ? 'bg-amber-100 text-amber-900' : 'bg-neutral-light text-neutral-dark/60')}>
           {override ? 'Upraveno' : 'Výchozí'}
@@ -120,14 +124,17 @@ export default function PromptEditor({ def, override, model, fingerprint }: Prop
       </form>
 
       {override && (
-        <form action={reset} onSubmit={submitWithoutReset(reset)}>
+        <form
+          action={reset}
+          onSubmit={(e) => {
+            confirmReset(e);
+            if (!e.defaultPrevented) submitWithoutReset(reset)(e);
+          }}
+        >
           <input type="hidden" name="key" value={def.key} />
           <button
             type="submit"
             disabled={busy}
-            onClick={(e) => {
-              if (!confirm('Smazat vaše úpravy a vrátit výchozí text?')) e.preventDefault();
-            }}
             className={ghostBtn}
           >
             {resetting ? 'Obnovuji…' : 'Vrátit výchozí text'}

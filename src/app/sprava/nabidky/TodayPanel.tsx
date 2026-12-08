@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { FOLLOW_UP_LABELS, type FollowUp, type NextStep } from '@/lib/quotes/followup';
 import { LOST_REASONS } from '@/lib/quotes/pipeline';
+import type { FunnelWarning } from '@/lib/quotes/funnel';
+import { REVIEW_SOURCE_LABELS, type PendingReviewMatch } from '@/lib/quotes/reviewMatch';
 import { DEFAULT_SALUTATION, REALIZATION_STEP, REVIEW_SITES, REVIEW_URLS, normalizeSalutation, reviewEmail, shortUrl, type ReviewRequest } from '@/lib/quotes/reviews';
 import { toast } from '../toast';
 import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, primarySmall } from './ui';
@@ -29,13 +31,22 @@ export default function TodayPanel({
   reviews,
   reviewsAuto,
   reviewActions,
+  funnelWarning,
+  reviewMatches,
+  matchJobs,
+  matchActions,
 }: {
+  funnelWarning: FunnelWarning | null;
   followUps: FollowUp[];
   nextSteps: NextStep[];
   /** Hotové zakázky, kterým je čas poděkovat / připomenout hodnocení. */
   reviews: ReviewRequest[];
   reviewsAuto: boolean;
   reviewActions: { send: Action; status: Action; realize: Action; auto: Action };
+  /** Nové recenze z workeru s návrhem zakázky – čekají na potvrzení člověkem. */
+  reviewMatches: PendingReviewMatch[];
+  matchJobs: { jobId: number; label: string }[];
+  matchActions: { confirm: Action; reject: Action };
   /** Zprávy ve schránce, které čekají na ruční zařazení. */
   toSort: number;
   sendEnabled: boolean;
@@ -46,7 +57,7 @@ export default function TodayPanel({
   nextStepAction: Action;
 }) {
   const [all, setAll] = useState(false);
-  const total = followUps.length + nextSteps.length + reviews.length + (toSort ? 1 : 0);
+  const total = followUps.length + nextSteps.length + reviews.length + reviewMatches.length + (toSort ? 1 : 0) + (funnelWarning?.warn ? 1 : 0);
   const [autoFormAction, autoPending] = useToastAction(reviewActions.auto);
   const shown = all ? followUps : followUps.slice(0, SHOWN);
 
@@ -59,6 +70,12 @@ export default function TodayPanel({
       {total === 0 && <p className="text-sm text-neutral-dark/50 mt-2">Všichni klienti mají odpověď a žádná nabídka nečeká na připomínku.</p>}
 
       <ul className="mt-3 divide-y divide-neutral-light text-sm">
+        {funnelWarning?.warn && (
+          <li className="py-3 flex flex-wrap items-center justify-between gap-2 text-amber-900 bg-amber-50 rounded-lg px-3">
+            <span><strong>Pokles poptávek:</strong> poslední ukončený týden {funnelWarning.current}, průměr předchozích čtyř týdnů {funnelWarning.average.toLocaleString('cs-CZ')}.</span>
+            <Link href="/sprava/statistiky" className={ghostBtn}>Zobrazit statistiky</Link>
+          </li>
+        )}
         {toSort > 0 && (
           <li className="py-3 flex flex-wrap items-center justify-between gap-2">
             <span>
@@ -71,6 +88,9 @@ export default function TodayPanel({
         )}
         {nextSteps.map((s) => (
           <NextStepRow key={`ns-${s.jobId}`} step={s} action={nextStepAction} realizeAction={reviewActions.realize} />
+        ))}
+        {reviewMatches.map((m) => (
+          <ReviewMatchRow key={`rm-${m.review.id}`} item={m} jobs={matchJobs} confirmAction={matchActions.confirm} rejectAction={matchActions.reject} />
         ))}
         {reviews.map((r) => (
           <ReviewRow key={`rv-${r.jobId}`} item={r} sendAction={reviewActions.send} statusAction={reviewActions.status} snoozeAction={snoozeAction} />
@@ -342,6 +362,91 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
         {/* E-mail je z naší šablony; sandbox bez skriptů, odkazy se otevřou v novém okně. */}
         <iframe title={`Náhled: ${preview.subject}`} srcDoc={`<base target="_blank">${preview.html}`} sandbox="allow-popups allow-popups-to-escape-sandbox" className="mt-2 w-full h-[560px] rounded-2xl border border-neutral-light bg-white" />
       </details>
+    </li>
+  );
+}
+
+function ReviewMatchRow({
+  item,
+  jobs,
+  confirmAction,
+  rejectAction,
+}: {
+  item: PendingReviewMatch;
+  jobs: { jobId: number; label: string }[];
+  confirmAction: Action;
+  rejectAction: Action;
+}) {
+  const { review, suggestion } = item;
+  const [confirmFormAction, confirming] = useToastAction(confirmAction);
+  const [rejectFormAction, rejecting] = useToastAction(rejectAction);
+  const [picking, setPicking] = useState(false);
+  const [jobId, setJobId] = useState(String(suggestion.jobId));
+  const fields = (
+    <>
+      <input type="hidden" name="review_id" value={review.id} />
+      <input type="hidden" name="review_source" value={review.source} />
+      <input type="hidden" name="review_author" value={review.author} />
+      <input type="hidden" name="review_rating" value={review.rating} />
+      <input type="hidden" name="review_date" value={review.date} />
+    </>
+  );
+  const options = jobs.some((j) => j.jobId === suggestion.jobId)
+    ? jobs
+    : [{ jobId: suggestion.jobId, label: suggestion.customerName }, ...jobs];
+  return (
+    <li className="py-3 space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <span className="text-[10px] font-black uppercase tracking-widest mr-2 text-sky-700">Nová recenze – spárovat?</span>
+          <strong>{review.author}</strong>{' '}
+          <span className="text-amber-500" aria-label={`${review.rating} z 5 hvězdiček`}>
+            {'★'.repeat(review.rating)}
+            <span className="text-neutral-dark/20">{'★'.repeat(5 - review.rating)}</span>
+          </span>
+          <span className="block text-xs text-neutral-dark/50">
+            {REVIEW_SOURCE_LABELS[review.source]} · {fmtDate(review.date)} · návrh: <strong className="text-neutral-dark/70">{suggestion.customerName}</strong>
+            {suggestion.title && ` · ${suggestion.title}`}
+            {suggestion.realizedAt && ` · realizace ${fmtDate(suggestion.realizedAt)}`} · {suggestion.reason}
+          </span>
+          {review.text && <p className="text-xs text-neutral-dark/60 mt-1 line-clamp-2">„{review.text}“</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!picking && (
+            <form onSubmit={submitWithoutReset(confirmFormAction)}>
+              {fields}
+              <input type="hidden" name="job_id" value={suggestion.jobId} />
+              <button type="submit" disabled={confirming} className={primarySmall}>
+                Potvrdit
+              </button>
+            </form>
+          )}
+          <button type="button" onClick={() => setPicking((v) => !v)} className={ghostBtn}>
+            {picking ? 'Zpět na návrh' : 'Jiná zakázka'}
+          </button>
+          <form onSubmit={submitWithoutReset(rejectFormAction)}>
+            {fields}
+            <button type="submit" disabled={rejecting} className={ghostBtn}>
+              Není od zákazníka
+            </button>
+          </form>
+        </div>
+      </div>
+      {picking && (
+        <form onSubmit={submitWithoutReset(confirmFormAction)} className="flex flex-wrap items-center gap-2">
+          {fields}
+          <select name="job_id" value={jobId} onChange={(e) => setJobId(e.target.value)} aria-label="Zakázka k recenzi" className={`${inputCls} !w-auto max-w-full !py-1.5 text-sm`}>
+            {options.map((j) => (
+              <option key={j.jobId} value={j.jobId}>
+                {j.label}
+              </option>
+            ))}
+          </select>
+          <button type="submit" disabled={confirming} className={primarySmall}>
+            Spárovat s vybranou
+          </button>
+        </form>
+      )}
     </li>
   );
 }

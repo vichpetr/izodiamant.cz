@@ -484,12 +484,13 @@ export default function QuoteEditor({
                 <Field label="Adresa" className="sm:col-span-2" source={src('site_address')}>
                   <input name="site_address" value={f.site_address} onChange={set('site_address')} placeholder="Ulice 1. máje, 572 01 Polička" className={inputCls} />
                 </Field>
-                <Field label="Kraj (ceník a doprava)" className="sm:col-span-1">
+                <Field label="Kraj (ceník a doprava)" className="sm:col-span-1" source={src('region')}>
                   <select
                     name="region"
                     value={f.region}
                     onChange={(e) => {
                       setRegionTouched(true);
+                      dropSource('region');
                       changeRegion(e.target.value);
                     }}
                     className={inputCls}

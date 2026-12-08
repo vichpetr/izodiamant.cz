@@ -6,7 +6,7 @@
 // Běží PŘED tříděním AI. Sdílí web i quotes-worker – relativní importy, žádné `@/` aliasy.
 
 import { findContact, normalizeEmail } from './contact';
-import { openJobOf, recordMessage, referenceIds, type JobsDb, type MatchRule } from './jobs';
+import { linkMailAttachments, openJobOf, recordMessage, referenceIds, type JobsDb, type MatchRule } from './jobs';
 
 export type MatchDb = JobsDb;
 
@@ -22,7 +22,17 @@ export const OPEN_QUOTE_STATUSES = ['koncept', 'ceka_na_udaje', 'pripraveno', 'v
 /** Jak staré nabídky ještě párujeme podle odesílatele. */
 const SENDER_DAYS = 180;
 
-const QUOTE_NUMBER = /\bNAB-\d{8}-\d{1,4}\b/i;
+const QUOTE_NUMBER = /\bNAB-\d{8}(?:-[A-Z0-9]{1,8})*/i;
+
+/** Kandidáti čísla nabídky od nejdelšího: NAB-20261208-06-BOR-v2 → …-06-BOR-V2, …-06-BOR, …-06. */
+export function quoteNumberCandidates(subject: string | null | undefined): string[] {
+  const found = (subject ?? '').match(QUOTE_NUMBER)?.[0];
+  if (!found) return [];
+  const parts = found.toUpperCase().split('-');
+  const out: string[] = [];
+  for (let n = parts.length; n >= 3; n--) out.push(parts.slice(0, n).join('-'));
+  return out;
+}
 
 /**
  * Předmět odpovědi (Re:, Odp:, AW:). Přeposlání (Fwd:) sem nepatří – tak k nám chodí
@@ -30,6 +40,16 @@ const QUOTE_NUMBER = /\bNAB-\d{8}-\d{1,4}\b/i;
  */
 export function isReplySubject(subject: string | null | undefined): boolean {
   return /^\s*(re|odp|aw)\s*(\[\d+\])?\s*:/i.test(subject ?? '');
+}
+
+/** Shoda jen podle odesílatele u e-mailu, který není odpovědí – může jít o poptávku dalšího objektu. */
+export function senderOnlyMatch(match: { rule: MatchRule }, subject: string | null | undefined): boolean {
+  return match.rule === 'odesilatel' && !isReplySubject(subject);
+}
+
+/** Nabídku smí AI upravit jen podle odpovědi, jejíž příslušnost k nabídce je jistá (vlákno, číslo nabídky). */
+export function revisesQuote(match: { rule: MatchRule }): boolean {
+  return match.rule === 'hlavicky' || match.rule === 'nabidka';
 }
 
 /** Nejnovější nabídka zakázky (pro odkaz ve staré evidenci). */
@@ -70,9 +90,8 @@ export async function matchInbound(
   }
 
   // 2) Číslo nabídky v předmětu.
-  const number = (mail.subject ?? '').match(QUOTE_NUMBER)?.[0];
-  if (number) {
-    const q = await db.prepare('SELECT id, job_id FROM quotes WHERE upper(number) = ?').bind(number.toUpperCase()).first<{ id: number; job_id: number | null }>();
+  for (const number of quoteNumberCandidates(mail.subject)) {
+    const q = await db.prepare('SELECT id, job_id FROM quotes WHERE upper(number) = ?').bind(number).first<{ id: number; job_id: number | null }>();
     if (q) return { quoteId: q.id, jobId: q.job_id, rule: 'nabidka', confidence: 0.95 };
   }
 
@@ -101,8 +120,10 @@ export async function matchInbound(
 /**
  * Ruční přiřazení zprávy ze schránky k nabídce (fronta „K zařazení“). Zapíše odpověď
  * do staré evidence i do modelu zakázky; zprávu, která už ve vlákně je, jen přesune.
+ * Přílohy, které čekaly se zprávou, převezme do podkladů nabídky. Vrací Message-ID
+ * zprávy (klíč jejích příloh, viz replies.ts pendingMailFiles).
  */
-export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: number, actor: string): Promise<void> {
+export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: number, actor: string): Promise<string> {
   const m = await db
     .prepare('SELECT id, message_id, from_email, from_name, subject, body_text, received_at, processed_at, msg_id, quote_id FROM inbox_messages WHERE id = ?')
     .bind(inboxId)
@@ -123,7 +144,6 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
   if (!quote) throw new Error('Nabídka nebyla nalezena.');
   const now = new Date().toISOString();
 
-  await db.prepare(`UPDATE inbox_messages SET status = 'odpoved', quote_id = ? WHERE id = ?`).bind(quoteId, inboxId).run();
   const logged = await db
     .prepare(`SELECT 1 AS x FROM quote_messages WHERE quote_id = ? AND message_id = ?`)
     .bind(quoteId, m.message_id)
@@ -138,8 +158,18 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
       .run();
   }
 
-  if (!quote.job_id) return;
-  if (m.msg_id) {
+  // Zpráva opustí frontu „K zařazení“ až po převzetí příloh: když se něco nepovede, zůstane
+  // ve frontě a přiřazení jde zopakovat (všechny kroky jsou idempotentní).
+  const done = async () => {
+    await db.prepare(`UPDATE inbox_messages SET status = 'odpoved', quote_id = ? WHERE id = ?`).bind(quoteId, inboxId).run();
+    return m.message_id;
+  };
+  if (!quote.job_id) {
+    await linkMailAttachments(db, { mailKey: m.message_id }, { quoteId, messageId: m.msg_id });
+    return done();
+  }
+  let msgId = m.msg_id;
+  if (msgId) {
     await db.prepare(`UPDATE messages SET job_id = ?, kind = CASE WHEN kind = 'dotaz' THEN 'odpoved' ELSE kind END, match_rule = 'rucne', match_confidence = 1 WHERE id = ?`).bind(quote.job_id, m.msg_id).run();
     await db
       .prepare('UPDATE threads SET job_id = ? WHERE id = (SELECT thread_id FROM messages WHERE id = ?) AND job_id IS NULL')
@@ -147,7 +177,7 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
       .run();
     await db.prepare('UPDATE jobs SET updated_at = ? WHERE id = ?').bind(now, quote.job_id).run();
   } else {
-    const msgId = await recordMessage(db, {
+    msgId = await recordMessage(db, {
       jobId: quote.job_id,
       direction: 'in',
       kind: 'odpoved',
@@ -163,4 +193,6 @@ export async function assignInboxMessage(db: MatchDb, inboxId: number, quoteId: 
     });
     await db.prepare('UPDATE inbox_messages SET msg_id = ? WHERE id = ?').bind(msgId, inboxId).run();
   }
+  await linkMailAttachments(db, { mailKey: m.message_id }, { quoteId, jobId: quote.job_id, messageId: msgId }, now);
+  return done();
 }

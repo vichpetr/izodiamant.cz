@@ -24,6 +24,21 @@ test.describe('Admin /sprava: skrytá a chráněná', () => {
     await expect(page).toHaveURL(/\/sprava\/prihlaseni$/);
   });
 
+  for (const path of ['/sprava/zakazky', '/sprava/zakazky/1', '/sprava/zakaznici', '/sprava/zakaznici/1', '/sprava/cenik', '/sprava/statistiky']) {
+    test(`nepřihlášený ${path} se přesměruje na přihlášení`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/sprava\/prihlaseni$/);
+    });
+
+    test(`${path} nepustí ani markdown nebo neplatnou session`, async ({ request }) => {
+      for (const cookie of ['', 'authjs.session-token=invalid']) {
+        const res = await request.get(path, { headers: { Accept: 'text/markdown', Cookie: cookie }, maxRedirects: 0 });
+        expect([302, 303, 307, 308]).toContain(res.status());
+        expect(res.headers().location).toMatch(/\/sprava\/prihlaseni$/);
+      }
+    });
+  }
+
   test('PDF nabídek nejdou stáhnout bez přihlášení', async ({ request }) => {
     const res = await request.get('/sprava/nabidky/soubor?key=nabidky/NAB-20260101-XXX.pdf', { maxRedirects: 0 });
     expect(res.headers()['content-type'] ?? '').not.toContain('application/pdf');

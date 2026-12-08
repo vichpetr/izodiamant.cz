@@ -18,7 +18,7 @@ function load(path, modules = {}) {
 const contact = load('src/lib/quotes/contact.ts');
 const pipeline = load('src/lib/quotes/pipeline.ts');
 const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
-const { assignInboxMessage, isReplySubject, matchInbound } = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs });
+const { assignInboxMessage, isReplySubject, matchInbound, quoteNumberCandidates } = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs });
 
 function freshDb() {
   const raw = new DatabaseSync(':memory:');
@@ -89,6 +89,21 @@ test('číslo nabídky v předmětu', async () => {
   const m = await matchInbound(db, { fromEmail: 'kolega@firma.cz', subject: 'Dotaz k nab-20261201-001' });
   assert.equal(m.quoteId, q);
   assert.equal(m.rule, 'nabidka');
+});
+
+test('číslo nabídky s obcí v předmětu (NAB-…-06-BOR)', async () => {
+  const { raw, db } = freshDb();
+  const { c, job } = seed(raw);
+  const q2 = ins(
+    raw,
+    `INSERT INTO quotes (number, customer_id, client_name, client_email, status, job_id, created_at, updated_at) VALUES ('NAB-20261208-06-BOR', ?, 'Anna', 'anna@x.cz', 'odeslano', ?, ?, ?)`,
+    c, job, now(), now(),
+  );
+  const m = await matchInbound(db, { fromEmail: 'kolega@firma.cz', subject: 'Re: Cenová nabídka NAB-20261208-06-BOR (verze 2)' });
+  assert.equal(m.quoteId, q2);
+  assert.equal(m.rule, 'nabidka');
+  assert.deepEqual([...quoteNumberCandidates('Odp: nab-20261208-06-bor-v2')], ['NAB-20261208-06-BOR-V2', 'NAB-20261208-06-BOR', 'NAB-20261208-06']);
+  assert.deepEqual([...quoteNumberCandidates('Bez čísla')], []);
 });
 
 test('odesílatel: otevřená nabídka; odmítnutá ne; zakázka bez nabídky ano', async () => {

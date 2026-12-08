@@ -11,12 +11,13 @@ import { flag, mailboxConfigured, nowIso, type Env, type Job } from './env';
 import { UserError, draftEmailText, emailVersion, generateQuote, rewriteIntro } from './generate';
 import { addDatasetItem, runEvalJob, startExperiment } from './evals';
 import { draftFollowUp, isSendableKind, sendFollowUp } from './followup';
-import { pollInbox } from './inbox';
+import { createQuoteFromJob, pollInbox } from './inbox';
 import { autoSendReviews, suggestSalutation } from './reviews';
 import { currentTrace, flushLangfuse, parseScores, sendScores, setTraceSession, withTrace } from './langfuse';
 import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mailbox';
 import { bestEffort, ensureQuoteJob, markQuoteSent, recordMessage } from '../../src/lib/quotes/jobs';
 import { pdfToImages } from './plans';
+import { clearRevisionStep } from './revision';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_UPLOADS = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -38,6 +39,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
   const admin = request.headers.get('X-Admin-Email');
   const parts = url.pathname.split('/').filter(Boolean);
   const method = request.method;
+
+  if (method === 'POST' && parts.length === 3 && parts[0] === 'jobs' && parts[2] === 'quote') {
+    const jobId = Number(parts[1]);
+    if (!/^\d+$/.test(parts[1]) || !Number.isSafeInteger(jobId) || jobId <= 0) return json({ error: 'Neplatná zakázka.' }, 400);
+    const quoteId = await createQuoteFromJob(env, jobId, admin);
+    return quoteId === null ? json({ error: 'Zakázka neexistuje.' }, 404) : json({ ok: true, quoteId });
+  }
 
   if (method === 'GET' && url.pathname === '/status') {
     const last = await getState(env, 'inbox_last');
@@ -65,16 +73,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, result: await pollInbox(env, { manual: true }) });
   }
 
-  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm?, inReplyTo? } – e-maily z webu přes SMTP schránky.
+  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm?, inReplyTo?, references? } – e-maily z webu přes SMTP schránky.
   if (method === 'POST' && url.pathname === '/mail/send') {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const isEmail = (v: unknown): v is string => typeof v === 'string' && v.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v);
-    const { to, subject, html, replyTo, inReplyTo } = body;
+    const { to, subject, html, replyTo, inReplyTo, references } = body;
     if (!isEmail(to)) return json({ error: 'Neplatný příjemce.' }, 400);
     if (typeof subject !== 'string' || !subject.trim() || subject.length > 300) return json({ error: 'Neplatný předmět.' }, 400);
     if (typeof html !== 'string' || !html.trim() || html.length > 200_000) return json({ error: 'Chybí text e-mailu.' }, 400);
     if (replyTo != null && replyTo !== '' && !isEmail(replyTo)) return json({ error: 'Neplatná adresa pro odpověď.' }, 400);
     if (inReplyTo != null && !(typeof inReplyTo === 'string' && /^<[^<>\s]{3,250}>$/.test(inReplyTo))) return json({ error: 'Neplatné In-Reply-To.' }, 400);
+    if (references != null && !(typeof references === 'string' && references.length <= 8000 && /^<[^<>\s]{3,250}>( <[^<>\s]{3,250}>)*$/.test(references))) return json({ error: 'Neplatné References.' }, 400);
     const result = await sendTransactional(env, {
       to,
       subject: subject.replace(/[\r\n]+/g, ' ').trim(),
@@ -83,6 +92,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       saveToSent: body.saveToSent !== false,
       webForm: body.webForm === true,
       inReplyTo: (inReplyTo as string | null | undefined) ?? null,
+      references: (references as string | null | undefined) ?? null,
     });
     return json({ ok: true, ...result });
   }
@@ -314,6 +324,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       await recordOutbound(env, quoteId, mail, log.subject, messageId, 'nabidka', admin);
       await updateQuote(env, quoteId, { status: 'odeslano' });
       if (version) await env.DB.prepare('UPDATE quote_versions SET sent_at = ? WHERE id = ?').bind(nowIso(), version.id).run();
+      if (version && quote.job_id) await clearRevisionStep(env, quote.job_id, version.version);
       return json({ ok: true, version: version?.version ?? null });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

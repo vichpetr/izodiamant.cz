@@ -144,7 +144,7 @@ export type QuoteFormFields = Pick<
 >;
 
 /** Pole formuláře, u kterých se eviduje, že je doplnila AI (štítek „z e-mailu“ apod.). */
-const SOURCED_FIELDS = ['client_name', 'client_phone', 'site_name', 'site_address', 'city', 'material', 'thickness_cm', 'length_m'] as const;
+const SOURCED_FIELDS = ['client_name', 'client_phone', 'site_name', 'site_address', 'city', 'region', 'material', 'thickness_cm', 'length_m'] as const;
 
 /**
  * Uloží formulář i položky najednou (D1 batch = jedna transakce). Stav se
@@ -261,7 +261,8 @@ export async function deleteQuote(id: number): Promise<string[]> {
   const db = requireDB();
   const keys = await db
     .prepare(
-      `SELECT r2_key AS k FROM quote_files WHERE quote_id = ?
+      `SELECT r2_key AS k FROM quote_files qf WHERE quote_id = ?
+         AND NOT EXISTS (SELECT 1 FROM quote_files o WHERE o.r2_key = qf.r2_key AND o.quote_id <> qf.quote_id)
        UNION SELECT pdf_key FROM quotes WHERE id = ? AND pdf_key IS NOT NULL
        UNION SELECT pdf_key FROM quote_versions WHERE quote_id = ?
        UNION SELECT vykaz_key FROM quote_versions WHERE quote_id = ? AND vykaz_key IS NOT NULL

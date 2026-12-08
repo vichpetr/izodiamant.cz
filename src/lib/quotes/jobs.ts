@@ -117,7 +117,10 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
     .bind(quoteId)
     .first<{ job_id: number | null; customer_id: number | null; site_name: string | null; site_address: string | null; city: string | null; region: string | null; source: string }>();
   if (!quote) throw new Error(`nabídka ${quoteId} neexistuje`);
-  if (quote.job_id) return quote.job_id;
+  if (quote.job_id) {
+    await adoptJobMailAttachments(db, quoteId, quote.job_id);
+    return quote.job_id;
+  }
 
   let jobId = quote.customer_id ? await openJobOf(db, quote.customer_id, { withoutQuote: true }) : null;
   if (jobId) {
@@ -135,7 +138,69 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
     });
   }
   await db.prepare('UPDATE quotes SET job_id = ? WHERE id = ? AND job_id IS NULL').bind(jobId, quoteId).run();
+  await adoptJobMailAttachments(db, quoteId, jobId);
   return jobId;
+}
+
+/**
+ * Přílohy odpovědí, které u zakázky čekaly bez nabídky, převezme do podkladů nabídky.
+ * Běží při každém ensureQuoteJob (idempotentně), takže převzetí, které jednou selhalo,
+ * se při dalším dotyku nabídky doplní. Do fronty je zařadí volající (pendingMailFiles).
+ */
+export async function adoptJobMailAttachments(db: JobsDb, quoteId: number, jobId: number): Promise<void> {
+  await bestEffort('přílohy zakázky', () => linkMailAttachments(db, { jobId }, { quoteId, jobId }));
+}
+
+export type MailAttachmentScope = { mailKey: string } | { jobId: number };
+
+/**
+ * Převezme přílohy e-mailů (mail_attachments) do podkladů nabídky: jednou za nabídku
+ * (podle r2_key), doplní u podkladu zakázku a zprávu. Přílohu, jejíž podklad zmizel se
+ * smazanou nabídkou, už nepřevezme – smazání nabídky odstranilo i soubor v R2.
+ */
+export async function linkMailAttachments(
+  db: JobsDb,
+  scope: MailAttachmentScope,
+  target: { quoteId: number; jobId?: number | null; messageId?: number | null },
+  at: string = nowIso(),
+): Promise<void> {
+  const [where, key] =
+    'mailKey' in scope
+      ? ['a.mail_key = ?', scope.mailKey]
+      : // Přes zakázku jen dosud nepřevzaté – převzaté patří nabídce, ke které přišly.
+        ['a.file_id IS NULL AND a.message_id IN (SELECT id FROM messages WHERE job_id = ?)', scope.jobId];
+  const jobId = target.jobId ?? null;
+  const messageId = target.messageId ?? null;
+  if (messageId !== null) {
+    await db.prepare(`UPDATE mail_attachments AS a SET message_id = ? WHERE a.message_id IS NULL AND ${where}`).bind(messageId, key).run();
+  }
+  await db
+    .prepare(
+      `INSERT INTO quote_files (quote_id, r2_key, filename, content_type, size, kind, analysis, job_id, message_id, created_at)
+       SELECT ?, a.r2_key, a.filename, a.content_type, a.size, 'plan', NULL, ?, a.message_id, ?
+         FROM mail_attachments a
+        WHERE ${where}
+          AND NOT EXISTS (SELECT 1 FROM quote_files f WHERE f.quote_id = ? AND f.r2_key = a.r2_key)
+          AND (a.file_id IS NULL OR EXISTS (SELECT 1 FROM quote_files f WHERE f.id = a.file_id))
+        ORDER BY a.mail_key, a.idx`,
+    )
+    .bind(target.quoteId, jobId, at, key, target.quoteId)
+    .run();
+  await db
+    .prepare(
+      `UPDATE mail_attachments AS a SET file_id = (SELECT max(f.id) FROM quote_files f WHERE f.quote_id = ? AND f.r2_key = a.r2_key)
+        WHERE ${where} AND EXISTS (SELECT 1 FROM quote_files f WHERE f.quote_id = ? AND f.r2_key = a.r2_key)`,
+    )
+    .bind(target.quoteId, key, target.quoteId)
+    .run();
+  await db
+    .prepare(
+      `UPDATE quote_files SET job_id = coalesce(job_id, ?),
+              message_id = coalesce(message_id, (SELECT a.message_id FROM mail_attachments a WHERE a.r2_key = quote_files.r2_key))
+        WHERE quote_id = ? AND r2_key IN (SELECT a.r2_key FROM mail_attachments a WHERE ${where})`,
+    )
+    .bind(jobId, target.quoteId, key)
+    .run();
 }
 
 /** Stavy před odesláním nabídky; skutečné odeslání z nich vždy vede do Nabídka odeslána. */
@@ -166,6 +231,7 @@ export async function recordMessage(
     toEmail?: string | null;
     subject?: string | null;
     bodyText?: string | null;
+    aiLabel?: string | null;
     matchRule?: MatchRule | null;
     matchConfidence?: number | null;
     status?: 'ok' | 'error';
@@ -215,8 +281,8 @@ export async function recordMessage(
   const id = await insertId(
     db,
     `INSERT INTO messages (thread_id, job_id, direction, kind, message_id, in_reply_to, references_ids, from_email, from_name, to_email,
-       subject, body_text, match_rule, match_confidence, status, error, created_at, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       subject, body_text, ai_label, match_rule, match_confidence, status, error, created_at, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       thread.id,
       jobId,
@@ -230,6 +296,7 @@ export async function recordMessage(
       input.toEmail ?? null,
       input.subject ?? null,
       input.bodyText ? input.bodyText.slice(0, 100_000) : null,
+      input.aiLabel ?? null,
       input.matchRule ?? null,
       input.matchConfidence ?? null,
       input.status ?? 'ok',

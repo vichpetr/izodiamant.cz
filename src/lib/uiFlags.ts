@@ -7,7 +7,12 @@ export interface UiFlagDef {
   description: string;
 }
 
-export const UI_FLAGS = {} satisfies Record<string, UiFlagDef>;
+export const UI_FLAGS = {
+  novaSprava: {
+    label: 'Nová správa zakázek',
+    description: 'Denní práce na záložce Zakázky, ceník a statistiky na vlastních záložkách. Vypnuto = původní rozložení s Nabídkami.',
+  },
+} satisfies Record<string, UiFlagDef>;
 
 export type UiFlag = keyof typeof UI_FLAGS & string;
 export type UiFlags = Record<string, boolean>;

@@ -8,6 +8,7 @@ import type { FollowUpDb } from './followup';
 import { createJob, logEvent, recordMessage, type JobsDb } from './jobs';
 import { REALIZED_STAGES, jobStage, transitionStage } from './pipeline';
 import { QUOTE_AUTHOR } from './model';
+import { ensureReviewToken, reviewLink } from './reviewLink';
 
 export const REVIEW_REMINDER_DAYS = 6;
 /** Poděkování + jedna připomínka. */
@@ -317,11 +318,8 @@ export function reviewSubject(attempt = 1): string {
   return attempt > 1 ? 'Ještě jednou díky – najdete chvilku na hodnocení?' : 'Děkujeme za důvěru – budeme rádi za vaše hodnocení';
 }
 
-/**
- * Poděkování s prosbou o hodnocení. Jedno hlavní tlačítko (Google), menší odkazy na
- * Mapy.com a Facebook. Hodnocení se nepodmiňuje ničím a posílá se všem (pravidla Google a Seznamu).
- */
-export function reviewEmail(salutation: string | null, attempt = 1, urls: ReviewUrls = REVIEW_URLS): { subject: string; html: string; text: string } {
+export function reviewEmail(salutation: string | null, attempt = 1, urls: ReviewUrls = REVIEW_URLS, token?: string | null, origin?: string): { subject: string; html: string; text: string } {
+  const url = token ? reviewLink(token, origin) : null;
   const greeting = normalizeSalutation(salutation) ?? DEFAULT_SALUTATION;
   const intro =
     attempt > 1
@@ -347,7 +345,9 @@ export function reviewEmail(salutation: string | null, attempt = 1, urls: Review
       ${p(greeting)}
       ${intro.map((t) => p(t)).join('\n      ')}
       <div style="text-align:center; margin:8px 0 28px; font-size:0;">
-        ${REVIEW_SITES.map((site) => reviewCard(site, urls[site.key])).join('\n        ')}
+        ${url
+          ? `<a href="${escapeHtml(url)}" target="_blank" style="display:inline-block; background-color:#1a1a1a; color:#c4d600; text-decoration:none; font-weight:bold; font-size:16px; padding:14px 24px; border-radius:10px;">Ohodnotit naši práci</a>`
+          : REVIEW_SITES.map((site) => reviewCard(site, urls[site.key])).join('\n        ')}
       </div>
       <div style="background-color:#f8f9fa; border-radius:15px; padding:20px 24px;">
         <p style="font-size:14px; line-height:1.6; color:#555; margin:0;">${escapeHtml(help)}</p>
@@ -366,9 +366,11 @@ export function reviewEmail(salutation: string | null, attempt = 1, urls: Review
     greeting,
     '',
     ...intro.flatMap((t) => [t, '']),
-    `Hodnocení na Google: ${urls.google}`,
-    `Mapy.com: ${urls.firmy}`,
-    `Facebook: ${urls.facebook}`,
+    ...(url ? [`Ohodnotit naši práci: ${url}`] : [
+      `Hodnocení na Google: ${urls.google}`,
+      `Mapy.com: ${urls.firmy}`,
+      `Facebook: ${urls.facebook}`,
+    ]),
     '',
     help,
     '',
@@ -398,6 +400,8 @@ export async function sendReviewRequest(
     /** Návrh oslovení přes AI, když kontakt žádné uložené nemá. */
     suggest?: (name: string) => Promise<string | null>;
     now?: Date;
+    /** Web, na který vede odkaz na hodnocení (preview vede na sebe, ne na produkci). */
+    origin?: string;
   } = {},
 ): Promise<ReviewRequest> {
   const request = (await dueReviewRequests(db, opts.now)).find((r) => r.jobId === jobId);
@@ -405,7 +409,8 @@ export async function sendReviewRequest(
   let salutation = normalizeSalutation(opts.salutation) ?? request.salutation;
   if (!salutation && opts.suggest) salutation = normalizeSalutation(await opts.suggest(request.customerName).catch(() => null));
   if (salutation && salutation !== request.salutation) await saveSalutation(db, request.customerId, salutation);
-  const mail = reviewEmail(salutation, request.attempt, urls);
+  const token = await ensureReviewToken(db, jobId).catch(() => null);
+  const mail = reviewEmail(salutation, request.attempt, urls, token, opts.origin);
   const inReplyTo = await reviewThreadAnchor(db, jobId);
   const { messageId } = await mailer({ to: request.email, subject: mail.subject, html: mail.html, inReplyTo });
   await recordReviewRequest(db, {

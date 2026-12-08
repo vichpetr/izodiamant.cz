@@ -35,13 +35,16 @@ import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
 import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
 import { assignInboxMessage } from '@/lib/quotes/matching';
+import { isMissingMailAttachments, pendingMailFiles } from '@/lib/quotes/replies';
 import { STAGES_WITH_OWN_ACTION, STAGE_LABELS, isStage, transitionStage } from '@/lib/quotes/pipeline';
+import { confirmReviewMatch, rejectReviewMatch, type ReviewDecision } from '@/lib/quotes/reviewMatch';
 import { REVIEWS_AUTO_KEY, acceptJob, confirmRealization, sendReviewRequest, setReviewStatus, type ReviewStatus } from '@/lib/quotes/reviews';
 import { isMailerAvailable, sendWebMail } from '@/lib/mailer';
 import { reviewUrls } from '@/lib/thankYouEmail';
 import { isRegion, parsePricing, parseTransportCalc } from '@/lib/quotes/pricing';
 import { isValidEmail } from '@/lib/validators';
 import type { ActionState } from '../ActionForm';
+import { siteOrigin } from '../siteOrigin';
 
 const PATH = '/sprava/nabidky';
 
@@ -110,7 +113,13 @@ export async function createQuoteAction(_prev: ActionState, formData: FormData):
     }
 
     id = await createQuote({ customerId: linkedCustomer, clientName: name!, clientEmail: email, clientPhone: phone, createdBy: admin });
-    revalidatePath(PATH);
+    // Nabídka mohla převzít přílohy, které u zakázky čekaly; nezařazené ukáže krok 1 s tlačítkem „Přečíst“.
+    const db = getDB();
+    if (db) {
+      const queued = await queueMailFiles(db, id, null, admin).catch((err) => ({ files: [], failed: [err instanceof Error ? err.message : String(err)] }));
+      if (queued.failed.length) console.warn('Přílohy nové nabídky se nepodařilo zařadit ke čtení:', queued.failed[0]);
+    }
+    revalidatePath('/sprava', 'layout');
   } catch (err) {
     return fail(err);
   }
@@ -207,7 +216,7 @@ export async function saveQuoteAction(_prev: ActionState, formData: FormData): P
 
     if (formData.get('intent') === 'generate') {
       if (missing.length) {
-        revalidatePath(PATH);
+        revalidatePath('/sprava', 'layout');
         return { ok: false, message: `Uloženo, ale přílohy zatím nejde vygenerovat – doplňte: ${missing.join(', ')}.` };
       }
       const res = await callQuotesWorker<{ number: string; version: number; unchanged: boolean; vykazCount?: number }>(`/quotes/${id}/generate`, {
@@ -215,7 +224,7 @@ export async function saveQuoteAction(_prev: ActionState, formData: FormData): P
         admin,
       });
       await sendAiFeedback(aiFieldScores(id, aiFields, true));
-      revalidatePath(PATH);
+      revalidatePath('/sprava', 'layout');
       const what = res.vykazCount ? `PDF + ${res.vykazCount === 1 ? 'vyplněný výkaz' : `${res.vykazCount} vyplněné výkazy`}` : 'PDF';
       return {
         ok: true,
@@ -224,10 +233,10 @@ export async function saveQuoteAction(_prev: ActionState, formData: FormData): P
           : `Přílohy ${res.number} vygenerovány (verze ${res.version}): ${what}.`,
       };
     }
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: missing.length ? `Uloženo. Ještě chybí: ${missing.join(', ')}.` : 'Nabídka uložena.' };
   } catch (err) {
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return fail(err);
   }
 }
@@ -240,7 +249,7 @@ export async function saveEmailAction(_prev: ActionState, formData: FormData): P
       ?.prepare('UPDATE quotes SET email_subject = ?, email_body = ?, updated_at = ? WHERE id = ?')
       .bind(text(formData, 'email_subject', 200), text(formData, 'email_body', 5000), new Date().toISOString(), id)
       .run();
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Text e-mailu uložen.' };
   } catch (err) {
     return fail(err);
@@ -259,10 +268,10 @@ export async function uploadPlansAction(_prev: ActionState, formData: FormData):
     files.forEach((f) => body.append('files', f, f.name));
     body.append('hint', text(formData, 'hint', 500) ?? '');
     await callQuotesWorker(`/quotes/${id}/plans`, { method: 'POST', body, admin });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Nahráno – AI soubor na pozadí ohodnotí a relevantní přečte, výsledek se objeví sám.' };
   } catch (err) {
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return fail(err);
   }
 }
@@ -294,7 +303,7 @@ export async function reanalyzeFileAction(_prev: ActionState, formData: FormData
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ hint: text(formData, 'hint', 500), force: true }),
     });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Zařazeno ke čtení – výsledek se objeví sám.' };
   } catch (err) {
     return fail(err);
@@ -335,7 +344,7 @@ export async function setRelevanceAction(_prev: ActionState, formData: FormData)
       });
       message = 'Označeno jako relevantní – AI soubor čte.';
     }
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message };
   } catch (err) {
     return fail(err);
@@ -347,7 +356,7 @@ export async function setIncludeAction(_prev: ActionState, formData: FormData): 
     await requireAdmin();
     const include = formData.get('include') === '1';
     await setFileIncluded(Number(formData.get('file_id')), include);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return {
       ok: true,
       message: include ? 'Vyplněný výkaz se přiloží k e-mailu.' : 'Vyplněný výkaz se k e-mailu nepřiloží (vygeneruje se ale dál spolu s PDF).',
@@ -363,7 +372,7 @@ export async function setEmailVersionAction(_prev: ActionState, formData: FormDa
     const raw = Number(formData.get('version'));
     const version = Number.isInteger(raw) && raw > 0 ? raw : null;
     await setEmailVersion(quoteId(formData), version);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: version ? `K e-mailu se přiloží verze ${version}.` : 'K e-mailu se přiloží vždy poslední verze.' };
   } catch (err) {
     return fail(err);
@@ -374,7 +383,7 @@ export async function regenerateEmailAction(_prev: ActionState, formData: FormDa
   try {
     const admin = await requireAdmin();
     await callQuotesWorker(`/quotes/${quoteId(formData)}/email-text`, { method: 'POST', admin });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Navržen nový text e-mailu.' };
   } catch (err) {
     return fail(err);
@@ -402,13 +411,13 @@ export async function draftEmailAction(_prev: ActionState, formData: FormData): 
   try {
     const admin = await requireAdmin();
     const res = await callQuotesWorker<{ folder: string; attachments?: string[] }>(`/quotes/${quoteId(formData)}/draft`, { method: 'POST', admin });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return {
       ok: true,
       message: `Koncept uložen do schránky (složka „${res.folder}“)${res.attachments?.length ? `, přílohy: ${res.attachments.join(', ')}` : ''}.`,
     };
   } catch (err) {
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return fail(err);
   }
 }
@@ -417,10 +426,10 @@ export async function sendEmailAction(_prev: ActionState, formData: FormData): P
   try {
     const admin = await requireAdmin();
     await callQuotesWorker(`/quotes/${quoteId(formData)}/send`, { method: 'POST', admin });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'E-mail s nabídkou odeslán.' };
   } catch (err) {
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return fail(err);
   }
 }
@@ -431,7 +440,7 @@ export async function setStatusAction(_prev: ActionState, formData: FormData): P
     const status = String(formData.get('status')) as QuoteStatus;
     if (!(status in QUOTE_STATUSES)) return { ok: false, message: 'Neplatný stav.' };
     await setQuoteStatus(quoteId(formData), status);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: `Stav změněn na „${QUOTE_STATUSES[status]}“.` };
   } catch (err) {
     return fail(err);
@@ -458,7 +467,7 @@ export async function deleteQuoteAction(_prev: ActionState, formData: FormData):
         body: JSON.stringify({ keys }),
       }).catch(() => undefined); // soubory v R2 jsou jen úklid – nabídka už je smazaná
     }
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
   } catch (err) {
     return fail(err);
   }
@@ -471,7 +480,7 @@ export async function pollInboxAction(): Promise<ActionState> {
     const { result } = await callQuotesWorker<{
       result: { skipped?: string; checked: number; created: number; questions?: number; replies: number; ignored: number; errors: number };
     }>('/inbox/poll', { method: 'POST', admin });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     if (result.skipped) return { ok: false, message: result.skipped };
     return {
       ok: result.errors === 0,
@@ -486,11 +495,35 @@ export async function retryInboxAction(_prev: ActionState, formData: FormData): 
   try {
     const admin = await requireAdmin();
     await callQuotesWorker(`/inbox/${Number(formData.get('inbox_id'))}/retry`, { method: 'POST', admin });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Zpráva se zpracuje při příští kontrole schránky.' };
   } catch (err) {
     return fail(err);
   }
+}
+
+/** Převzaté přílohy e-mailů ohodnotí a přečte fronta quotes-workeru, stejně jako u poptávky. */
+async function queueMailFiles(
+  db: NonNullable<ReturnType<typeof getDB>>,
+  quoteId: number,
+  mailKey: string | null,
+  admin: string,
+): Promise<{ files: number[]; failed: string[] }> {
+  const files = await pendingMailFiles(db, quoteId, mailKey);
+  const failed: string[] = [];
+  for (const fileId of files) {
+    try {
+      await callQuotesWorker(`/files/${fileId}/analyze`, {
+        method: 'POST',
+        admin,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: false }),
+      });
+    } catch (err) {
+      failed.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+  return { files, failed };
 }
 
 /** Ruční přiřazení zprávy z fronty „K zařazení“ k nabídce (crm/prirazeni-emailu). */
@@ -502,9 +535,21 @@ export async function assignInboxAction(_prev: ActionState, formData: FormData):
     if (!inboxId || !quoteId) return { ok: false, message: 'Vyberte nabídku.' };
     const db = getDB();
     if (!db) return { ok: false, message: 'Databáze není dostupná.' };
-    await assignInboxMessage(db, inboxId, quoteId, admin);
-    revalidatePath(PATH);
-    return { ok: true, message: 'Zpráva přiřazena k nabídce.' };
+    let mailKey: string;
+    try {
+      mailKey = await assignInboxMessage(db, inboxId, quoteId, admin);
+    } catch (err) {
+      if (isMissingMailAttachments(err)) {
+        return { ok: false, message: 'Databáze ještě nemá tabulku příloh (mail_attachments) – nejdřív nasaďte quotes-worker / schéma, pak přiřazení zopakujte. Zpráva zůstává ve frontě.' };
+      }
+      throw err;
+    }
+    const { files, failed } = await queueMailFiles(db, quoteId, mailKey, admin);
+    revalidatePath('/sprava', 'layout');
+    if (failed.length) {
+      return { ok: false, message: `Zpráva přiřazena, ale ${failed.length} z ${files.length} příloh se nepodařilo zařadit ke čtení (${failed[0]}). Spusťte „Přečíst“ u přílohy.` };
+    }
+    return { ok: true, message: files.length ? `Zpráva přiřazena k nabídce, přílohy (${files.length}) jdou ke čtení.` : 'Zpráva přiřazena k nabídce.' };
   } catch (err) {
     return fail(err);
   }
@@ -557,7 +602,7 @@ export async function followUpSendAction(_prev: ActionState, formData: FormData)
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, mode, subject: String(formData.get('subject') ?? ''), body: String(formData.get('body') ?? '') }),
     });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return {
       ok: true,
       message: mode === 'draft' ? `${FOLLOW_UP_LABELS[kind]}: koncept uložen do schránky${res.folder ? ` (${res.folder})` : ''}.` : `${FOLLOW_UP_LABELS[kind]} odeslána.`,
@@ -573,7 +618,7 @@ export async function snoozeFollowUpAction(_prev: ActionState, formData: FormDat
     const db = getDB();
     if (!db) return { ok: false, message: 'Databáze není dostupná.' };
     await snoozeJob(db, jobId(formData), admin);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: `Odloženo o ${SNOOZE_DAYS} dní.` };
   } catch (err) {
     return fail(err);
@@ -586,7 +631,7 @@ export async function markLostAction(_prev: ActionState, formData: FormData): Pr
     const db = getDB();
     if (!db) return { ok: false, message: 'Databáze není dostupná.' };
     await markLost(db, quoteId(formData), String(formData.get('reason') ?? ''), admin);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Označeno jako ztracené.' };
   } catch (err) {
     return fail(err);
@@ -604,7 +649,7 @@ export async function setNextStepAction(_prev: ActionState, formData: FormData):
     if (step && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, message: 'Zadejte termín dalšího kroku.' };
     // Termín je den (v Praze ráno), uloží se jako ISO čas – panel ho ukáže od toho dne.
     await setNextStep(db, jobId(formData), step || null, step ? new Date(`${date}T06:00:00Z`).toISOString() : null, admin);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: step ? 'Další krok uložen.' : 'Další krok odškrtnut.' };
   } catch (err) {
     return fail(err);
@@ -621,7 +666,7 @@ export async function changeStageAction(_prev: ActionState, formData: FormData):
     if (!isStage(stage)) return { ok: false, message: 'Vyberte stav.' };
     if (STAGES_WITH_OWN_ACTION.includes(stage)) return { ok: false, message: `Pro stav „${STAGE_LABELS[stage]}“ použijte jeho tlačítko.` };
     await transitionStage(db, jobId(formData), stage, { actor: admin, reason: text(formData, 'lost_reason', 40) });
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: `Stav zakázky: ${STAGE_LABELS[stage]}.` };
   } catch (err) {
     return fail(err);
@@ -641,7 +686,7 @@ export async function acceptJobAction(_prev: ActionState, formData: FormData): P
     const date = String(formData.get('planned_at') ?? '').trim();
     if (date && !DATE_RE.test(date)) return { ok: false, message: 'Neplatné datum realizace.' };
     await acceptJob(db, jobId(formData), date ? new Date(`${date}T06:00:00Z`).toISOString() : null, admin);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: date ? 'Přijato, realizace naplánovaná.' : 'Zakázka přijata.' };
   } catch (err) {
     return fail(err);
@@ -656,8 +701,7 @@ export async function realizeJobAction(_prev: ActionState, formData: FormData): 
     const date = String(formData.get('realized_at') ?? '').trim() || new Date().toISOString().slice(0, 10);
     if (!DATE_RE.test(date)) return { ok: false, message: 'Neplatné datum realizace.' };
     await confirmRealization(db, jobId(formData), date, admin);
-    revalidatePath(PATH);
-    revalidatePath('/sprava');
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Realizace potvrzena – poděkování s prosbou o hodnocení čeká v Dnes udělat.' };
   } catch (err) {
     return fail(err);
@@ -688,10 +732,9 @@ export async function reviewSendAction(_prev: ActionState, formData: FormData): 
     const request = await sendReviewRequest(db, jobId(formData), (mail) => sendWebMail(mail), admin, reviewUrls, {
       salutation: String(formData.get('salutation') ?? '') || null,
       suggest: suggestSalutation,
+      origin: await siteOrigin(),
     });
-    revalidatePath(PATH);
-    revalidatePath('/sprava');
-    revalidatePath('/sprava/log');
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: `${request.attempt > 1 ? 'Připomínka hodnocení' : 'Poděkování'} odesláno na ${request.email}.` };
   } catch (err) {
     return fail(err);
@@ -708,8 +751,47 @@ export async function reviewStatusAction(_prev: ActionState, formData: FormData)
     const status = String(formData.get('review_status')) as ReviewStatus;
     if (!REVIEW_STOPS.includes(status)) return { ok: false, message: 'Neplatný stav hodnocení.' };
     await setReviewStatus(db, jobId(formData), status, admin);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: status === 'napsano' ? 'Hodnocení zapsáno – díky!' : 'Prosba o hodnocení zastavena.' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Recenze z formuláře „Nová recenze – spárovat?“ (data z workeru recenzí). */
+function reviewDecision(formData: FormData): ReviewDecision {
+  const id = String(formData.get('review_id') ?? '').trim();
+  const source = String(formData.get('review_source') ?? '');
+  const date = String(formData.get('review_date') ?? '');
+  const rating = Number(formData.get('review_rating'));
+  if (!id || id.length > 200) throw new Error('Chybí id recenze.');
+  if (source !== 'google' && source !== 'firmy') throw new Error('Neznámý zdroj recenze.');
+  if (!DATE_RE.test(date)) throw new Error('Neplatné datum recenze.');
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new Error('Neplatné hodnocení recenze.');
+  return { id, source, date, rating, author: String(formData.get('review_author') ?? '').trim().slice(0, 200) };
+}
+
+export async function confirmReviewMatchAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    const { closed } = await confirmReviewMatch(db, reviewDecision(formData), jobId(formData), admin);
+    revalidatePath('/sprava', 'layout');
+    return { ok: true, message: closed ? 'Recenze spárovaná, zakázka uzavřená.' : 'Recenze spárovaná (stav zakázky beze změny).' };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function rejectReviewMatchAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const db = getDB();
+    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
+    await rejectReviewMatch(db, reviewDecision(formData), admin);
+    revalidatePath('/sprava', 'layout');
+    return { ok: true, message: 'Recenze označená jako cizí – už se nenabídne.' };
   } catch (err) {
     return fail(err);
   }
@@ -729,7 +811,7 @@ export async function reviewsAutoAction(_prev: ActionState, formData: FormData):
       )
       .bind(REVIEWS_AUTO_KEY, on ? '1' : '0', new Date().toISOString(), admin)
       .run();
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: on ? 'Poděkování budou odcházet automaticky (kontrola každých 15 min).' : 'Poděkování jen po potvrzení.' };
   } catch (err) {
     return fail(err);
@@ -748,7 +830,7 @@ export async function savePricingAction(_prev: ActionState, formData: FormData):
       return { ok: false, message: 'Neplatná data ceníku.' };
     }
     await savePricing(parsePricing(raw), admin);
-    revalidatePath(PATH);
+    revalidatePath('/sprava', 'layout');
     return { ok: true, message: 'Ceník uložen. Nové ceny a sazby se použijí u nabídek (už vystavené se nemění).' };
   } catch (err) {
     return fail(err);

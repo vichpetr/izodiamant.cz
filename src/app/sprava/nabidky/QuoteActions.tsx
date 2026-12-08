@@ -1,52 +1,39 @@
 'use client';
 
-// Změna stavu (přijato / odmítnuto …) a smazání nabídky.
-
-import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
 import { useToastAction, type Action } from './useToastAction';
+import { useConfirmSubmit } from '../useConfirmSubmit';
 
 export default function QuoteActions({
   id,
-  status,
-  setStatusAction,
   deleteAction,
 }: {
   id: number;
-  status: QuoteStatus;
-  setStatusAction: Action;
   deleteAction: Action;
 }) {
-  const [statusFormAction, changing] = useToastAction(setStatusAction);
   const [deleteFormAction, deleting] = useToastAction(deleteAction);
+  const { confirmSubmit, dialog } = useConfirmSubmit();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <form action={statusFormAction}>
-        <input type="hidden" name="id" value={id} />
-        <select
-          name="status"
-          defaultValue={status}
-          disabled={changing}
-          onChange={(e) => e.currentTarget.form?.requestSubmit()}
-          aria-label="Stav nabídky"
-          className="border-2 border-neutral-light rounded-xl px-3 py-2 text-xs font-black uppercase tracking-widest outline-none focus:border-primary bg-white"
+      {dialog}
+      <details className="relative">
+        <summary aria-label="Další možnosti nabídky" className="list-none cursor-pointer rounded-lg px-3 py-2 text-xl font-bold hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">⋯</summary>
+        <form
+          className="absolute right-0 z-10 mt-1 min-w-32 rounded-xl border border-neutral-dark/10 bg-white p-2 shadow-lg"
+          action={deleteFormAction}
+          onSubmit={confirmSubmit({
+            title: 'Smazat nabídku',
+            message: 'Smaže se nabídka včetně PDF a nahraných plánků. Nejde to vrátit.',
+            confirmLabel: 'Smazat',
+            danger: true,
+          })}
         >
-          {(Object.keys(QUOTE_STATUSES) as QuoteStatus[]).map((s) => (
-            <option key={s} value={s}>{QUOTE_STATUSES[s]}</option>
-          ))}
-        </select>
-      </form>
-      <form
-        action={deleteFormAction}
-        onSubmit={(e) => {
-          if (!confirm('Smazat nabídku včetně PDF a nahraných plánků? Nelze vrátit.')) e.preventDefault();
-        }}
-      >
-        <input type="hidden" name="id" value={id} />
-        <button type="submit" disabled={deleting} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-50">
-          {deleting ? 'Mažu…' : 'Smazat'}
-        </button>
-      </form>
+          <input type="hidden" name="id" value={id} />
+          <button type="submit" disabled={deleting} className="w-full text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
+            {deleting ? 'Mažu…' : 'Smazat'}
+          </button>
+        </form>
+      </details>
     </div>
   );
 }

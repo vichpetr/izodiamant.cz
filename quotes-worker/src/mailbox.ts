@@ -61,6 +61,7 @@ export interface OutgoingMail {
   html?: string;
   replyTo?: string | null;
   inReplyTo?: string | null;
+  references?: string | null;
   /** PDF nabídky, případně vyplněný výkaz výměr. */
   attachments?: { filename: string; data: ArrayBuffer; mimeType: string }[];
   /** Upozornění na poptávku z webu – čtení schránky ho přeskočí (WEB_FORM_HEADER). */
@@ -75,7 +76,7 @@ function mailOptions(env: Env, mail: OutgoingMail, messageId: string): EmailOpti
   if (mail.webForm) headers[WEB_FORM_HEADER] = '1';
   if (mail.inReplyTo) {
     headers['In-Reply-To'] = mail.inReplyTo;
-    headers.References = mail.inReplyTo;
+    headers.References = mail.references || mail.inReplyTo;
   }
   return {
     from: { name: env.MAILBOX_SENDER_NAME, email: env.MAILBOX_USER.trim() },
@@ -167,7 +168,7 @@ export async function sendMail(env: Env, mail: OutgoingMail): Promise<{ messageI
  */
 export async function sendTransactional(
   env: Env,
-  mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean; inReplyTo?: string | null },
+  mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean; inReplyTo?: string | null; references?: string | null },
 ): Promise<{ messageId: string }> {
   const messageId = newMessageId(env);
   const options = redirectForTesting(env, mailOptions(env, { ...mail, text: htmlToText(mail.html) }, messageId));

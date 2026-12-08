@@ -47,18 +47,82 @@ interface Rating {
 
 // ─── Fronta ──────────────────────────────────────────────────────────────────
 
-/** Zapíše k souboru značku, že se pracuje – UI podle ní ukáže průběh. */
-export async function markPending(env: Env, fileId: number): Promise<void> {
-  await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ?')
-    .bind(JSON.stringify({ pending: true, startedAt: nowIso() }), fileId)
-    .run();
+interface PendingMark {
+  pending: true;
+  startedAt: string;
+  request: string;
+  /** Hodnota `analysis` před značkou – vrací se, když úloha do fronty nedojde. */
+  previous: string | null;
 }
+
+function pendingMark(previous: string | null): string {
+  const mark: PendingMark = { pending: true, startedAt: nowIso(), request: crypto.randomUUID(), previous };
+  return JSON.stringify(mark);
+}
+
+function readMark(analysis: string | null): PendingMark | null {
+  if (!analysis) return null;
+  try {
+    const parsed = JSON.parse(analysis);
+    return parsed?.pending === true && typeof parsed.request === 'string' ? (parsed as PendingMark) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function currentAnalysis(env: Env, fileId: number): Promise<string | null | undefined> {
+  const row = await env.DB.prepare('SELECT analysis FROM quote_files WHERE id = ?').bind(fileId).first<{ analysis: string | null }>();
+  return row ? row.analysis : undefined;
+}
+
+/** Změní `analysis` jen tehdy, když má pořád hodnotu `expected` (porovnej a zapiš). */
+async function swapAnalysis(env: Env, fileId: number, expected: string | null, next: string | null): Promise<boolean> {
+  const res = await env.DB.prepare('UPDATE quote_files SET analysis = ? WHERE id = ? AND analysis IS ?').bind(next, fileId, expected).run();
+  return (res.meta?.changes ?? 0) > 0;
+}
+
+const SWAP_ATTEMPTS = 5;
 
 /** Zařadí zpracování přílohy do fronty. `force` = přečíst i nerelevantní (ruční požadavek). */
 export async function queueAttachment(env: Env, fileId: number, hint: string | null, force: boolean): Promise<void> {
-  await markPending(env, fileId);
+  let mark: string | null = null;
+  for (let i = 0; i < SWAP_ATTEMPTS && mark === null; i++) {
+    const previous = await currentAnalysis(env, fileId);
+    if (previous === undefined) return;
+    const candidate = pendingMark(previous);
+    if (await swapAnalysis(env, fileId, previous, candidate)) mark = candidate;
+  }
+  if (mark === null) throw new Error('Přílohu teď zpracovává jiný požadavek, zkuste to znovu.');
   const job: Job = { type: 'attachment', fileId, hint, force };
-  await env.JOBS.send(job);
+  try {
+    await env.JOBS.send(job);
+  } catch (err) {
+    await releaseMark(env, fileId, mark);
+    throw err;
+  }
+}
+
+/** Hodnota `analysis` bez značky požadavku `request`, kdekoli v řetězu překrývajících se značek. */
+function withoutMark(analysis: string | null, request: string): { found: boolean; value: string | null } {
+  const mark = readMark(analysis);
+  if (!mark) return { found: false, value: analysis };
+  if (mark.request === request) return { found: true, value: mark.previous };
+  const below = withoutMark(mark.previous, request);
+  return below.found ? { found: true, value: JSON.stringify({ ...mark, previous: below.value }) } : below;
+}
+
+/**
+ * Úloha do fronty nedošla: značka zmizí a zbytek řetězu převezme hodnotu, kterou přepsala. Pozdější
+ * značka tak při svém návratu neobnoví „zpracovává se“ bez úlohy. Rozbor dokončený mezitím zůstane.
+ */
+async function releaseMark(env: Env, fileId: number, mark: string): Promise<void> {
+  const request = readMark(mark)!.request;
+  for (let i = 0; i < SWAP_ATTEMPTS; i++) {
+    const current = await currentAnalysis(env, fileId);
+    if (current === undefined) return;
+    const next = withoutMark(current, request);
+    if (!next.found || (await swapAnalysis(env, fileId, current, next.value))) return;
+  }
 }
 
 export async function runAttachmentJob(env: Env, job: Extract<Job, { type: 'attachment' | 'plan' }>): Promise<void> {
@@ -149,6 +213,9 @@ async function rateAttachment(env: Env, file: QuoteFile, data: ArrayBuffer): Pro
   return { relevance, docKind, reason: str(raw.reason, 160) ?? '' };
 }
 
+/** Nabídky založené AI (z e-mailu nebo konverzace zakázky); ruční nabídky si obsluha vyplňuje sama. */
+const AI_SOURCES: readonly string[] = ['email', 'zakazka'];
+
 // ─── 3. Převzetí údajů do nabídky ────────────────────────────────────────────
 
 type Dims = Pick<PlanAnalysis, 'lengthM' | 'thicknessCm' | 'areaM2' | 'material' | 'confidence'>;
@@ -156,7 +223,7 @@ type Dims = Pick<PlanAnalysis, 'lengthM' | 'thicknessCm' | 'areaM2' | 'material'
 /** Rozměry z přílohy do PRÁZDNÝCH polí nabídky z e-mailu. Ruční údaje se nepřepisují. */
 async function autoApply(env: Env, quoteId: number, a: PlanAnalysis | VykazAnalysis, filename: string): Promise<void> {
   const quote = await getQuote(env, quoteId);
-  if (!quote || quote.source !== 'email' || quote.pdf_key) return;
+  if (!quote || !AI_SOURCES.includes(quote.source) || quote.pdf_key) return;
   const dims: Dims = a;
   if (dims.confidence === 'nizka') return; // nejistý návrh jen ukážeme, nepropisujeme
 
@@ -250,7 +317,7 @@ export function parseSources(raw: string | null): Record<string, string> {
  */
 export async function maybeAutoGenerate(env: Env, quoteId: number): Promise<void> {
   const quote = await getQuote(env, quoteId);
-  if (!quote || quote.source !== 'email' || !['ceka_na_udaje', 'koncept'].includes(quote.status) || quote.pdf_key) return;
+  if (!quote || !AI_SOURCES.includes(quote.source) || !['ceka_na_udaje', 'koncept'].includes(quote.status) || quote.pdf_key) return;
   const pending = await env.DB.prepare(`SELECT COUNT(*) AS n FROM quote_files WHERE quote_id = ? AND analysis LIKE '%"pending":true%'`)
     .bind(quoteId)
     .first<{ n: number }>();
