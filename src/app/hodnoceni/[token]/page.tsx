@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getDB } from '@/lib/db';
 import { reviewJob } from '@/lib/quotes/reviewLink';
+import { REVIEW_SITES } from '@/lib/quotes/reviews';
 import { pageMetadata } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -28,10 +29,21 @@ export default async function ReviewPage({ params }: Props) {
       <div className="mx-auto max-w-xl rounded-3xl bg-white p-6 shadow-sm sm:p-10">
         <h1 className="text-3xl font-black">Podělte se o svou zkušenost</h1>
         <p className="mt-4 leading-relaxed">Děkujeme za důvěru. Vaše hodnocení pomůže dalším lidem při výběru firmy pro sanaci zdiva. Vyberte si, kde ho chcete napsat.</p>
-        <nav aria-label="Napsat hodnocení" className="mt-8 flex flex-col gap-3">
-          <a href={`${path}/google`} rel="nofollow noreferrer" className="rounded-xl bg-neutral-dark px-5 py-4 text-center font-bold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Napsat hodnocení na Google</a>
-          <a href={`${path}/firmy`} rel="nofollow noreferrer" className="rounded-xl border border-neutral-dark/20 px-5 py-4 text-center font-bold hover:bg-neutral-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Hodnotit na Mapy.com</a>
-          <a href={`${path}/facebook`} rel="nofollow noreferrer" className="rounded-xl border border-neutral-dark/20 px-5 py-4 text-center font-bold hover:bg-neutral-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Doporučit na Facebooku</a>
+        <nav aria-label="Napsat hodnocení" className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {REVIEW_SITES.map((site) => (
+            <a
+              key={site.key}
+              href={`${path}/${site.key}`}
+              rel="nofollow noreferrer"
+              className="group flex flex-col items-center rounded-2xl border border-neutral-dark/10 px-3 pb-4 pt-5 text-center hover:border-neutral-dark/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/images/email/${site.logo}`} width={136} height={48} alt="" className="h-12 w-[136px] object-contain" />
+              <span className="mt-3 rounded-[10px] bg-neutral-dark px-6 py-2.5 text-[13px] font-bold uppercase tracking-wider text-primary group-hover:opacity-90">
+                Hodnotit<span className="sr-only"> na {site.label}</span>
+              </span>
+            </a>
+          ))}
         </nav>
         <h2 className="mt-8 text-lg font-bold">Co můžete v hodnocení zmínit?</h2>
         <ul className="mt-3 list-disc space-y-2 pl-5">
