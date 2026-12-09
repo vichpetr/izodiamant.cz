@@ -7,12 +7,7 @@ export interface UiFlagDef {
   description: string;
 }
 
-export const UI_FLAGS = {
-  novaSprava: {
-    label: 'Nová správa zakázek',
-    description: 'Denní práce na záložce Zakázky, ceník a statistiky na vlastních záložkách. Vypnuto = původní rozložení s Nabídkami.',
-  },
-} satisfies Record<string, UiFlagDef>;
+export const UI_FLAGS: Record<string, UiFlagDef> = {};
 
 export type UiFlag = keyof typeof UI_FLAGS & string;
 export type UiFlags = Record<string, boolean>;
@@ -45,7 +40,7 @@ export function parseUiFlags(value: string | null | undefined, known: string[] =
       for (const name of known) flags[name] = (parsed as Record<string, unknown>)[name] === true;
     }
   } catch {
-    // Poškozená hodnota = všechno vypnuté, správa se načte v původním vzhledu.
+    // Poškozená hodnota ponechá přepínače vypnuté.
   }
   return flags;
 }

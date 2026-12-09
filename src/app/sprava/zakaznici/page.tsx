@@ -8,7 +8,6 @@ import DuplicatesPanel from '../DuplicatesPanel';
 import SpravaNav from '../SpravaNav';
 import AddCustomerModal from '../AddCustomerModal';
 import CustomerTable from '../CustomerTable';
-import { uiFlag } from '../uiFlag';
 
 export const metadata: Metadata = {
   title: 'Správa zákazníků',
@@ -23,7 +22,6 @@ export default async function SpravaPage() {
   const customers = await listCustomers();
   const db = getDB();
   const duplicates = db ? await findDuplicateGroups(db as unknown as MergeDb).catch(() => []) : [];
-  const nova = await uiFlag(session.user.email, 'novaSprava');
 
   return (
     <main className="min-h-screen bg-neutral-light">
@@ -45,11 +43,9 @@ export default async function SpravaPage() {
         <DuplicatesPanel groups={duplicates} mergeAction={mergeCustomersAction} />
 
         <CustomerTable
-          novaSprava={nova}
           customers={customers}
           deleteCustomerAction={deleteCustomerAction}
           updateRealizedAtAction={updateRealizedAtAction}
-          todayHref={nova ? '/sprava/zakazky' : '/sprava/nabidky'}
         />
       </div>
     </main>

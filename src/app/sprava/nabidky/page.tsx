@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable } from '@/lib/db';
-import { getPricing, getQuoteBundle, listCustomerOptions, listQuotes } from '@/lib/quotesDb';
+import { getPricing, getQuoteBundle, listQuotes } from '@/lib/quotesDb';
 import { getWorkerStatus } from '@/lib/quotesWorker';
 import { computeTotals, fingerprintHash, formatArea, formatCzk, formatNumber } from '@/lib/quotes/calc';
 import {
@@ -23,11 +23,7 @@ import { regionName } from '@/lib/quotes/pricing';
 import { listReplies } from '@/lib/quotes/replies';
 import { REALIZED_STAGES } from '@/lib/quotes/pipeline';
 import SpravaNav from '../SpravaNav';
-import { uiFlag } from '../uiFlag';
-import DailyWork from './DailyWork';
-import NewQuoteModal from './NewQuoteModal';
 import {
-  createQuoteAction,
   deleteQuoteAction,
   acceptJobAction,
   changeStageAction,
@@ -63,19 +59,17 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Seznam a detail nabídky (?id=…&krok=1|2|3). S přepínačem novaSprava je seznam jen archiv a denní
-// práce je na /sprava/zakazky; bez něj je tu jako dřív i panel Dnes udělat a doručené e-maily.
 export default async function NabidkyPage({ searchParams }: { searchParams: Promise<{ id?: string; krok?: string; nastaveni?: string }> }) {
   const session = await safeAuth();
   if (!session?.user || !isAllowed(session.user.email)) redirect('/sprava/prihlaseni');
 
   const { id, krok, nastaveni } = await searchParams;
   if (nastaveni) redirect('/sprava/cenik');
-  const [status, nova] = await Promise.all([getWorkerStatus(), uiFlag(session.user.email, 'novaSprava')]);
+  const status = await getWorkerStatus();
 
   return (
     <main className="min-h-screen bg-neutral-light">
-      <SpravaNav active={nova ? '/sprava/zakazky' : '/sprava/nabidky'} email={session.user.email} />
+      <SpravaNav active="/sprava/zakazky" email={session.user.email} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
         {!isDbAvailable() && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-900">
@@ -83,11 +77,9 @@ export default async function NabidkyPage({ searchParams }: { searchParams: Prom
           </div>
         )}
         {id ? (
-          <QuoteDetail id={Number(id)} step={Number(krok)} status={status} nova={nova} />
-        ) : nova ? (
-          <QuoteList />
+          <QuoteDetail id={Number(id)} step={Number(krok)} status={status} />
         ) : (
-          <QuoteListWithDailyWork status={status} />
+          <QuoteList />
         )}
       </div>
     </main>
@@ -109,29 +101,7 @@ async function QuoteList() {
   );
 }
 
-async function QuoteListWithDailyWork({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
-  const [quotes, customers] = await Promise.all([listQuotes(), listCustomerOptions()]);
-  return (
-    <>
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Cenové nabídky</h1>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/sprava/cenik"
-            className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark/70 hover:text-neutral-dark"
-          >
-            Ceník a doprava
-          </Link>
-          <NewQuoteModal customers={customers} action={createQuoteAction} />
-        </div>
-      </div>
-      <DailyWork status={status} />
-      <QuotesTable quotes={quotes} />
-    </>
-  );
-}
-
-async function QuoteDetail({ id, step, status, nova }: { id: number; step: number; status: Awaited<ReturnType<typeof getWorkerStatus>>; nova: boolean }) {
+async function QuoteDetail({ id, step, status }: { id: number; step: number; status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
   const [bundle, pricing] = await Promise.all([Number.isInteger(id) ? getQuoteBundle(id) : null, getPricing()]);
   if (!bundle) {
     return (
@@ -229,7 +199,6 @@ async function QuoteDetail({ id, step, status, nova }: { id: number; step: numbe
       {quote.job_id && REALIZED_STAGES.some((stage) => stage === job?.stage) && <ReviewLinkCard jobId={quote.job_id} />}
 
       <QuoteWizard
-        novaSprava={nova}
         initialStep={initialStep}
         top={
           quote.job_id && (
@@ -259,7 +228,7 @@ async function QuoteDetail({ id, step, status, nova }: { id: number; step: numbe
             )}
           </>
         }
-        step2={<QuoteEditor novaSprava={nova} key={quote.id} quote={quote} items={items} files={files} pricing={pricing} saveAction={saveQuoteAction} />}
+        step2={<QuoteEditor key={quote.id} quote={quote} items={items} files={files} pricing={pricing} saveAction={saveQuoteAction} />}
         step3={
           <div className="grid lg:grid-cols-3 gap-6 items-start">
             <div className="lg:col-span-2 space-y-6">

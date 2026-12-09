@@ -73,7 +73,7 @@ function loadComponent(path, modules, globals = {}) {
 }
 
 for (const mobile of [true, false]) {
-  test(`vstup do nové správy: ${mobile ? 'mobil → Dnes' : 'desktop → Zakázky'}, bez JS odkazy na obojí`, () => {
+  test(`vstup do správy: ${mobile ? 'mobil → Dnes' : 'desktop → Zakázky'}, bez JS odkazy na obojí`, () => {
     let effect;
     let destination;
     const Landing = loadComponent('src/app/sprava/SpravaLanding.tsx', {
@@ -93,22 +93,16 @@ for (const mobile of [true, false]) {
   });
 }
 
-test('původní správa stále přesměruje na zákazníky, nová vykreslí klientský rozcestník', async () => {
-  for (const nova of [false, true]) {
-    const redirected = new Error('redirect');
-    let destination;
-    const Page = loadComponent('src/app/sprava/page.tsx', {
-      'next/navigation': { redirect: (url) => { destination = url; throw redirected; } },
-      './uiFlag': { uiFlag: async () => nova },
-      './zakazky/auth': { requireAdmin: async () => 'admin@example.cz' },
-      './SpravaLanding': () => react.createElement('div', null, 'Rozcestník'),
-    });
-    if (nova) {
-      assert.match(renderToStaticMarkup(await Page()), /Rozcestník/);
-      assert.equal(destination, undefined);
-    } else {
-      await assert.rejects(Page(), (error) => error === redirected);
-      assert.equal(destination, '/sprava/zakaznici');
-    }
-  }
+test('vstup do správy vyžaduje přihlášení a vykreslí klientský rozcestník', async () => {
+  let authenticated = false;
+  const Page = loadComponent('src/app/sprava/page.tsx', {
+    './zakazky/auth': { requireAdmin: async (allowMissingDb) => {
+      assert.equal(allowMissingDb, true);
+      authenticated = true;
+      return 'admin@example.cz';
+    } },
+    './SpravaLanding': () => react.createElement('div', null, 'Rozcestník'),
+  });
+  assert.match(renderToStaticMarkup(await Page()), /Rozcestník/);
+  assert.equal(authenticated, true);
 });

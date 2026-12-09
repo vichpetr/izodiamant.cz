@@ -96,7 +96,6 @@ export default function QuoteEditor({
   files,
   pricing,
   saveAction,
-  novaSprava = false,
 }: {
   quote: Quote;
   items: QuoteItem[];
@@ -105,7 +104,6 @@ export default function QuoteEditor({
   /** Přílohy s rozborem z kroku 1 – vpravo jako „Návrhy z podkladů“. */
   files: QuoteFile[];
   saveAction: Action;
-  novaSprava?: boolean;
 }) {
   const wizard = useWizard();
   const [f, setF] = useState({
@@ -391,7 +389,7 @@ export default function QuoteEditor({
 
   const [openSection, setOpenSection] = useState<SectionId | null>(null);
   const [invalidField, setInvalidField] = useState<{ section: SectionId; message: string } | null>(null);
-  const saveError = failedHere ? autoState?.message : novaSprava && generateError?.snapshot === snapshot ? generateError.message : null;
+  const saveError = failedHere ? autoState?.message : generateError?.snapshot === snapshot ? generateError.message : null;
   const sectionErrors: Partial<Record<SectionId, string>> = {};
   if (triedGenerate) {
     for (const message of missing) {
@@ -407,22 +405,22 @@ export default function QuoteEditor({
   const firstErrorSection = (invalidField?.section ?? serverSection ?? Object.keys(sectionErrors)[0]) as SectionId | undefined;
   const firstError = firstErrorSection ? sectionErrors[firstErrorSection] : null;
   useEffect(() => {
-    if (novaSprava && firstErrorSection) setOpenSection(firstErrorSection);
-  }, [novaSprava, firstErrorSection, firstError]);
+    if (firstErrorSection) setOpenSection(firstErrorSection);
+  }, [firstErrorSection, firstError]);
 
   const sectionProps = (id: SectionId, title: string, summary: string) => ({
-    id, title, summary, mobile: novaSprava, open: openSection === id,
+    id, title, summary, open: openSection === id,
     onToggle: () => setOpenSection((current) => current === id ? null : id),
     error: sectionErrors[id],
   });
-  const desktopHeading = novaSprava ? 'max-sm:hidden' : '';
+  const desktopHeading = 'max-sm:hidden';
   const src = (key: string) => sources[key];
 
   const noVat = 'Nejsme plátci DPH – ceny jsou konečné.';
   return (
-    <div className={`space-y-4 ${novaSprava ? styles.editor : ''}`} data-hide-bottom-nav={novaSprava && (!wizard || wizard.step === 2) ? '' : undefined}>
+    <div className={`space-y-4 ${styles.editor}`} data-hide-bottom-nav={!wizard || wizard.step === 2 ? '' : undefined}>
       {/* Souhrn ceny a uložení v kompaktním pruhu nahoře – zůstává vidět při posouvání. */}
-      <div className={`sticky top-2 z-30 rounded-2xl border border-neutral-dark/5 bg-white/95 backdrop-blur px-4 py-2.5 shadow-sm ${novaSprava ? styles.summaryBar : ''}`}>
+      <div className={`sticky top-2 z-30 rounded-2xl border border-neutral-dark/5 bg-white/95 backdrop-blur px-4 py-2.5 shadow-sm ${styles.summaryBar}`}>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm flex-1 min-w-0 ${desktopHeading}`} title={noVat}>
             {parsedItems.length === 0 ? (
@@ -497,10 +495,10 @@ export default function QuoteEditor({
             id="quote-form"
             ref={formRef}
             onSubmit={submitWithoutReset((fd) => {
-              if (novaSprava && fd.get('intent') === 'save') autoAction(fd);
+              if (fd.get('intent') === 'save') autoAction(fd);
               else formAction(fd);
             })}
-            onInvalidCapture={novaSprava ? (e) => {
+            onInvalidCapture={(e) => {
               if (window.matchMedia('(min-width: 640px)').matches) return;
               e.preventDefault();
               const field = e.target as HTMLInputElement;
@@ -509,9 +507,9 @@ export default function QuoteEditor({
               setInvalidField({ section, message: field.validationMessage });
               setOpenSection(section);
               requestAnimationFrame(() => { field.focus(); field.scrollIntoView({ block: 'center' }); });
-            } : undefined}
-            onChangeCapture={novaSprava ? () => setInvalidField(null) : undefined}
-            className={novaSprava ? 'space-y-3 sm:space-y-6' : 'space-y-6'}
+            }}
+            onChangeCapture={() => setInvalidField(null)}
+            className="space-y-3 sm:space-y-6"
           >
             <input type="hidden" name="id" value={quote.id} />
             <input type="hidden" name="__snapshot" value={snapshot} />
@@ -625,7 +623,7 @@ export default function QuoteEditor({
               </p>
             </EditorSection>
 
-            <section className={`${cardCls} ${novaSprava ? styles.technologyGroup : ''}`}>
+            <section className={`${cardCls} ${styles.technologyGroup}`}>
               <EditorSection {...sectionProps('technology', 'Technologie a ceny', totals.lines.map((line) => `${technologyLabel(line.technology)} · ${formatArea(line.area_m2)}`).join(' / ') || 'Přidejte technologii')} className="contents">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
@@ -657,7 +655,7 @@ export default function QuoteEditor({
                   return (
                     <div
                       key={item.key}
-                      className={`grid grid-cols-12 gap-3 items-end rounded-2xl p-3 ${novaSprava ? styles.item : ''} ${duplicates.includes(item.technology) ? 'bg-red-50 ring-2 ring-red-200' : 'bg-neutral-light/60'}`}
+                      className={`grid grid-cols-12 gap-3 items-end rounded-2xl p-3 ${styles.item} ${duplicates.includes(item.technology) ? 'bg-red-50 ring-2 ring-red-200' : 'bg-neutral-light/60'}`}
                     >
                       <Field label="Technologie" className="col-span-12 sm:col-span-3">
                         <select
@@ -775,7 +773,7 @@ export default function QuoteEditor({
                         aria-pressed={Boolean(calc) === auto}
                         className={`px-3 py-1.5 ${Boolean(calc) === auto ? 'bg-neutral-dark text-white' : 'text-neutral-dark/50'}`}
                       >
-                        {novaSprava ? <><span className="sm:hidden">{auto ? 'Podle km' : 'Pevná částka'}</span><span className="hidden sm:inline">{auto ? 'Spočítat' : 'Zadat ručně'}</span></> : auto ? 'Spočítat' : 'Zadat ručně'}
+                        <span className="sm:hidden">{auto ? 'Podle km' : 'Pevná částka'}</span><span className="hidden sm:inline">{auto ? 'Spočítat' : 'Zadat ručně'}</span>
                       </button>
                     ))}
                   </div>
@@ -785,7 +783,7 @@ export default function QuoteEditor({
                     <div className="grid sm:grid-cols-3 gap-4">
                       <Field label="Vzdálenost – jedna cesta (km)">
                         <input name="distance_km" inputMode="decimal" value={f.distance_km} onChange={set('distance_km')} aria-invalid={Boolean(distanceError)} className={inputCls} />
-                        {distanceError && <span className="mt-1 block text-[11px] text-red-800">{novaSprava ? <><span className="sm:hidden">Vzdálenost musí být 0–3000 km. Pro ruční dopravu zvolte „Pevná částka“.</span><span className="hidden sm:inline">{distanceError}</span></> : distanceError}</span>}
+                        {distanceError && <span className="mt-1 block text-[11px] text-red-800"><span className="sm:hidden">Vzdálenost musí být 0–3000 km. Pro ruční dopravu zvolte „Pevná částka“.</span><span className="hidden sm:inline">{distanceError}</span></span>}
                       </Field>
                       <p className="sm:col-span-2 self-end pb-2 text-xs text-neutral-dark/50">
                         {calc.nightRate > 0 ? `Spí se na místě (ubytování ${formatCzk(calc.nightRate)}/noc).` : 'Denně se dojíždí (bez ubytování).'} Předvyplněno z ceníku ({f.region ? regionName(f.region) : DEFAULT_REGION_LABEL.toLowerCase()}) – vzdálenost upravte podle skutečné
@@ -902,21 +900,19 @@ export default function QuoteEditor({
           </aside>
         )}
       </div>
-      {novaSprava && (
-        <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-neutral-dark/10 bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
-          <div className="min-w-0 flex-1" title={noVat}>
-            <p className="text-xs text-neutral-dark/70">{mode === 'varianty' ? 'Varianty včetně dopravy' : 'Celkem · konečná cena'}</p>
-            {mode === 'varianty' ? totals.lines.map((line, i) => (
-              <p key={i} className="text-xs text-neutral-dark">{technologyLabel(line.technology)} <strong className="whitespace-nowrap">{formatCzk(totals.variantTotals[i])}</strong></p>
-            )) : <p className="text-xl font-black text-neutral-dark">{formatCzk(totals.total)}</p>}
-          </div>
-          <div className="flex shrink-0 flex-col items-center gap-1">
-            <SaveStatus saving={autoSaving} dirty={dirty} state={autoState} failedHere={failedHere} />
-            <button type="submit" form="quote-form" name="intent" value="save" disabled={autoSaving || pending}
-              className="btn-primary min-h-[44px] px-5 py-3 text-xs uppercase tracking-widest disabled:opacity-60">Uložit</button>
-          </div>
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-neutral-dark/10 bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
+        <div className="min-w-0 flex-1" title={noVat}>
+          <p className="text-xs text-neutral-dark/70">{mode === 'varianty' ? 'Varianty včetně dopravy' : 'Celkem · konečná cena'}</p>
+          {mode === 'varianty' ? totals.lines.map((line, i) => (
+            <p key={i} className="text-xs text-neutral-dark">{technologyLabel(line.technology)} <strong className="whitespace-nowrap">{formatCzk(totals.variantTotals[i])}</strong></p>
+          )) : <p className="text-xl font-black text-neutral-dark">{formatCzk(totals.total)}</p>}
         </div>
-      )}
+        <div className="flex shrink-0 flex-col items-center gap-1">
+          <SaveStatus saving={autoSaving} dirty={dirty} state={autoState} failedHere={failedHere} />
+          <button type="submit" form="quote-form" name="intent" value="save" disabled={autoSaving || pending}
+            className="btn-primary min-h-[44px] px-5 py-3 text-xs uppercase tracking-widest disabled:opacity-60">Uložit</button>
+        </div>
+      </div>
     </div>
   );
 }
