@@ -7,7 +7,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
-import { addCustomer, getCustomer, getDB } from '@/lib/db';
+import { addCustomer, getDB } from '@/lib/db';
 import {
   createQuote,
   deleteQuote,
@@ -33,6 +33,8 @@ import {
 } from '@/lib/quotes/model';
 import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
+import { contactMode, quoteContactValues } from '@/lib/quotes/contactSuggest';
+import { markCustomersDistinct } from '@/lib/quotes/merge';
 import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
 import { assignInboxMessage } from '@/lib/quotes/matching';
 import { isMissingMailAttachments, pendingMailFiles } from '@/lib/quotes/replies';
@@ -85,36 +87,40 @@ export async function createQuoteAction(_prev: ActionState, formData: FormData):
   let id: number;
   try {
     const admin = await requireAdmin();
-    const customerId = Number(formData.get('customer_id')) || null;
-    let name: string | null;
-    let email: string | null;
-    let phone: string | null;
+    const rawCustomerId = text(formData, 'customer_id');
+    const customerId = rawCustomerId ? Number(rawCustomerId) : null;
+    if (customerId !== null && (!Number.isSafeInteger(customerId) || customerId <= 0)) throw new Error('Neplatné id kontaktu.');
+    const mode = text(formData, 'contact_mode') ?? 'link';
+    if (!['link', 'separate'].includes(mode) || (mode === 'separate' && !customerId)) throw new Error('Neplatná volba kontaktu.');
+    const db = getDB();
+    const customer = customerId && db
+      ? await db.prepare('SELECT id, name, email, phone FROM customers WHERE id = ? AND merged_into_id IS NULL').bind(customerId).first<{ id: number; name: string; email: string | null; phone: string | null }>()
+      : null;
+    if (customerId && !customer) throw new Error('Zákazník nenalezen.');
+    const { name, email, phone } = quoteContactValues({
+      name: text(formData, 'client_name', 120) ?? '',
+      email: text(formData, 'client_email', 120) ?? '',
+      phone: text(formData, 'client_phone', 40) ?? '',
+    }, customer);
+    if (!name) throw new Error('Vyplňte jméno klienta nebo vyberte zákazníka.');
+    if (email && !isValidEmail(email)) throw new Error('E-mail nemá platný formát.');
     let linkedCustomer = customerId;
-
-    if (customerId) {
-      const customer = await getCustomer(customerId);
-      if (!customer) return { ok: false, message: 'Zákazník nenalezen.' };
-      ({ name, email, phone } = customer);
-    } else {
-      name = text(formData, 'client_name', 120);
-      email = text(formData, 'client_email', 120);
-      phone = text(formData, 'client_phone', 40);
-      if (!name) return { ok: false, message: 'Vyplňte jméno klienta nebo vyberte zákazníka.' };
-      if (email && !isValidEmail(email)) return { ok: false, message: 'E-mail nemá platný formát.' };
-      // Nový klient rovnou i do evidence zákazníků, ať je nabídka svázaná s CRM.
-      if (formData.get('add_to_crm') === 'on') {
-        linkedCustomer = (await addCustomer({ name, email, phone, project: 'Cenová nabídka', createdBy: admin })).id;
-      }
+    if (customer && mode === 'separate') {
+      if (contactMode({ name, email, phone }, customer) !== 'separate') throw new Error('Samostatný kontakt musí mít jiné jméno.');
+      // Bez schématu pro výjimky nezakládáme kontakt, který by se znovu navrhoval ke sloučení.
+      await db!.prepare('SELECT a_id FROM customer_distinct_pairs LIMIT 1').all();
+      linkedCustomer = (await addCustomer({ name, email, phone, project: 'Cenová nabídka', createdBy: admin, separate: true })).id;
+      await markCustomersDistinct(db!, [customer.id, linkedCustomer], admin);
+    } else if (!customer && formData.get('add_to_crm') === 'on') {
+      linkedCustomer = (await addCustomer({ name, email, phone, project: 'Cenová nabídka', createdBy: admin })).id;
     }
 
     if (!linkedCustomer && (email || phone)) {
-      const db = getDB();
       linkedCustomer = db ? ((await findContact(db, { email, phone }))?.id ?? null) : null;
     }
 
-    id = await createQuote({ customerId: linkedCustomer, clientName: name!, clientEmail: email, clientPhone: phone, createdBy: admin });
+    id = await createQuote({ customerId: linkedCustomer, clientName: name, clientEmail: email || null, clientPhone: phone || null, createdBy: admin });
     // Nabídka mohla převzít přílohy, které u zakázky čekaly; nezařazené ukáže krok 1 s tlačítkem „Přečíst“.
-    const db = getDB();
     if (db) {
       const queued = await queueMailFiles(db, id, null, admin).catch((err) => ({ files: [], failed: [err instanceof Error ? err.message : String(err)] }));
       if (queued.failed.length) console.warn('Přílohy nové nabídky se nepodařilo zařadit ke čtení:', queued.failed[0]);

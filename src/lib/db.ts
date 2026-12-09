@@ -239,10 +239,11 @@ export async function addCustomer(input: {
   jobSize?: string | null;
   realized_at?: string | null;
   createdBy: string;
+  separate?: boolean;
 }): Promise<{ id: number; existing: ContactMatch | null }> {
   const db = getDB();
   if (!db) throw new Error('Databáze není dostupná (chybí binding DB).');
-  const match = await findContact(db, input);
+  const match = input.separate ? null : await findContact(db, input);
   if (match) {
     await mergeIntoCustomer(db, match, input, 'manual');
     return { id: match.id, existing: match };

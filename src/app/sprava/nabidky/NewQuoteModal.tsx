@@ -1,42 +1,157 @@
 'use client';
 
-// „+ Nová nabídka“: vybrat existujícího zákazníka z evidence, nebo zadat nového.
-// Po založení server action přesměruje rovnou do editoru nabídky.
-
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFormStatus } from 'react-dom';
+import {
+  CONTACT_FIELDS, contactConflicts, contactMode, selectContactValues,
+  type ContactChoices, type ContactField, type ContactFields, type SuggestedContact,
+} from '@/lib/quotes/contactSuggest';
 import ActionForm, { type ActionState } from '../ActionForm';
-import { inputCls, labelCls } from './ui';
+import ContactCombobox from './ContactCombobox';
 
-type Customer = { id: number; name: string; email: string | null; phone: string | null };
+const FIELD_LABELS: Record<ContactField, string> = { name: 'Jméno', email: 'E-mail', phone: 'Telefon' };
+type PendingSelection = { contact: SuggestedContact; field?: ContactField; conflicts: ContactField[] };
+type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
-export default function NewQuoteModal({
-  customers,
-  action,
-  mobileFloating = false,
-}: {
-  customers: Customer[];
-  action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
-  mobileFloating?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<'existing' | 'new'>(customers.length ? 'existing' : 'new');
+function CreateQuoteButton({ disabled }: { disabled: boolean }) {
+  const { pending } = useFormStatus();
+  return <button type="submit" disabled={disabled || pending} className="btn-primary min-h-11 px-6 py-3 uppercase tracking-widest disabled:opacity-50">{pending ? 'Zakládám…' : 'Založit'}</button>;
+}
+
+function QuoteDialog({ customers, action, onClose }: { customers: SuggestedContact[]; action: Action; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const conflictHeading = useRef<HTMLHeadingElement>(null);
+  const selectionInput = useRef<HTMLElement | null>(null);
+  const [values, setValues] = useState<ContactFields>({ name: '', email: '', phone: '' });
   const [query, setQuery] = useState('');
+  const [linked, setLinked] = useState<SuggestedContact | null>(null);
+  const [pending, setPending] = useState<PendingSelection | null>(null);
+  const [choices, setChoices] = useState<ContactChoices>({});
+  const [targetId, setTargetId] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+    dialog.current?.showModal();
+    dialog.current?.querySelector<HTMLInputElement>('[role="combobox"]')?.focus();
+  }, []);
+  useEffect(() => {
+    if (pending) conflictHeading.current?.focus();
+    else if (selectionInput.current) {
+      selectionInput.current.focus();
+      selectionInput.current = null;
+    }
+  }, [pending]);
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = q
-      ? customers.filter((c) => [c.name, c.email, c.phone].some((v) => v?.toLowerCase().includes(q)))
-      : customers;
-    return list.slice(0, 50);
-  }, [customers, query]);
+  function select(contact: SuggestedContact, field?: ContactField) {
+    const conflicts = contactConflicts(values, contact, field);
+    selectionInput.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (conflicts.length || (linked && linked.id !== contact.id)) {
+      setChoices({});
+      setTargetId(contact.id);
+      setPending({ contact, field, conflicts });
+      return;
+    }
+    setValues(selectContactValues(values, contact, field));
+    setLinked(contact);
+    setQuery('');
+  }
 
+  function cancelSelection() {
+    if (pending?.field) setValues((current) => ({ ...current, [pending.field!]: '' }));
+    setQuery('');
+    setLinked(null);
+    setPending(null);
+  }
+
+  const preview = pending ? selectContactValues(values, pending.contact, pending.field, choices) : values;
+  const target = pending ? (linked?.id === targetId ? linked : pending.contact) : linked;
+  const mode = target ? contactMode(preview, target) : 'link';
+  const explanation = target && (mode === 'separate'
+    ? `Založí se nový samostatný kontakt ${preview.name} se stejným e-mailem/telefonem.`
+    : `Nabídka se připojí ke kontaktu ${target.name}.`);
+
+  return (
+    <dialog ref={dialog} aria-labelledby="new-quote-title"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-3xl bg-white p-5 text-neutral-dark shadow-2xl backdrop:bg-black/50 sm:p-8"
+      onCancel={(event) => { event.preventDefault(); if (pending) cancelSelection(); else onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose(); } }}>
+      <div className="mb-5 flex items-center justify-between gap-2">
+        <h2 id="new-quote-title" className="text-lg font-black uppercase italic">Nová cenová nabídka</h2>
+        <button type="button" onClick={onClose} aria-label="Zavřít" className="flex min-h-11 min-w-11 items-center justify-center rounded-xl hover:bg-neutral-light">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+        </button>
+      </div>
+      <ActionForm action={action} className="flex flex-col gap-4">
+        <fieldset disabled={!!pending} className="min-w-0 space-y-4">
+          <ContactCombobox label="Najít klienta v evidenci" value={query} onChange={setQuery} onSelect={(contact) => select(contact)}
+            customers={customers} placeholder="Začněte psát jméno, e-mail nebo telefon…" />
+          <p className="text-sm text-neutral-dark/70">Nebo vyplňte nového klienta níže.</p>
+          {linked && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-primary/10 px-3 text-sm">
+              <span className="min-w-0 break-words py-2">Propojeno s kontaktem: <strong>{linked.name}</strong></span>
+              <button type="button" onClick={() => setLinked(null)} className="min-h-11 font-bold underline underline-offset-4">Zrušit propojení</button>
+            </div>
+          )}
+          {CONTACT_FIELDS.map((field) => (
+            <ContactCombobox key={field} field={field} label={field === 'name' ? 'Klient (jméno / firma / SVJ) *' : FIELD_LABELS[field]}
+              value={values[field]} onChange={(value) => setValues((current) => ({ ...current, [field]: value }))}
+              onSelect={(contact) => select(contact, field)} customers={customers} required={field === 'name'} />
+          ))}
+          <input type="hidden" name="customer_id" value={linked?.id ?? ''} />
+          <input type="hidden" name="contact_mode" value={linked ? contactMode(values, linked) : 'link'} />
+          {!linked && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-neutral-dark/80">
+              <input type="checkbox" name="add_to_crm" defaultChecked className="h-5 w-5 shrink-0 accent-primary" />
+              Přidat klienta i do evidence zákazníků
+            </label>
+          )}
+          {linked && !pending && <p className="text-sm text-neutral-dark/80" aria-live="polite">{explanation}</p>}
+        </fieldset>
+        {pending && (
+          <section aria-labelledby="contact-conflict-title" className="space-y-4 border-t-2 border-neutral-light pt-4">
+            <h3 ref={conflictHeading} tabIndex={-1} id="contact-conflict-title" className="font-bold">Kontakt v evidenci má jiné údaje</h3>
+            {pending.conflicts.map((field) => (
+              <fieldset key={field} className="min-w-0">
+                <legend className="text-sm font-bold">{FIELD_LABELS[field]}</legend>
+                {(['keep', 'take'] as const).map((choice) => (
+                  <label key={choice} className="flex min-h-11 cursor-pointer items-center gap-3 py-2 text-sm">
+                    <input type="radio" name={`conflict-${field}`} value={choice} checked={(choices[field] ?? 'take') === choice}
+                      onChange={() => setChoices((current) => ({ ...current, [field]: choice }))} className="h-5 w-5 shrink-0 accent-primary" />
+                    <span className="min-w-0 break-words">{choice === 'keep' ? `Ponechat zadané: ${values[field]}` : `Převzít z evidence: ${pending.contact[field]}`}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+            {linked && linked.id !== pending.contact.id && (
+              <fieldset className="min-w-0">
+                <legend className="text-sm font-bold">Ke kterému kontaktu nabídku připojit?</legend>
+                {[linked, pending.contact].map((contact) => (
+                  <label key={contact.id} className="flex min-h-11 cursor-pointer items-center gap-3 py-2 text-sm">
+                    <input type="radio" name="conflict-target" checked={targetId === contact.id} onChange={() => setTargetId(contact.id)} className="h-5 w-5 shrink-0 accent-primary" />
+                    <span className="min-w-0 break-words">{contact.name}<span className="block text-xs text-neutral-dark/70">{[contact.email, contact.phone].filter(Boolean).join(' · ')}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <p className="text-sm" aria-live="polite">{explanation}</p>
+            <div className="flex flex-wrap justify-end gap-3">
+              <button type="button" onClick={cancelSelection} className="min-h-11 px-3 text-sm font-bold">Zrušit výběr</button>
+              <button type="button" className="btn-primary min-h-11 px-6" onClick={() => {
+                setValues(preview); setLinked(target); setPending(null); setQuery('');
+              }}>Použít</button>
+            </div>
+          </section>
+        )}
+        <div className="flex justify-end gap-3 pt-2">
+          <button type="button" onClick={onClose} className="min-h-11 px-4 text-xs font-black uppercase tracking-widest text-neutral-dark/70">Zrušit</button>
+          <CreateQuoteButton disabled={!!pending} />
+        </div>
+      </ActionForm>
+    </dialog>
+  );
+}
+
+export default function NewQuoteModal({ customers, action, mobileFloating = false }: { customers: SuggestedContact[]; action: Action; mobileFloating?: boolean }) {
+  const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={mobileFloating ? 'Nová nabídka' : undefined}
@@ -44,85 +159,7 @@ export default function NewQuoteModal({
         {mobileFloating && <svg className="h-6 w-6 sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
         <span className={mobileFloating ? 'hidden sm:inline' : undefined}>+ Nová nabídka</span>
       </button>
-
-      {open && (
-        <div className="fixed inset-0 z-[110] flex items-start justify-center bg-black/50 p-4 overflow-auto" onClick={() => setOpen(false)} role="presentation">
-          <div
-            className="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 sm:p-8 my-8"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Nová cenová nabídka"
-          >
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-black uppercase italic text-neutral-dark">Nová cenová nabídka</h2>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Zavřít" className="text-neutral-dark/40 hover:text-neutral-dark text-2xl leading-none px-2">×</button>
-            </div>
-
-            <div className="flex gap-2 mb-5">
-              {(['existing', 'new'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMode(m)}
-                  className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-widest border-2 ${mode === m ? 'border-primary bg-primary/10 text-neutral-dark' : 'border-neutral-light text-neutral-dark/50'}`}
-                >
-                  {m === 'existing' ? 'Existující zákazník' : 'Nový klient'}
-                </button>
-              ))}
-            </div>
-
-            <ActionForm action={action} className="flex flex-col gap-4">
-              {mode === 'existing' ? (
-                <>
-                  <input
-                    type="search"
-                    placeholder="Hledat jméno, e-mail, telefon…"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    className={inputCls}
-                    aria-label="Hledat zákazníka"
-                  />
-                  <select name="customer_id" required size={8} className={`${inputCls} py-2`} aria-label="Zákazník">
-                    {matches.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {c.email ? ` · ${c.email}` : ''}
-                        {c.phone ? ` · ${c.phone}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              ) : (
-                <>
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor="nq-name" className={labelCls}>Klient (jméno / firma / SVJ) *</label>
-                    <input id="nq-name" name="client_name" required className={inputCls} />
-                  </div>
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="nq-email" className={labelCls}>E-mail</label>
-                      <input id="nq-email" name="client_email" type="email" className={inputCls} />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="nq-phone" className={labelCls}>Telefon</label>
-                      <input id="nq-phone" name="client_phone" type="tel" className={inputCls} />
-                    </div>
-                  </div>
-                  <label className="flex items-center gap-2 text-sm text-neutral-dark/70">
-                    <input type="checkbox" name="add_to_crm" defaultChecked className="accent-primary w-4 h-4" />
-                    Přidat klienta i do evidence zákazníků
-                  </label>
-                </>
-              )}
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setOpen(false)} className="py-3 px-6 uppercase tracking-widest text-xs font-black text-neutral-dark/50 hover:text-neutral-dark">Zrušit</button>
-                <button type="submit" className="btn-primary py-3 px-8 uppercase tracking-widest">Založit</button>
-              </div>
-            </ActionForm>
-          </div>
-        </div>
-      )}
+      {open && <QuoteDialog customers={customers} action={action} onClose={() => setOpen(false)} />}
     </>
   );
 }

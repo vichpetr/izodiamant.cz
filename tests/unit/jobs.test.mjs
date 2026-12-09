@@ -16,6 +16,9 @@ function load(path, modules = {}) {
   return context.exports;
 }
 
+const contact = load('src/lib/quotes/contact.ts');
+const { findDuplicateGroups, markCustomersDistinct } = load('src/lib/quotes/merge.ts', { './contact': contact });
+
 const pipeline = load('src/lib/quotes/pipeline.ts');
 const { bestEffort, createJob, ensureQuoteJob, openJobOf, recordMessage, referenceIds, subjectNorm } = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 
@@ -24,9 +27,22 @@ function freshDb() {
   raw.exec('PRAGMA foreign_keys = ON');
   raw.exec(readFileSync('db/schema.sql', 'utf8'));
   const db = {
+    batch: async (statements) => {
+      raw.exec('BEGIN');
+      try {
+        const results = [];
+        for (const statement of statements) results.push(await statement.run());
+        raw.exec('COMMIT');
+        return results;
+      } catch (error) {
+        raw.exec('ROLLBACK');
+        throw error;
+      }
+    },
     prepare(q) {
       const stmt = raw.prepare(q);
       return {
+        all: async () => ({ results: stmt.all() }),
         bind: (...v) => ({
           first: async () => stmt.get(...v) ?? null,
           run: async () => {
@@ -112,4 +128,66 @@ test('chyba v zápisu nevyhodí, smazání zákazníka projde', async () => {
   await recordMessage(db, { jobId: job, direction: 'in', kind: 'poptavka', createdBy: 'system' });
   raw.prepare('DELETE FROM customers WHERE id = ?').run(c);
   assert.equal(raw.prepare('SELECT customer_id FROM jobs WHERE id = ?').get(job).customer_id, null);
+});
+
+
+test('označené kontakty se stejnou adresou a telefonem nejsou duplicitami', async () => {
+  const { raw, db } = freshDb();
+  const a = seedCustomer(raw);
+  const b = seedCustomer(raw);
+  raw.prepare('UPDATE customers SET phone = ?').run('777123456');
+  assert.equal((await findDuplicateGroups(db)).length, 1);
+  await markCustomersDistinct(db, [b, a], 'admin');
+  await markCustomersDistinct(db, [a, b], 'admin');
+  assert.equal((await findDuplicateGroups(db)).length, 0);
+  const pair = raw.prepare('SELECT * FROM customer_distinct_pairs').get();
+  assert.equal(pair.a_id, a);
+  assert.equal(pair.b_id, b);
+  assert.equal(pair.created_by, 'admin');
+  assert.ok(pair.created_at);
+  raw.prepare('DELETE FROM customers WHERE id = ?').run(a);
+  assert.equal(raw.prepare('SELECT count(*) n FROM customer_distinct_pairs').get().n, 0);
+});
+
+test('výjimku duplicit nelze obejít řetězením přes třetí kontakt', async () => {
+  const { raw, db } = freshDb();
+  const ids = [seedCustomer(raw), seedCustomer(raw), seedCustomer(raw)];
+  await markCustomersDistinct(db, [ids[0], ids[2]], 'admin');
+  const groups = await findDuplicateGroups(db);
+  assert.ok(groups.length > 0);
+  assert.ok(!groups.some((group) => group.members.some((m) => m.id === ids[0]) && group.members.some((m) => m.id === ids[2])));
+  await markCustomersDistinct(db, ids, 'admin');
+  assert.equal(raw.prepare('SELECT count(*) n FROM customer_distinct_pairs').get().n, 3);
+  assert.equal((await findDuplicateGroups(db)).length, 0);
+});
+
+test('shodný klíč lze spojit i s pozdějším kontaktem, když první dvojice má výjimku', async () => {
+  const { raw, db } = freshDb();
+  const ids = [seedCustomer(raw), seedCustomer(raw), seedCustomer(raw)];
+  await markCustomersDistinct(db, [ids[0], ids[1]], 'admin');
+  await markCustomersDistinct(db, [ids[0], ids[2]], 'admin');
+  const groups = await findDuplicateGroups(db);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(Array.from(groups[0].members, (m) => m.id), [ids[1], ids[2]]);
+});
+
+test('výjimky u sloučených kontaktů nezablokují hledání a neznámé id nelze uložit', async () => {
+  const { raw, db } = freshDb();
+  const a = seedCustomer(raw);
+  const b = seedCustomer(raw);
+  const c = seedCustomer(raw);
+  await markCustomersDistinct(db, [a, b], 'admin');
+  raw.prepare('UPDATE customers SET merged_into_id = ? WHERE id = ?').run(c, b);
+  assert.equal((await findDuplicateGroups(db)).length, 1);
+  await assert.rejects(() => markCustomersDistinct(db, [a, b], 'admin'), /sloučený/);
+  await assert.rejects(() => markCustomersDistinct(db, [a, 999], 'admin'), /nalezen/);
+  await assert.rejects(() => markCustomersDistinct(db, [a, a], 'admin'), /alespoň dva/);
+});
+
+test('chybějící tabulka výjimek zachová původní hledání duplicit', async () => {
+  const { raw, db } = freshDb();
+  seedCustomer(raw);
+  seedCustomer(raw);
+  raw.exec('DROP TABLE customer_distinct_pairs');
+  assert.equal((await findDuplicateGroups(db)).length, 1);
 });
