@@ -29,6 +29,10 @@ on:
         description: 'Preview větve nejdřív smazat a založit znovu (převezme secrety z base-config)'
         type: boolean
         default: false
+      auth_proxy:
+        description: 'Nasadit z této větve i stálé Preview auth-proxy (přihlášení všech Preview)'
+        type: boolean
+        default: false
 
 concurrency:
   group: web-${{ github.ref == 'refs/heads/master' && 'production' || github.ref }}
@@ -192,3 +196,52 @@ jobs:
           else
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$BODY"
           fi
+
+  # Stálé Preview `auth-proxy` – přes něj jde Google přihlášení všech Preview větví
+  # (AUTH_REDIRECT_PROXY_URL ve wrangler.toml [previews.vars]). Nasazuje se z masteru, ať má
+  # aktuální Auth.js; jeho adresa je jediná preview redirect URI v Google OAuth klientovi.
+  auth-proxy:
+    if: (github.ref == 'refs/heads/master' && github.event_name == 'push') || inputs.auth_proxy
+    runs-on: ubuntu-24.04
+    environment: preview
+    permissions:
+      contents: read
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Chybí secrets – přeskočeno
+        if: env.CF_TOKEN == ''
+        run: echo "CLOUDFLARE_API_TOKEN není nastaven → deploy přeskočen (viz deployment.MD)."
+
+      - uses: actions/setup-node@v7
+        if: env.CF_TOKEN != ''
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalace závislostí
+        if: env.CF_TOKEN != ''
+        run: npm ci
+
+      - name: Build (preview)
+        if: env.CF_TOKEN != ''
+        run: npm run build:worker
+        env:
+          CSP_NONCES: 'true'
+          CSP_HASHES: 'true'
+          CSP_ENFORCE: 'true'
+          HSTS_ONE_YEAR: 'true'
+          NEXT_PUBLIC_REVIEWS_API_URL: ${{ vars.NEXT_PUBLIC_REVIEWS_API_URL }}
+          NEXT_PUBLIC_FIRMY_PROFILE_URL: ${{ vars.NEXT_PUBLIC_FIRMY_PROFILE_URL }}
+
+      - name: Deploy Preview auth-proxy
+        if: env.CF_TOKEN != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler preview --name auth-proxy --message "$GITHUB_SHA" --json > "$RUNNER_TEMP/preview-output.txt"
+          sed -n '/^{/,$p' "$RUNNER_TEMP/preview-output.txt" | jq -e '.preview and .deployment' > /dev/null
+          echo "### Preview auth-proxy nasazen (\`${GITHUB_SHA::7}\`)" >> "$GITHUB_STEP_SUMMARY"

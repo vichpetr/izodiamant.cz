@@ -84,6 +84,9 @@ simple = { limit = 200, period = 60 }
 
 [previews.vars]
 ADMIN_EMAILS = "vichpetr@gmail.com,lcervenak843@gmail.com,vaclavropek31@gmail.com"
+# Google přihlášení všech Preview jde přes stálé Preview `auth-proxy` (nasazuje ho deploy-web.yml
+# z masteru), takže v OAuth klientovi stačí jediná redirect URI místo jedné za každou větev.
+AUTH_REDIRECT_PROXY_URL = "https://auth-proxy-izodiamant.petr-c3c.workers.dev/api/auth"
 
 [previews.observability]
 enabled = true

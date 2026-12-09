@@ -132,8 +132,14 @@ Preview, které vzniknou později, takže ho nastavte dřív, než pustíte prvn
 existující Preview si nový secret nevezme ani při dalším nasazení – spusťte ručně workflow
 *Deploy Web (Workers)* na dané větvi se zaškrtnutým `recreate_preview` (Preview smaže a
 založí znovu; preview D1 zůstane). Které secrety Preview opravdu má, ukáže
-`npx wrangler preview secret list --name <větev>`. Každou adresu Preview, na které se má jít přihlásit, je
-navíc nutné přidat do redirect URI Google OAuth klienta (Google nebere zástupné znaky).
+`npx wrangler preview secret list --name <větev>`.
+
+**Přihlášení na Preview** jde přes stálé Preview `auth-proxy`
+(`https://auth-proxy-izodiamant.<účet>.workers.dev`), které `deploy-web.yml` nasazuje z masteru a
+`cleanup-previews.yml` nemaže. Všechna Preview mají v `[previews.vars]` `AUTH_REDIRECT_PROXY_URL`
+na jeho `/api/auth`: Google vrací uživatele na `auth-proxy` a to ho přepošle zpět na jeho větev.
+Funguje to jen, když `auth-proxy` i větve mají stejné `AUTH_SECRET`, `AUTH_GOOGLE_ID` a
+`AUTH_GOOGLE_SECRET` z base config. Nové větve proto do Google klienta přidávat nemusíte.
 
 `ADMIN_EMAILS` (povolené Google účty, čárkami) **není secret** – je v `wrangler.toml` → `[vars]` a `[previews.vars]`; přidání správce = úprava tam a deploy (hodnotu z dashboardu by deploy přepsal).
 
@@ -167,9 +173,9 @@ client ID → *Web application*) – *Authorized redirect URIs*:
 - `https://izodiamant.cz/api/auth/callback/google`
 - `https://izodiamant.<účet>.workers.dev/api/auth/callback/google`
 - `http://localhost:8787/api/auth/callback/google` (lokální `npm run preview:worker`)
-- testujete-li admin na větvi: `https://<větev>-izodiamant.<účet>.workers.dev/api/auth/callback/google`
-  (název Preview = větev malými písmeny, jiné znaky → `-`, max. 30 znaků). Google nepodporuje
-  wildcardy – každou testovanou větev přidat zvlášť.
+- Preview (všechny větve): `https://auth-proxy-izodiamant.<účet>.workers.dev/api/auth/callback/google`
+  – jediná adresa za všechna Preview (viz *Přihlášení na Preview* výše); redirect URI
+  jednotlivých větví už nejsou potřeba.
 
 **d) D1:** databáze `izodiamant-db` / `izodiamant-preview-db` jsou ve `wrangler.toml`; schéma
 aplikuje CI quotes-workeru (§3.1), ručně `npm run db:schema:remote` / `db:schema:preview:remote`.
