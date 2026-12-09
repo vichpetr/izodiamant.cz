@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable, listCustomers } from '@/lib/db';
 import { findDuplicateGroups, type MergeDb } from '@/lib/quotes/merge';
-import { addCustomerAction, deleteCustomerAction, mergeCustomersAction, updateRealizedAtAction } from '../actions';
+import { addCustomerAction, deleteCustomerAction, markCustomersDistinctAction, mergeCustomersAction, updateRealizedAtAction } from '../actions';
 import DuplicatesPanel from '../DuplicatesPanel';
 import SpravaNav from '../SpravaNav';
 import AddCustomerModal from '../AddCustomerModal';
@@ -40,7 +40,7 @@ export default async function SpravaPage() {
           <AddCustomerModal action={addCustomerAction} />
         </div>
 
-        <DuplicatesPanel groups={duplicates} mergeAction={mergeCustomersAction} />
+        <DuplicatesPanel groups={duplicates} mergeAction={mergeCustomersAction} distinctAction={markCustomersDistinctAction} />
 
         <CustomerTable
           customers={customers}

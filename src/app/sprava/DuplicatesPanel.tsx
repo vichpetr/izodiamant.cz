@@ -22,7 +22,7 @@ function fmt(iso?: string | null): string {
   return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('cs-CZ');
 }
 
-function Group({ group, mergeAction }: { group: DuplicateGroup; mergeAction: Action }) {
+function Group({ group, mergeAction, distinctAction }: { group: DuplicateGroup; mergeAction: Action; distinctAction: Action }) {
   const [keepId, setKeepId] = useState(group.primaryId);
   return (
     <div className="border-2 border-neutral-light rounded-2xl p-4 space-y-3">
@@ -54,11 +54,15 @@ function Group({ group, mergeAction }: { group: DuplicateGroup; mergeAction: Act
           </li>
         ))}
       </ul>
+      <ActionForm action={distinctAction}>
+        {group.members.map((member) => <input key={member.id} type="hidden" name="customer_id" value={member.id} />)}
+        <button type="submit" className="min-h-11 px-3 text-sm font-bold text-neutral-dark underline underline-offset-4">Nejsou duplicita</button>
+      </ActionForm>
     </div>
   );
 }
 
-export default function DuplicatesPanel({ groups, mergeAction }: { groups: DuplicateGroup[]; mergeAction: Action }) {
+export default function DuplicatesPanel({ groups, mergeAction, distinctAction }: { groups: DuplicateGroup[]; mergeAction: Action; distinctAction: Action }) {
   const [open, setOpen] = useState(false);
   if (groups.length === 0) return null;
   return (
@@ -77,7 +81,7 @@ export default function DuplicatesPanel({ groups, mergeAction }: { groups: Dupli
           </p>
           <div className="space-y-3">
             {groups.map((g) => (
-              <Group key={g.primaryId} group={g} mergeAction={mergeAction} />
+              <Group key={g.primaryId} group={g} mergeAction={mergeAction} distinctAction={distinctAction} />
             ))}
           </div>
         </>

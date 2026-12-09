@@ -57,6 +57,15 @@ export async function findDuplicateGroups(db: MergeDb): Promise<DuplicateGroup[]
     )
     .all<DuplicateMember>();
 
+  let distinct: { a_id: number; b_id: number }[] = [];
+  try {
+    distinct = (await db.prepare('SELECT a_id, b_id FROM customer_distinct_pairs').all<{ a_id: number; b_id: number }>()).results;
+  } catch (err) {
+    if (!/no such table.*customer_distinct_pairs/i.test(err instanceof Error ? err.message : String(err))) throw err;
+  }
+
+  const activeIds = new Set(results.map((c) => c.id));
+  distinct = distinct.filter((pair) => activeIds.has(pair.a_id) && activeIds.has(pair.b_id));
   const parent = new Map<number, number>();
   const find = (x: number): number => {
     let r = x;
@@ -65,28 +74,45 @@ export async function findDuplicateGroups(db: MergeDb): Promise<DuplicateGroup[]
     return r;
   };
   const reasons = new Map<number, Set<DuplicateReason>>();
-  for (const c of results) parent.set(c.id, c.id);
+  const excluded = new Map<number, Set<number>>();
+  for (const c of results) {
+    parent.set(c.id, c.id);
+    excluded.set(c.id, new Set());
+  }
+  for (const pair of distinct) {
+    excluded.get(pair.a_id)!.add(pair.b_id);
+    excluded.get(pair.b_id)!.add(pair.a_id);
+  }
 
-  const link = (key: string | null, reason: DuplicateReason, seen: Map<string, number>, id: number) => {
+  const link = (key: string | null, reason: DuplicateReason, seen: Map<string, number[]>, id: number) => {
     if (!key) return;
-    const other = seen.get(key);
-    if (other === undefined) {
-      seen.set(key, id);
-      return;
-    }
-    const a = find(other);
-    const b = find(id);
-    if (a !== b) parent.set(b, a);
-    for (const x of [other, id]) {
-      if (!reasons.has(x)) reasons.set(x, new Set());
-      reasons.get(x)!.add(reason);
+    const others = seen.get(key) ?? [];
+    seen.set(key, [...others, id]);
+    for (const other of others) {
+      const a = find(other);
+      const b = find(id);
+      if (a !== b) {
+        // Zákaz platí pro celou skupinu, i když by dvojici propojil třetí kontakt.
+        if (excluded.get(a)!.has(b)) continue;
+        parent.set(b, a);
+        for (const blocked of excluded.get(b)!) {
+          excluded.get(a)!.add(blocked);
+          excluded.get(blocked)!.delete(b);
+          excluded.get(blocked)!.add(a);
+        }
+        excluded.delete(b);
+      }
+      for (const x of [other, id]) {
+        if (!reasons.has(x)) reasons.set(x, new Set());
+        reasons.get(x)!.add(reason);
+      }
     }
   };
 
-  const byEmail = new Map<string, number>();
-  const byPhone = new Map<string, number>();
-  const byName = new Map<string, number>();
-  const byDomain = new Map<string, number>();
+  const byEmail = new Map<string, number[]>();
+  const byPhone = new Map<string, number[]>();
+  const byName = new Map<string, number[]>();
+  const byDomain = new Map<string, number[]>();
   for (const c of results) {
     const email = normalizeEmail(c.email);
     link(email, 'email', byEmail, c.id);
@@ -113,6 +139,24 @@ export async function findDuplicateGroups(db: MergeDb): Promise<DuplicateGroup[]
       return { reasons: order.filter((r) => rs.has(r)), primaryId: primary.id, members };
     })
     .sort((a, b) => order.indexOf(a.reasons[0]) - order.indexOf(b.reasons[0]) || b.members.length - a.members.length);
+}
+
+export async function markCustomersDistinct(db: MergeDb, ids: number[], actor: string): Promise<void> {
+  const unique = [...new Set(ids)].sort((a, b) => a - b);
+  if (unique.length < 2 || unique.some((id) => !Number.isSafeInteger(id) || id <= 0)) throw new Error('Vyberte alespoň dva platné kontakty.');
+  for (const id of unique) {
+    const row = await db.prepare('SELECT id FROM customers WHERE id = ? AND merged_into_id IS NULL').bind(id).first();
+    if (!row) throw new Error('Kontakt nebyl nalezen nebo už je sloučený.');
+  }
+  const now = new Date().toISOString();
+  const statements: Stmt[] = [];
+  for (let a = 0; a < unique.length; a++) {
+    for (let b = a + 1; b < unique.length; b++) {
+      statements.push(db.prepare('INSERT OR IGNORE INTO customer_distinct_pairs (a_id, b_id, created_by, created_at) VALUES (?, ?, ?, ?)')
+        .bind(unique[a], unique[b], actor, now));
+    }
+  }
+  await db.batch(statements);
 }
 
 interface CustomerRow {

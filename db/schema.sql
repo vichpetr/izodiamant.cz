@@ -24,6 +24,15 @@ CREATE TABLE IF NOT EXISTS customers (
 
 CREATE INDEX IF NOT EXISTS idx_customers_created_at ON customers(created_at DESC);
 
+CREATE TABLE IF NOT EXISTS customer_distinct_pairs (
+  a_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  b_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (a_id, b_id),
+  CHECK (a_id < b_id)
+);
+
 CREATE TABLE IF NOT EXISTS email_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id INTEGER REFERENCES customers(id),

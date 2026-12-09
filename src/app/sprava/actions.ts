@@ -10,7 +10,7 @@
 import { revalidatePath } from 'next/cache';
 import { safeAuth, isAllowed } from '@/auth';
 import { addCustomer, deleteCustomer, getDB, updateRealizedAt } from '@/lib/db';
-import { mergeCustomers, type MergeDb } from '@/lib/quotes/merge';
+import { markCustomersDistinct, mergeCustomers, type MergeDb } from '@/lib/quotes/merge';
 import { confirmRealization, realizationJobFor } from '@/lib/quotes/reviews';
 import type { JobsDb } from '@/lib/quotes/jobs';
 import { UI_FLAGS, setUiFlag, type UiFlagDef } from '@/lib/uiFlags';
@@ -117,6 +117,21 @@ export async function mergeCustomersAction(_prev: ActionState, formData: FormDat
     const { keepName, dupName } = await mergeCustomers(db as unknown as MergeDb, keepId, dupId, admin);
     revalidatePath('/sprava', 'layout');
     return { ok: true, message: `„${dupName}" sloučen do „${keepName}".` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function markCustomersDistinctAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const admin = await requireAdmin();
+    const ids = formData.getAll('customer_id').map(Number);
+    if (ids.length > 500) throw new Error('Příliš mnoho kontaktů.');
+    const db = getDB();
+    if (!db) throw new Error('Databáze není dostupná.');
+    await markCustomersDistinct(db, ids, admin);
+    revalidatePath('/sprava', 'layout');
+    return { ok: true, message: 'Kontakty označeny jako samostatné.' };
   } catch (err) {
     return fail(err);
   }
