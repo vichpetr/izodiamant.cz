@@ -222,6 +222,11 @@ export default function QuoteEditor({
     transport_calc: calc ? JSON.stringify(calc) : null,
   };
   const totals = computeTotals(transportFields, parsedItems);
+  const distanceNum = Number(f.distance_km.replace(/\s/g, '').replace(',', '.'));
+  const distanceError =
+    f.distance_km.trim() !== '' && (!Number.isFinite(distanceNum) || distanceNum < 0 || distanceNum > 3000)
+      ? 'Vzdálenost v km musí být 0–3000. Částku za dopravu zadejte přes „Zadat ručně“.'
+      : null;
   const currentCalc = transportCalcFor(pricing, f.region || null);
   const calcOutdated = calc !== null && JSON.stringify(calc) !== JSON.stringify(currentCalc);
   const autoConditions = siteConditions(pricing, items.map((i) => i.technology)).join('\n');
@@ -708,8 +713,8 @@ export default function QuoteEditor({
                             if (f.distance_km === '') setF((prev) => ({ ...prev, distance_km: toStr(regionDistance(pricing, prev.region || null)) }));
                           }
                           if (!auto && calc) {
-                            // Ruční zadání začne z posledního výpočtu.
-                            setF((prev) => ({ ...prev, transport_price: String(totals.transport) }));
+                            // Ruční zadání začne z posledního výpočtu; neplatná vzdálenost se zahodí.
+                            setF((prev) => ({ ...prev, transport_price: String(totals.transport), distance_km: distanceError ? '' : prev.distance_km }));
                             setCalc(null);
                           }
                         }}
@@ -724,7 +729,8 @@ export default function QuoteEditor({
                   <div className="space-y-3">
                     <div className="grid sm:grid-cols-3 gap-4">
                       <Field label="Vzdálenost – jedna cesta (km)">
-                        <input name="distance_km" inputMode="decimal" value={f.distance_km} onChange={set('distance_km')} className={inputCls} />
+                        <input name="distance_km" inputMode="decimal" value={f.distance_km} onChange={set('distance_km')} aria-invalid={Boolean(distanceError)} className={inputCls} />
+                        {distanceError && <span className="mt-1 block text-[11px] text-red-800">{distanceError}</span>}
                       </Field>
                       <p className="sm:col-span-2 self-end pb-2 text-xs text-neutral-dark/50">
                         {calc.nightRate > 0 ? `Spí se na místě (ubytování ${formatCzk(calc.nightRate)}/noc).` : 'Denně se dojíždí (bez ubytování).'} Předvyplněno z ceníku ({f.region ? regionName(f.region) : DEFAULT_REGION_LABEL.toLowerCase()}) – vzdálenost upravte podle skutečné
