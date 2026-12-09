@@ -215,7 +215,7 @@ for (const failure of ['chybějící tabulka', 'chyba zápisu']) {
     assert.ok(!saved.body_text.includes('/hodnoceni/'));
     assert.equal(saved.message_id, '<fallback@example.cz>');
     assert.equal(raw.prepare('SELECT review_status FROM jobs WHERE id = ?').get(id).review_status, 'vyzadano');
-    assert.equal(raw.prepare("SELECT count(*) AS n FROM email_log WHERE status = 'sent'").get().n, 1);
+    assert.equal(raw.prepare('SELECT count(*) AS n FROM email_log').get().n, 0, 'audit patří transportu');
   });
 }
 

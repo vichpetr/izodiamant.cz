@@ -1,0 +1,2 @@
+ALTER TABLE email_log ADD COLUMN kind TEXT;
+ALTER TABLE email_log ADD COLUMN job_id INTEGER;

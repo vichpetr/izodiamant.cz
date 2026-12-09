@@ -8,6 +8,7 @@ import { ImapFlow } from 'imapflow';
 import { Email, WorkerMailer, type EmailOptions } from 'worker-mailer';
 import { flag, mailboxConfigured, type Env } from './env';
 import { htmlToText, toBase64 } from './util';
+import type { EmailAudit } from '../../src/lib/quotes/emailAudit';
 
 export async function withImap<T>(env: Env, fn: (client: ImapFlow) => Promise<T>): Promise<T> {
   if (!mailboxConfigured(env)) throw new Error('Schránka není nastavená (MAILBOX_USER / secret MAILBOX_PASSWORD).');
@@ -152,13 +153,15 @@ async function copyToSent(env: Env, options: EmailOptions): Promise<void> {
 }
 
 /** Fáze 3b: odeslání přes SMTP + kopie do Odeslaných (Seznam ji sám neukládá). */
-export async function sendMail(env: Env, mail: OutgoingMail): Promise<{ messageId: string }> {
-  if (!flag(env.SEND_ENABLED)) throw new Error('Přímé odesílání je vypnuté (SEND_ENABLED=false). Použijte koncept.');
-  const messageId = newMessageId(env);
-  const options = redirectForTesting(env, mailOptions(env, mail, messageId));
-  await smtpSend(env, options);
-  await copyToSent(env, options);
-  return { messageId };
+export async function sendMail(env: Env, mail: OutgoingMail, audit?: EmailAudit): Promise<{ messageId: string }> {
+  return auditedSend(env, mail, audit, async () => {
+    if (!flag(env.SEND_ENABLED)) throw new Error('Přímé odesílání je vypnuté (SEND_ENABLED=false). Použijte koncept.');
+    const messageId = newMessageId(env);
+    const options = redirectForTesting(env, mailOptions(env, mail, messageId));
+    await smtpSend(env, options);
+    await copyToSent(env, options);
+    return { messageId };
+  });
 }
 
 /**
@@ -169,10 +172,50 @@ export async function sendMail(env: Env, mail: OutgoingMail): Promise<{ messageI
 export async function sendTransactional(
   env: Env,
   mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean; inReplyTo?: string | null; references?: string | null },
+  audit?: EmailAudit,
 ): Promise<{ messageId: string }> {
-  const messageId = newMessageId(env);
-  const options = redirectForTesting(env, mailOptions(env, { ...mail, text: htmlToText(mail.html) }, messageId));
-  await smtpSend(env, options);
-  if (mail.saveToSent !== false) await copyToSent(env, options);
-  return { messageId };
+  return auditedSend(env, mail, audit, async () => {
+    const messageId = newMessageId(env);
+    const options = redirectForTesting(env, mailOptions(env, { ...mail, text: htmlToText(mail.html) }, messageId));
+    await smtpSend(env, options);
+    if (mail.saveToSent !== false) await copyToSent(env, options);
+    return { messageId };
+  });
+}
+
+async function auditedSend(
+  env: Env,
+  mail: { to: string; subject: string },
+  audit: EmailAudit | undefined,
+  send: () => Promise<{ messageId: string }>,
+): Promise<{ messageId: string }> {
+  let result: { messageId: string };
+  try {
+    result = await send();
+  } catch (err) {
+    await recordEmail(env, mail, audit, null, err instanceof Error ? err.message : String(err));
+    throw err;
+  }
+  await recordEmail(env, mail, audit, result.messageId, null);
+  return result;
+}
+
+async function recordEmail(
+  env: Env,
+  mail: { to: string; subject: string },
+  audit: EmailAudit | undefined,
+  messageId: string | null,
+  error: string | null,
+): Promise<void> {
+  try {
+    await env.DB.prepare(
+      `INSERT INTO email_log (customer_id, job_id, kind, to_email, subject, status, resend_id, error, sent_by, sent_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      audit?.customerId ?? null, audit?.jobId ?? null, audit?.kind ?? null, mail.to, mail.subject,
+      messageId === null ? 'error' : 'sent', messageId, error, audit?.sentBy ?? 'web', new Date().toISOString(),
+    ).run();
+  } catch (err) {
+    console.warn('Zápis do audit logu e-mailů selhal:', err instanceof Error ? err.message : String(err));
+  }
 }

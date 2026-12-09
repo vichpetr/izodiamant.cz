@@ -210,6 +210,7 @@ test('odeslání přes nahrazený transport: bezpečný text, poslední přícho
     assert.equal(mail.inReplyTo, '<latest@example.cz>');
     assert.equal(mail.references, '<root@example.cz> <incoming@example.cz> <latest@example.cz>');
     assert.equal(mail.subject, 'Re: Sanace domu');
+    assert.deepEqual({ ...mail.audit }, { kind: 'odpoved', sentBy: 'admin@example.cz', jobId: 1, customerId: 1 });
     assert.ok(!mail.html.includes('<script>'));
     assert.match(mail.html, /&lt;script&gt;/);
     assert.match(mail.html, /&amp; děkujeme/);

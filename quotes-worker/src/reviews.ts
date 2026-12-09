@@ -33,7 +33,7 @@ export async function autoSendReviews(env: Env): Promise<{ sent: number; errors:
   let errors = 0;
   for (const request of due) {
     try {
-      await sendReviewRequest(env.DB, request.jobId, (mail) => sendTransactional(env, mail), 'system', undefined, {
+      await sendReviewRequest(env.DB, request.jobId, (mail) => sendTransactional(env, mail, mail.audit), 'system', undefined, {
         suggest: (name) => suggestSalutation(env, name),
       });
       sent++;

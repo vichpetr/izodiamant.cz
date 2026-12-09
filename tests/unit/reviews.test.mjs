@@ -98,7 +98,7 @@ test('poděkování hned po realizaci, připomínka po 6 dnech, víc ne; odpově
     await recordReviewRequest(db, { jobId: r.jobId, customerId: r.customerId, to: r.email, subject: 'S', text: 'T', messageId: `<p${r.jobId}@x>`, inReplyTo: null, attempt: 1, actor: null, at: NOW.toISOString() });
   }
   assert.equal(raw.prepare('SELECT review_status FROM jobs WHERE id = ?').get(a.job).review_status, 'vyzadano');
-  assert.equal(raw.prepare(`SELECT count(*) n FROM email_log WHERE status = 'sent'`).get().n, 2);
+  assert.equal(raw.prepare(`SELECT count(*) n FROM email_log`).get().n, 0, 'audit zapisuje jen transport');
   assert.equal((await dueReviewRequests(db, NOW)).length, 0);
   assert.deepEqual((await dueReviewRequests(db, later(5))).map((r) => r.jobId), [c.job], 'jen Cyril, jehož realizace mezitím proběhla');
 
@@ -107,7 +107,7 @@ test('poděkování hned po realizaci, připomínka po 6 dnech, víc ne; odpově
   due = (await dueReviewRequests(db, later(7))).filter((r) => r.jobId !== c.job);
   assert.deepEqual(due.map((r) => [r.jobId, r.attempt]), [[a.job, 2]]);
 
-  await recordReviewRequest(db, { jobId: a.job, customerId: a.c, to: 'anna@x.cz', subject: 'S2', text: 'T', messageId: '<p2@x>', inReplyTo: null, attempt: 2, actor: null, at: later(7).toISOString() });
+  await recordReviewRequest(db, { jobId: a.job, customerId: a.c, to: 'anna@x.cz', subject: 'S2', text: 'T', messageId: '<reminder@x>', inReplyTo: null, attempt: 2, actor: null, at: later(7).toISOString() });
   assert.equal((await dueReviewRequests(db, later(30))).filter((r) => r.jobId === a.job).length, 0, 'víc než 2 pokusy ne');
 });
 

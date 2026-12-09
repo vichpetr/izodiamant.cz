@@ -27,12 +27,14 @@ CREATE INDEX IF NOT EXISTS idx_customers_created_at ON customers(created_at DESC
 CREATE TABLE IF NOT EXISTS email_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id INTEGER REFERENCES customers(id),
+  kind TEXT,                 -- typ e-mailu; db/migrations/2026-12-09-email-log-kind.sql
+  job_id INTEGER,            -- zakázka; db/migrations/2026-12-09-email-log-kind.sql
   to_email TEXT NOT NULL,
   subject TEXT NOT NULL,
   status TEXT NOT NULL,       -- 'sent' | 'error'
   resend_id TEXT,             -- Message-ID odeslané zprávy (název z dob Resendu)
   error TEXT,
-  sent_by TEXT NOT NULL,      -- e-mail přihlášeného admina
+  sent_by TEXT NOT NULL,      -- e-mail admina | 'system' | 'web'
   sent_at TEXT NOT NULL       -- ISO čas odeslání
 );
 

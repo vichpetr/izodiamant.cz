@@ -1,6 +1,7 @@
 import type { FollowUpDb } from './followup';
 import { recordMessage, referenceIds, subjectNorm } from './jobs';
 import type { TimelineMessage } from './timeline';
+import type { EmailAudit } from './emailAudit';
 
 const MESSAGE_ID = /^<[^<>\s]{3,250}>$/;
 export const MAX_MESSAGE_CHARS = 20_000;
@@ -22,6 +23,7 @@ export interface ReplyMail {
   html: string;
   inReplyTo: string | null;
   references: string | null;
+  audit: EmailAudit;
 }
 
 export async function latestIncoming(db: FollowUpDb, jobId: number): Promise<TimelineMessage | null> {
@@ -38,7 +40,7 @@ export async function sendJobReply(
 ): Promise<void> {
   const body = input.body.trim();
   if (!body || body.length > MAX_MESSAGE_CHARS || body.includes('\0')) throw new Error(`Zadejte text odpovědi (nejvýše ${MAX_MESSAGE_CHARS} znaků).`);
-  const job = await db.prepare('SELECT id FROM jobs WHERE id = ?').bind(input.jobId).first<{ id: number }>();
+  const job = await db.prepare('SELECT id, customer_id FROM jobs WHERE id = ?').bind(input.jobId).first<{ id: number; customer_id: number | null }>();
   if (!job) throw new Error('Zakázka neexistuje.');
   const incoming = await latestIncoming(db, input.jobId);
   if (!incoming) throw new Error('Zakázka nemá příchozí zprávu, na kterou lze odpovědět.');
@@ -47,7 +49,10 @@ export async function sendJobReply(
   if (to.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) throw new Error('Příchozí zpráva nemá platný e-mail odesílatele.');
   const headers = replyHeaders(incoming);
   const escaped = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  const result = await send({ to, ...headers, html: `<div style="white-space:pre-wrap">${escaped}</div>` });
+  const result = await send({
+    to, ...headers, html: `<div style="white-space:pre-wrap">${escaped}</div>`,
+    audit: { kind: 'odpoved', sentBy: input.actor, jobId: input.jobId, customerId: job.customer_id },
+  });
   try {
     await recordMessage(db, {
       jobId: input.jobId, direction: 'out', kind: 'odpoved', messageId: result.messageId,
