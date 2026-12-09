@@ -6,7 +6,7 @@ import { isSlugPublished } from "@/lib/articles";
 
 const SLUG = "podrezani-betonu";
 const TITLE = "Podřezání betonu diamantovým lanem";
-const DESC = "Řezání betonu a železobetonových základů diamantovým lanem – bez otřesů a bez omezení tvrdosti. Od 4 500 Kč/m² řezné plochy, jezdíme po celé ČR.";
+const DESC = "Řezání betonu a železobetonových základů diamantovým lanem – bez otřesů a bez omezení tvrdosti. Od 4 200 Kč/m² řezné plochy, jezdíme po celé ČR.";
 
 export const metadata: Metadata = {
   ...pageMetadata({ path: `/clanky/${SLUG}`, title: TITLE, description: DESC }),
