@@ -12,9 +12,11 @@ type Customer = { id: number; name: string; email: string | null; phone: string 
 export default function NewQuoteModal({
   customers,
   action,
+  mobileFloating = false,
 }: {
   customers: Customer[];
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
+  mobileFloating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'existing' | 'new'>(customers.length ? 'existing' : 'new');
@@ -37,8 +39,10 @@ export default function NewQuoteModal({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="btn-primary py-3 px-8 uppercase tracking-widest">
-        + Nová nabídka
+      <button type="button" onClick={() => setOpen(true)} aria-label={mobileFloating ? 'Nová nabídka' : undefined}
+        className={`btn-primary py-3 px-8 uppercase tracking-widest ${mobileFloating ? 'max-sm:fixed max-sm:right-4 max-sm:bottom-[calc(80px+env(safe-area-inset-bottom))] max-sm:z-40 max-sm:h-14 max-sm:w-14 max-sm:rounded-2xl max-sm:p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink' : ''}`}>
+        {mobileFloating && <svg className="h-6 w-6 sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
+        <span className={mobileFloating ? 'hidden sm:inline' : undefined}>+ Nová nabídka</span>
       </button>
 
       {open && (

@@ -45,6 +45,7 @@ export default async function SpravaPage() {
         <DuplicatesPanel groups={duplicates} mergeAction={mergeCustomersAction} />
 
         <CustomerTable
+          novaSprava={nova}
           customers={customers}
           deleteCustomerAction={deleteCustomerAction}
           updateRealizedAtAction={updateRealizedAtAction}
