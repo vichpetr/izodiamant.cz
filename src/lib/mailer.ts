@@ -2,6 +2,7 @@
 // u nabídek). Odesílatel je vždy ta schránka (MAILBOX_USER ve quotes-worker/wrangler.toml).
 
 import { callQuotesWorker, isQuotesWorkerAvailable } from './quotesWorker';
+import type { EmailAudit } from './quotes/emailAudit';
 
 export interface WebMail {
   to: string;
@@ -15,6 +16,7 @@ export interface WebMail {
   /** Message-ID zprávy, na kterou e-mail odpovídá (vlákno zakázky). */
   inReplyTo?: string | null;
   references?: string | null;
+  audit?: EmailAudit;
 }
 
 export const isMailerAvailable = isQuotesWorkerAvailable;

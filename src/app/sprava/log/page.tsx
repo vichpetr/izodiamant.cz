@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 import { safeAuth, isAllowed } from '@/auth';
 import { listEmailLog } from '@/lib/db';
+import type { EmailKind } from '@/lib/quotes/emailAudit';
 import SpravaNav from '../SpravaNav';
 
 export const metadata: Metadata = {
@@ -13,6 +15,15 @@ function fmt(iso: string): string {
   const d = new Date(iso);
   return isNaN(d.getTime()) ? iso : d.toLocaleString('cs-CZ');
 }
+
+const KIND_LABELS: Record<EmailKind, string> = {
+  nabidka: 'Nabídka',
+  pripominka: 'Připomínka',
+  podekovani: 'Poděkování',
+  odpoved: 'Odpověď',
+  poptavka: 'Poptávka z webu',
+  potvrzeni: 'Potvrzení',
+};
 
 export default async function LogPage() {
   const session = await safeAuth();
@@ -39,6 +50,7 @@ export default async function LogPage() {
                   <tr className="text-left text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 border-b border-neutral-light">
                     <th className="py-3 pr-4">Kdy</th>
                     <th className="py-3 pr-4">Komu</th>
+                    <th className="py-3 pr-4">Typ</th>
                     <th className="py-3 pr-4">Předmět</th>
                     <th className="py-3 pr-4">Stav</th>
                     <th className="py-3 pr-4">Odeslal</th>
@@ -49,12 +61,23 @@ export default async function LogPage() {
                     <tr key={r.id} className="border-b border-neutral-light/60 align-top">
                       <td className="py-3 pr-4 text-neutral-dark/70 whitespace-nowrap">{fmt(r.sent_at)}</td>
                       <td className="py-3 pr-4 text-neutral-dark/70">{r.to_email}</td>
-                      <td className="py-3 pr-4 text-neutral-dark/70">{r.subject}</td>
+                      <td className="py-3 pr-4 text-neutral-dark/70 whitespace-nowrap">{r.kind ? KIND_LABELS[r.kind] ?? r.kind : '—'}</td>
+                      <td className="py-3 pr-4 text-neutral-dark/70">
+                        {r.subject}
+                        {r.job_id != null && (
+                          <Link href={`/sprava/zakazky/${r.job_id}`} className="block text-xs underline mt-1">
+                            Zakázka #{r.job_id}
+                          </Link>
+                        )}
+                      </td>
                       <td className="py-3 pr-4">
                         {r.status === 'sent' ? (
                           <span className="text-green-600 font-bold text-xs">Odesláno</span>
                         ) : (
-                          <span className="text-red-500 font-bold text-xs" title={r.error || ''}>Chyba</span>
+                          <div>
+                            <span className="text-red-500 font-bold text-xs">Chyba</span>
+                            {r.error && <p className="text-red-500 text-xs mt-1 whitespace-pre-wrap break-words">{r.error}</p>}
+                          </div>
                         )}
                       </td>
                       <td className="py-3 pr-4 text-neutral-dark/50 text-xs">{r.sent_by}</td>

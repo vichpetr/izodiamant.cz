@@ -5,6 +5,7 @@
 // (prázdný seznam), aby web nespadl. Zápisy (insertLead) jsou best-effort.
 
 import { getCfEnv } from './cfEnv';
+import type { EmailKind } from './quotes/emailAudit';
 import { appendInquiry, findContact, normalizeEmail, type ContactMatch } from './quotes/contact';
 import { bestEffort, createJob, recordMessage } from './quotes/jobs';
 import { cutArea, missingInputs } from './quotes/calc';
@@ -45,6 +46,8 @@ export interface Customer {
 
 export interface EmailLogRow {
   id: number;
+  kind: EmailKind | null;
+  job_id: number | null;
   customer_id: number | null;
   to_email: string;
   subject: string;
@@ -306,41 +309,6 @@ export async function updateRealizedAt(id: number, realizedAt: string | null): P
   const db = getDB();
   if (!db) throw new Error('Databáze není dostupná.');
   await db.prepare(`UPDATE customers SET realized_at = ? WHERE id = ?`).bind(realizedAt, id).run();
-}
-
-/** Zápis do audit logu odeslaných e-mailů. */
-export async function logEmail(input: {
-  customerId: number | null;
-  toEmail: string;
-  subject: string;
-  status: 'sent' | 'error';
-  /** Message-ID odeslané zprávy (sloupec se jmenuje resend_id z dob Resendu). */
-  messageId?: string | null;
-  error?: string | null;
-  sentBy: string;
-}): Promise<void> {
-  const db = getDB();
-  if (!db) return;
-  try {
-    await db
-      .prepare(
-        `INSERT INTO email_log (customer_id, to_email, subject, status, resend_id, error, sent_by, sent_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(
-        input.customerId,
-        input.toEmail,
-        input.subject,
-        input.status,
-        input.messageId || null,
-        input.error || null,
-        input.sentBy,
-        new Date().toISOString(),
-      )
-      .run();
-  } catch (err) {
-    console.warn('logEmail selhal (D1):', err instanceof Error ? err.message : String(err));
-  }
 }
 
 export async function listEmailLog(): Promise<EmailLogRow[]> {

@@ -18,6 +18,7 @@ import { saveDraft, sendMail, sendTransactional, type OutgoingMail } from './mai
 import { bestEffort, ensureQuoteJob, markQuoteSent, recordMessage } from '../../src/lib/quotes/jobs';
 import { pdfToImages } from './plans';
 import { clearRevisionStep } from './revision';
+import { isEmailAudit } from '../../src/lib/quotes/emailAudit';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_UPLOADS = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -84,6 +85,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (replyTo != null && replyTo !== '' && !isEmail(replyTo)) return json({ error: 'Neplatná adresa pro odpověď.' }, 400);
     if (inReplyTo != null && !(typeof inReplyTo === 'string' && /^<[^<>\s]{3,250}>$/.test(inReplyTo))) return json({ error: 'Neplatné In-Reply-To.' }, 400);
     if (references != null && !(typeof references === 'string' && references.length <= 8000 && /^<[^<>\s]{3,250}>( <[^<>\s]{3,250}>)*$/.test(references))) return json({ error: 'Neplatné References.' }, 400);
+    if (body.audit !== undefined && !isEmailAudit(body.audit)) return json({ error: 'Neplatné údaje pro audit e-mailu.' }, 400);
     const result = await sendTransactional(env, {
       to,
       subject: subject.replace(/[\r\n]+/g, ' ').trim(),
@@ -93,7 +95,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       webForm: body.webForm === true,
       inReplyTo: (inReplyTo as string | null | undefined) ?? null,
       references: (references as string | null | undefined) ?? null,
-    });
+    }, body.audit);
     return json({ ok: true, ...result });
   }
 
@@ -319,7 +321,9 @@ async function handle(request: Request, env: Env): Promise<Response> {
         await recordOutbound(env, quoteId, mail, log.subject, messageId, 'koncept', admin);
         return json({ ok: true, folder, version: version?.version ?? null, attachments: attachments.map((a) => a.filename) });
       }
-      const { messageId } = await sendMail(env, mail);
+      const { messageId } = await sendMail(env, mail, {
+        kind: 'nabidka', sentBy: admin ?? 'system', customerId: quote.customer_id, jobId: quote.job_id,
+      });
       await logQuoteMessage(env, { ...log, kind: 'sent', messageId, status: 'ok' });
       await recordOutbound(env, quoteId, mail, log.subject, messageId, 'nabidka', admin);
       await updateQuote(env, quoteId, { status: 'odeslano' });

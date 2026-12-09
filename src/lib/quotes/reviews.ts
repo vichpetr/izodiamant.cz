@@ -9,6 +9,7 @@ import { createJob, logEvent, recordMessage, type JobsDb } from './jobs';
 import { REALIZED_STAGES, jobStage, transitionStage } from './pipeline';
 import { QUOTE_AUTHOR } from './model';
 import { ensureReviewToken, reviewLink } from './reviewLink';
+import type { EmailAudit } from './emailAudit';
 
 export const REVIEW_REMINDER_DAYS = 6;
 /** Poděkování + jedna připomínka. */
@@ -191,6 +192,7 @@ export async function dueReviewRequests(db: FollowUpDb, now = new Date()): Promi
               (SELECT group_concat(at) FROM (
                  SELECT created_at AS at FROM messages WHERE job_id = j.id AND kind = 'podekovani' AND direction = 'out' AND status = 'ok'
                  UNION SELECT sent_at FROM email_log WHERE customer_id = c.id AND status = 'sent' AND sent_at >= j.realized_at
+                   AND (kind IS NULL OR kind = 'podekovani') AND (job_id IS NULL OR job_id = j.id)
                    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.job_id = j.id AND m.kind = 'podekovani' AND m.message_id = email_log.resend_id))) AS sent,
               (SELECT max(created_at) FROM messages WHERE job_id = j.id AND direction = 'in' AND status = 'ok') AS lastIn
          FROM jobs j JOIN customers c ON c.id = j.customer_id
@@ -243,12 +245,6 @@ export async function recordReviewRequest(
     createdBy: input.actor,
     at,
   });
-  await db
-    .prepare(
-      `INSERT INTO email_log (customer_id, to_email, subject, status, resend_id, error, sent_by, sent_at) VALUES (?, ?, ?, 'sent', ?, NULL, ?, ?)`,
-    )
-    .bind(input.customerId, input.to, input.subject, input.messageId, input.actor ?? 'system', at)
-    .run();
   await db.prepare(`UPDATE jobs SET review_status = 'vyzadano' WHERE id = ? AND coalesce(review_status, 'nevyzadano') IN ('nevyzadano', 'vyzadano')`).bind(input.jobId).run();
   await logEvent(db, input.jobId, 'review', { status: 'vyzadano', attempt: input.attempt }, input.actor, at);
   await transitionStage(db, input.jobId, 'hodnoceni', { actor: input.actor, at, onlyFrom: ['hotovo'] });
@@ -382,7 +378,7 @@ export function reviewEmail(salutation: string | null, attempt = 1, urls: Review
 
 // ─── Odeslání ───────────────────────────────────────────────────────────────
 
-export type ReviewMailer = (mail: { to: string; subject: string; html: string; inReplyTo: string | null }) => Promise<{ messageId: string }>;
+export type ReviewMailer = (mail: { to: string; subject: string; html: string; inReplyTo: string | null; audit: EmailAudit }) => Promise<{ messageId: string }>;
 
 /**
  * Pošle poděkování / připomínku jedné zakázce a zapíše ho. Web (tlačítko v „Dnes udělat“)
@@ -412,7 +408,10 @@ export async function sendReviewRequest(
   const token = await ensureReviewToken(db, jobId).catch(() => null);
   const mail = reviewEmail(salutation, request.attempt, urls, token, opts.origin);
   const inReplyTo = await reviewThreadAnchor(db, jobId);
-  const { messageId } = await mailer({ to: request.email, subject: mail.subject, html: mail.html, inReplyTo });
+  const { messageId } = await mailer({
+    to: request.email, subject: mail.subject, html: mail.html, inReplyTo,
+    audit: { kind: 'podekovani', sentBy: actor ?? 'system', customerId: request.customerId, jobId },
+  });
   await recordReviewRequest(db, {
     jobId,
     customerId: request.customerId,

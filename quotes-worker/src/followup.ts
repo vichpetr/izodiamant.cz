@@ -137,7 +137,9 @@ export async function sendFollowUp(
       await record(env, quote.id, mail, messageId, admin);
       return { folder };
     }
-    const { messageId } = await sendMail(env, mail);
+    const { messageId } = await sendMail(env, mail, {
+      kind: 'pripominka', sentBy: admin ?? 'system', customerId: quote.customer_id, jobId: quote.job_id,
+    });
     await logQuoteMessage(env, { ...log, kind: 'pripominka', messageId, status: 'ok' });
     await record(env, quote.id, mail, messageId, admin);
     return {};
