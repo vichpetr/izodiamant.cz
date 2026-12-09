@@ -4,11 +4,13 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { QuoteListRow } from '@/lib/quotesDb';
 import { formatArea, formatCzk } from '@/lib/quotes/calc';
 import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
 import { StatusBadge, fileUrl, fmtDateTime } from './ui';
+
+const PAGE_SIZE = 20;
 
 function priceLabel(q: QuoteListRow): string {
   if (!q.items_count) return '—';
@@ -19,6 +21,8 @@ function priceLabel(q: QuoteListRow): string {
 export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
   const [status, setStatus] = useState<'all' | QuoteStatus>('all');
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const tableRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   const filtered = useMemo(() => {
@@ -36,36 +40,65 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
     return c;
   }, [quotes]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const paginated = filtered.slice(start, start + PAGE_SIZE);
+
+  function changePage(nextPage: number) {
+    setPage(Math.max(1, Math.min(nextPage, totalPages)));
+    tableRef.current?.scrollIntoView({ block: 'start' });
+  }
+
   return (
-    <div className="bg-white rounded-3xl border border-neutral-dark/5 overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 p-4 border-b border-neutral-light">
+    <div ref={tableRef} className="bg-white rounded-3xl border border-neutral-dark/5 overflow-hidden">
+      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-4 border-b border-neutral-light">
         <button
           type="button"
-          onClick={() => setStatus('all')}
-          className={`text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg ${status === 'all' ? 'bg-neutral-dark text-white' : 'bg-neutral-light text-neutral-dark/60'}`}
+          onClick={() => {
+            setStatus('all');
+            setPage(1);
+          }}
+          className={`shrink-0 text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg ${status === 'all' ? 'bg-neutral-dark text-white' : 'bg-neutral-light text-neutral-dark/60'}`}
         >
           Vše ({quotes.length})
         </button>
-        {(Object.keys(QUOTE_STATUSES) as QuoteStatus[]).map((s) =>
-          counts[s] ? (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setStatus(s)}
-              className={`text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg ${status === s ? 'bg-neutral-dark text-white' : 'bg-neutral-light text-neutral-dark/60'}`}
-            >
-              {QUOTE_STATUSES[s]} ({counts[s]})
-            </button>
-          ) : null,
-        )}
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Hledat…"
-          aria-label="Hledat v nabídkách"
-          className="ml-auto border-2 border-neutral-light rounded-xl px-3 py-1.5 text-sm outline-none focus:border-primary"
-        />
+        <div className={`relative shrink-0 rounded-lg ${status !== 'all' ? 'bg-neutral-dark text-white' : 'bg-neutral-light text-neutral-dark/60'}`}>
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as 'all' | QuoteStatus);
+              setPage(1);
+            }}
+            aria-label="Filtrovat podle stavu"
+            className="appearance-none bg-transparent text-[11px] font-black uppercase tracking-widest pl-3 pr-8 py-1.5 rounded-lg focus-visible:outline-primary"
+          >
+            <option value="all" className="text-neutral-dark">Stav…</option>
+            {(Object.keys(QUOTE_STATUSES) as QuoteStatus[]).map((s) =>
+              counts[s] ? (
+                <option key={s} value={s} className="text-neutral-dark">{QUOTE_STATUSES[s]} ({counts[s]})</option>
+              ) : null,
+            )}
+          </select>
+          <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">▾</span>
+        </div>
+        <div className="relative flex-1 min-w-0 basis-full sm:basis-auto sm:min-w-[16rem]">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-dark/60">
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="m16 16 4 4" />
+          </svg>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Hledat klienta, e-mail, místo, číslo nabídky…"
+            aria-label="Hledat v nabídkách"
+            className="w-full min-w-0 border-2 border-primary bg-primary/10 rounded-xl shadow-sm font-medium pl-10 pr-3 py-2.5 text-base outline-none placeholder:text-neutral-dark/60 focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/30"
+          />
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -85,7 +118,7 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((q) => (
+              {paginated.map((q) => (
                 <tr
                   key={q.id}
                   onClick={(e) => {
@@ -127,6 +160,32 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-neutral-light text-sm">
+          <span className="text-neutral-dark/60">{start + 1}–{Math.min(start + PAGE_SIZE, filtered.length)} z {filtered.length}</span>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              aria-label="Předchozí strana nabídek"
+              disabled={currentPage === 1}
+              onClick={() => changePage(currentPage - 1)}
+              className="rounded-lg bg-neutral-light px-3 py-2 font-bold hover:bg-neutral-dark/10 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-neutral-light"
+            >
+              ← Předchozí
+            </button>
+            <span aria-live="polite" className="whitespace-nowrap text-neutral-dark/60">Strana {currentPage} z {totalPages}</span>
+            <button
+              type="button"
+              aria-label="Další strana nabídek"
+              disabled={currentPage === totalPages}
+              onClick={() => changePage(currentPage + 1)}
+              className="rounded-lg bg-neutral-light px-3 py-2 font-bold hover:bg-neutral-dark/10 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-neutral-light"
+            >
+              Další →
+            </button>
+          </div>
         </div>
       )}
     </div>
