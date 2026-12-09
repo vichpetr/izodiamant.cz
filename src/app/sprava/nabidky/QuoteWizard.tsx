@@ -41,6 +41,7 @@ const STEPS: { step: Step; label: string }[] = [
 
 export default function QuoteWizard({
   initialStep,
+  novaSprava = false,
   top,
   hints,
   step1,
@@ -48,6 +49,7 @@ export default function QuoteWizard({
   step3,
 }: {
   initialStep: Step;
+  novaSprava?: boolean;
   /** Nad kroky, viditelné ve všech krocích a s přístupem k průvodci (useWizard). */
   top?: React.ReactNode;
   /** Krátký stav pod názvem kroku, např. „3 přílohy“, „verze 2“. */
@@ -106,13 +108,13 @@ export default function QuoteWizard({
             type="button"
             onClick={() => goTo(s)}
             aria-current={step === s ? 'step' : undefined}
-            className={`text-left rounded-2xl px-4 py-3 border-2 transition-colors ${
+            className={`text-left rounded-2xl px-4 py-3 border-2 transition-colors ${novaSprava ? 'max-sm:min-h-[44px] max-sm:min-w-0 max-sm:px-2 max-sm:py-2' : ''} ${
               step === s ? 'border-primary bg-white' : 'border-transparent bg-white/60 hover:bg-white'
             }`}
           >
-            <span className={`text-[10px] font-black uppercase tracking-widest ${step === s ? 'text-primary-ink' : 'text-neutral-dark/40'}`}>Krok {s}</span>
-            <span className="block font-black uppercase italic text-neutral-dark leading-tight">{label}</span>
-            {hints[s] && <span className="block text-[11px] text-neutral-dark/50 mt-0.5 truncate">{hints[s]}</span>}
+            <span className={`text-[10px] font-black uppercase tracking-widest ${step === s ? 'text-primary-ink' : 'text-neutral-dark/40'}`}>{novaSprava ? <><span className="sm:hidden">{s}</span><span className="hidden sm:inline">Krok {s}</span></> : `Krok ${s}`}</span>
+            <span className={`block font-black uppercase italic text-neutral-dark leading-tight ${novaSprava ? 'max-sm:text-[11px] max-sm:normal-case max-sm:not-italic' : ''}`}>{label}</span>
+            {hints[s] && <span className={`block text-[11px] text-neutral-dark/50 mt-0.5 truncate ${novaSprava ? 'max-sm:hidden' : ''}`}>{hints[s]}</span>}
           </button>
         ))}
       </nav>
