@@ -43,10 +43,10 @@ test('pole napovídají od dvou znaků a seznam má nejvýše osm výsledků', (
   assert.equal(filterContacts(Array.from({ length: 15 }, (_, id) => ({ ...jan, id })), 'jan').length, 8);
 });
 
-test('konflikty používají trim a case pro jméno, normalizeEmail a phoneKey', () => {
+test('konflikty ignorují u jména diakritiku, velikost písmen a mezery, e-mail a telefon normalizují', () => {
   const same = { name: '  JAN NOVÁK ', email: ' ján@příklad.cz ', phone: '777123456' };
   assert.deepEqual([...contactConflicts(same, jan)], []);
-  assert.deepEqual([...contactConflicts({ ...same, name: 'Jan Novak' }, jan)], ['name'], 'u konfliktu jména se diakritika zachovává');
+  assert.deepEqual([...contactConflicts({ ...same, name: 'Jan Novak' }, jan)], []);
   assert.deepEqual([...contactConflicts(empty, jan)], []);
   assert.deepEqual([...contactConflicts({ name: 'Eva', email: 'jiný@x.cz', phone: '123' }, jan, 'email')], ['name', 'phone']);
   assert.deepEqual([...contactConflicts({ name: 'Eva', email: 'e@x.cz', phone: '123' }, { ...jan, email: null, phone: null }, 'name')], []);
@@ -76,4 +76,11 @@ test('nabídka zachová vlastní hodnoty, prázdná pole doplní z kontaktu', ()
   assert.deepEqual(plain(quoteContactValues({ name: ' Eva ', email: ' e@x.cz ', phone: ' 123 ' }, jan)), { name: 'Eva', email: 'e@x.cz', phone: '123' });
   assert.deepEqual(plain(quoteContactValues(empty, jan)), { name: jan.name, email: jan.email, phone: jan.phone });
   assert.deepEqual(plain(quoteContactValues(empty)), empty);
+});
+
+test('jméno lišící se jen diakritikou, velikostí písmen nebo mezerami je stejný kontakt', () => {
+  const typed = { name: 'jan  novak', email: '', phone: '' };
+  assert.equal(contactMode(typed, jan), 'link');
+  assert.deepEqual(plain(contactConflicts(typed, jan, 'email')), []);
+  assert.equal(contactMode({ ...typed, name: 'Jana Nováková' }, jan), 'separate');
 });

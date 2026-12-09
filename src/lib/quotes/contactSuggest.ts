@@ -7,7 +7,7 @@ export type ContactChoices = Partial<Record<ContactField, 'keep' | 'take'>>;
 export const CONTACT_FIELDS: ContactField[] = ['name', 'email', 'phone'];
 
 function searchKey(value: string): string {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 function phoneSearch(value: string): string {
@@ -27,7 +27,7 @@ export function filterContacts(contacts: SuggestedContact[], query: string, fiel
 }
 
 export function sameContactValue(field: ContactField, a: string, b: string): boolean {
-  if (field === 'name') return a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (field === 'name') return searchKey(a) === searchKey(b);
   if (field === 'email') return (normalizeEmail(a) ?? a.trim().toLowerCase()) === (normalizeEmail(b) ?? b.trim().toLowerCase());
   return (phoneKey(a) ?? a.replace(/\D/g, '')) === (phoneKey(b) ?? b.replace(/\D/g, ''));
 }

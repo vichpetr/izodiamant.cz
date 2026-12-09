@@ -58,7 +58,6 @@ function QuoteDialog({ customers, action, onClose }: { customers: SuggestedConta
   function cancelSelection() {
     if (pending?.field) setValues((current) => ({ ...current, [pending.field!]: '' }));
     setQuery('');
-    setLinked(null);
     setPending(null);
   }
 
