@@ -45,8 +45,6 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
   const start = (currentPage - 1) * PAGE_SIZE;
   const paginated = filtered.slice(start, start + PAGE_SIZE);
 
-  if (page !== currentPage) setPage(currentPage);
-
   function changePage(nextPage: number) {
     setPage(Math.max(1, Math.min(nextPage, totalPages)));
     tableRef.current?.scrollIntoView({ block: 'start' });
@@ -98,7 +96,7 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
             }}
             placeholder="Hledat klienta, e-mail, místo, číslo nabídky…"
             aria-label="Hledat v nabídkách"
-            className="w-full min-w-0 border-2 border-primary/40 bg-primary/5 rounded-xl pl-10 pr-3 py-2.5 text-base outline-none placeholder:text-neutral-dark/60 focus:border-primary focus:ring-2 focus:ring-primary/20"
+            className="w-full min-w-0 border-2 border-primary bg-primary/10 rounded-xl shadow-sm font-medium pl-10 pr-3 py-2.5 text-base outline-none placeholder:text-neutral-dark/60 focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/30"
           />
         </div>
       </div>
