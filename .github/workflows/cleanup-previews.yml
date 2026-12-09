@@ -5,6 +5,7 @@ name: Cleanup Previews
 #   Úklid (každé pondělí, ruční spuštění a push tohoto souboru do master) – smaže všechny
 #   previews, ke kterým nepatří žádný otevřený PR.
 # Název preview se odvozuje stejně jako v deploy-web.yml (krok Deploy) – držet v souladu.
+# Preview auth-proxy se nemaže nikdy (viz KEEP).
 on:
   pull_request:
     types: [closed]
@@ -55,8 +56,9 @@ jobs:
           echo "Previews: $(jq -r 'map(.name) | join(", ")' <<<"$PREVIEWS")"
 
           # Previews větví s otevřeným PR zůstávají vždy.
-          KEEP=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref' \
-            | while read -r b; do slug "$b"; done | sort -u)
+          # Stálé Preview auth-proxy (přihlášení všech Preview, deploy-web.yml) zůstává také.
+          KEEP=$( { echo auth-proxy; gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref' \
+            | while read -r b; do slug "$b"; done; } | sort -u)
 
           case "$EVENT" in
             pull_request)
