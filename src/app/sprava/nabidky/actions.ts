@@ -186,7 +186,7 @@ export async function saveQuoteAction(_prev: ActionState, formData: FormData): P
       mode: formData.get('mode') === 'varianty' ? 'varianty' : 'kombinace',
       transport_price: Math.round(number(formData, 'transport_price', 0, 1_000_000, 'Doprava') ?? 0),
       region: isRegion(formData.get('region')) ? String(formData.get('region')) : null,
-      distance_km: number(formData, 'distance_km', 0, 3000, 'Vzdálenost'),
+      distance_km: null,
       transport_calc: null,
       intro: text(formData, 'intro', 1500),
       conditions: JSON.stringify(conditions),
@@ -196,6 +196,13 @@ export async function saveQuoteAction(_prev: ActionState, formData: FormData): P
     // Automatická doprava: sazby (snímek z ceníku) přijdou z formuláře, cenu spočítáme
     // tady – uložená transport_price je jen pro přehled nabídek.
     const calc = parseTransportCalc(String(formData.get('transport_calc') ?? ''));
+    // U ruční dopravy je vzdálenost skrytá a nepoužívá se: neplatnou hodnotu (třeba částku
+    // zapsanou do km) zahodíme, jinak by nabídka nešla uložit ani opravit.
+    try {
+      fields.distance_km = number(formData, 'distance_km', 0, 3000, 'Vzdálenost');
+    } catch (err) {
+      if (calc) throw err;
+    }
     if (calc) {
       fields.transport_calc = JSON.stringify(calc);
       fields.transport_price = computeTotals(fields, items).transport;
