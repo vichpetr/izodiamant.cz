@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 const config: Config = {
   content: [
@@ -53,6 +54,9 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // Vestavěné max-* varianty Tailwind vypne, když je mezi screens „raw“ (desktop výše).
+    plugin(({ addVariant }) => addVariant("max-sm", "@media not all and (min-width: 640px)")),
+  ],
 };
 export default config;

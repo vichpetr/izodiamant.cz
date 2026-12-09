@@ -83,7 +83,7 @@ export default async function NabidkyPage({ searchParams }: { searchParams: Prom
           </div>
         )}
         {id ? (
-          <QuoteDetail id={Number(id)} step={Number(krok)} status={status} />
+          <QuoteDetail id={Number(id)} step={Number(krok)} status={status} nova={nova} />
         ) : nova ? (
           <QuoteList />
         ) : (
@@ -131,7 +131,7 @@ async function QuoteListWithDailyWork({ status }: { status: Awaited<ReturnType<t
   );
 }
 
-async function QuoteDetail({ id, step, status }: { id: number; step: number; status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
+async function QuoteDetail({ id, step, status, nova }: { id: number; step: number; status: Awaited<ReturnType<typeof getWorkerStatus>>; nova: boolean }) {
   const [bundle, pricing] = await Promise.all([Number.isInteger(id) ? getQuoteBundle(id) : null, getPricing()]);
   if (!bundle) {
     return (
@@ -229,6 +229,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
       {quote.job_id && REALIZED_STAGES.some((stage) => stage === job?.stage) && <ReviewLinkCard jobId={quote.job_id} />}
 
       <QuoteWizard
+        novaSprava={nova}
         initialStep={initialStep}
         top={
           quote.job_id && (
@@ -258,7 +259,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
             )}
           </>
         }
-        step2={<QuoteEditor key={quote.id} quote={quote} items={items} files={files} pricing={pricing} saveAction={saveQuoteAction} />}
+        step2={<QuoteEditor novaSprava={nova} key={quote.id} quote={quote} items={items} files={files} pricing={pricing} saveAction={saveQuoteAction} />}
         step3={
           <div className="grid lg:grid-cols-3 gap-6 items-start">
             <div className="lg:col-span-2 space-y-6">

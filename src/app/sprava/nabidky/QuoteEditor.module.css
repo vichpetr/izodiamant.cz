@@ -1,0 +1,62 @@
+@media not all and (min-width: 640px) {
+  .editor {
+    padding-bottom: calc(10rem + env(safe-area-inset-bottom));
+  }
+
+  .editor input:not([type='hidden']),
+  .editor select,
+  .editor textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .editor button {
+    min-height: 44px;
+  }
+
+  .editor button:focus-visible {
+    outline: 2px solid theme('colors.primary.ink');
+    outline-offset: 2px;
+  }
+
+  .editor label > span:first-child {
+    color: theme('colors.neutral.dark');
+  }
+
+  .editor .summaryBar {
+    position: static;
+  }
+
+  .editor .technologyGroup {
+    display: contents;
+  }
+
+  .editor .section {
+    display: block;
+    margin-top: 12px;
+    padding: 0;
+    border: 1px solid theme('colors.neutral.dark / 5%');
+    border-radius: 1.5rem;
+    background: white;
+    min-width: 0;
+    scroll-margin-top: 1rem;
+  }
+
+  .editor .section[data-open='true'] {
+    border-color: theme('colors.primary.DEFAULT');
+  }
+
+  .editor .section[data-error='true'] {
+    border-color: theme('colors.red.600');
+    background: theme('colors.red.50');
+  }
+
+  .editor .item > * {
+    grid-column: span 12 / span 12;
+    min-width: 0;
+  }
+
+  .editor .item button[aria-label^='Odebrat'] {
+    min-width: 44px;
+  }
+}
