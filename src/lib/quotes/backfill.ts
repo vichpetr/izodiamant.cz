@@ -135,7 +135,7 @@ export async function backfillPreview(db: BackfillDb): Promise<BackfillCounts> {
     ),
     prijateEmaily: await count(db, `SELECT count(*) AS n FROM inbox_messages WHERE msg_id IS NULL AND status IN ('nabidka', 'dotaz', 'odpoved')`),
     zpravyKNabidkam: await count(db, 'SELECT count(*) AS n FROM quote_messages'),
-    podekovani: await count(db, 'SELECT count(*) AS n FROM email_log'),
+    podekovani: await count(db, "SELECT count(*) AS n FROM email_log WHERE kind IS NULL OR kind = 'podekovani'"),
     podkladyKZakazce: await count(
       db,
       'SELECT count(*) AS n FROM quote_files f JOIN quotes q ON q.id = f.quote_id WHERE f.job_id IS NULL',
@@ -352,7 +352,7 @@ async function steps(db: BackfillDb, actor: string, out: BackfillCounts, checkpo
     error: string | null;
     sent_by: string;
     sent_at: string;
-  }>(db, 'SELECT customer_id, to_email, subject, status, resend_id, error, sent_by, sent_at FROM email_log ORDER BY sent_at, id');
+  }>(db, "SELECT customer_id, to_email, subject, status, resend_id, error, sent_by, sent_at FROM email_log WHERE kind IS NULL OR kind = 'podekovani' ORDER BY sent_at, id");
   for (const e of thanks) {
     checkpoint();
     if (await messageExists(db, { messageId: e.resend_id, kind: 'podekovani', subject: e.subject, at: e.sent_at })) continue;
