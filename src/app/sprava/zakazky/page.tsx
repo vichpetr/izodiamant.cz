@@ -46,7 +46,7 @@ export default async function ZakazkyPage({ searchParams }: { searchParams: Prom
             <NewQuoteModal customers={customers} action={createQuoteAction} mobileFloating />
           </div>}
         </div>
-        {nova && <DailyWork status={status} />}
+        {nova && <div className="space-y-6 max-sm:hidden"><DailyWork status={status} /></div>}
         {!db && <p role="status">Databáze není připojená. Zakázky nyní nelze načíst.</p>}
         <section className={`${cardCls} ${nova ? 'max-sm:bg-transparent max-sm:border-0 max-sm:rounded-none max-sm:p-0' : ''}`}>
           <nav aria-label="Filtr zakázek" className={`flex gap-2 mb-5 ${nova ? 'flex-nowrap overflow-x-auto py-1 sm:flex-wrap sm:overflow-visible sm:py-0' : 'flex-wrap'}`}>
