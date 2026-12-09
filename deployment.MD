@@ -230,7 +230,8 @@ Bez těchto secrets job jen tiše doběhne (nic nenaplánuje), workflow nepadá.
 Tento Worker:
 - Parsuje recenze z Firmy.cz (HTML widget).
 - Načítá recenze z Google Places API (Place Details).
-- Vrací sjednocenou strukturu s polem `source` (`firmy` nebo `google`) tak, aby je web mohl zobrazovat v jednotném designu a s rozlišením zdroje.
+- Volitelně čte doporučení Facebooku; nastavení Page tokenu a výstup jsou v [docs/facebook-reviews.md](docs/facebook-reviews.md). Doporučení nemění hvězdičkový průměr ani počet a web je zatím nezobrazuje.
+- Vrací sjednocenou strukturu s polem `source` (`firmy`, `google` nebo `facebook`); web zobrazuje hvězdičkové recenze s rozlišením zdroje.
 
 ### 2.1 Co potřebujete
 
