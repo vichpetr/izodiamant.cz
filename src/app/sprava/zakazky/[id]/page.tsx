@@ -12,7 +12,6 @@ import { waitingForUs, type TimelineItem } from '@/lib/quotes/timeline';
 import { reviewUrls } from '@/lib/thankYouEmail';
 import { isQuotesWorkerAvailable } from '@/lib/quotesWorker';
 import SpravaNav from '../../SpravaNav';
-import { uiFlag } from '../../uiFlag';
 import NextStepCard from '../../nabidky/NextStepCard';
 import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
 import { cardCls, fileUrl, fmtDateTime, headingCls } from '../../nabidky/ui';
@@ -51,7 +50,7 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
   const detail = await getJobDetail(db, jobId);
   if (!detail) notFound();
   const { job, timeline, quotes, files } = detail;
-  const [incoming, nova] = await Promise.all([latestIncoming(db, jobId), uiFlag(email, 'novaSprava')]);
+  const incoming = await latestIncoming(db, jobId);
   const last = timeline.filter((item) => item.message?.status === 'ok' && item.message.kind !== 'koncept' && ['incoming', 'outgoing'].includes(item.type)).at(-1)?.message ?? null;
 
   const preview = conversationPreview(timeline);
@@ -82,10 +81,10 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
   const quickActionCls = 'min-h-16 rounded-2xl bg-white border border-neutral-dark/10 flex items-center justify-center gap-2 text-sm font-bold text-primary-ink';
 
   return (
-    <main data-hide-bottom-nav={nova ? true : undefined} className="min-h-screen bg-neutral-light">
+    <main data-hide-bottom-nav={true} className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakazky" email={email} />
-      <div className={`max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-6 ${nova ? 'hidden sm:block' : ''}`}>
-        <Link prefetch={false} href={nova ? '/sprava/zakazky' : '/sprava/nabidky'} className="text-sm text-primary-ink hover:underline">{nova ? '← Zakázky' : '← Nabídky'}</Link>
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-6 hidden sm:block">
+        <Link prefetch={false} href="/sprava/zakazky" className="text-sm text-primary-ink hover:underline">← Zakázky</Link>
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-black uppercase italic">{job.title ?? `Zakázka #${job.id}`}</h1>
           <span className="rounded-full bg-white px-3 py-1 text-sm font-bold">{stageLabel(job.stage)}</span>
@@ -123,7 +122,7 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
           </aside>
         </div>
       </div>
-      {nova && <div className="px-4 pt-4 sm:hidden">
+      <div className="px-4 pt-4 sm:hidden">
         <Link prefetch={false} href="/sprava/zakazky" className="inline-flex min-h-11 items-center mb-4 text-sm text-primary-ink hover:underline">← Zakázky</Link>
         <MobileJobDetail
           header={<header className="space-y-2">
@@ -157,7 +156,7 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
             { title: 'Realizace a hodnocení', summary: `${job.realized_at ? `Realizováno ${fmtDateTime(job.realized_at)}` : job.next_step === REALIZATION_STEP ? `Termín ${fmtDateTime(job.next_step_at)}` : 'Nenaplánováno'} · ${reviewLabel}`, content: <>{realization}{reviews}</> },
           ]}
         />
-      </div>}
+      </div>
     </main>
   );
 }

@@ -60,7 +60,7 @@ function load(path, modules) {
   return context.exports;
 }
 
-async function renderPage(nova, hasContact = true) {
+async function renderPage(hasContact = true) {
   const reads = { detail: 0, incoming: 0 };
   const actions = Object.fromEntries(['acceptJob', 'changeStage', 'createQuoteFromConversation', 'realizeJob', 'replyAction', 'saveNextStep'].map((name) => [name, async () => null]));
   const actionCards = [];
@@ -92,7 +92,6 @@ async function renderPage(nova, hasContact = true) {
     '@/lib/thankYouEmail': { reviewUrls: {} },
     '@/lib/quotesWorker': { isQuotesWorkerAvailable: () => true },
     '../../SpravaNav': { default: () => null },
-    '../../uiFlag': { uiFlag: async () => nova },
     '../../nabidky/NextStepCard': { default: (props) => { actionCards.push(props); return react.createElement('section', null, 'Stávající akce zakázky'); } },
     '@/lib/quotes/model': { QUOTE_STATUSES: {} },
     '../../nabidky/ui': ui,
@@ -106,8 +105,8 @@ async function renderPage(nova, hasContact = true) {
   return { html, reads, actionCards, actions };
 }
 
-test('nová správa přidá mobilní sekce a značku pro navigaci bez dalších dotazů', async () => {
-  const { html, reads, actionCards, actions } = await renderPage(true);
+test('detail vykreslí mobilní sekce a značku pro navigaci bez dalších dotazů', async () => {
+  const { html, reads, actionCards, actions } = await renderPage();
   assert.match(html, /data-hide-bottom-nav="true"/);
   assert.equal((html.match(/<details/g) ?? []).length, 5);
   assert.doesNotMatch(html, /<details[^>]*\sopen(?:[\s=>])/);
@@ -130,16 +129,8 @@ test('nová správa přidá mobilní sekce a značku pro navigaci bez dalších 
   }
 });
 
-test('vypnutá nová správa ponechá původní detail bez mobilních ovládacích prvků', async () => {
-  const { html, reads } = await renderPage(false);
-  assert.doesNotMatch(html, /data-hide-bottom-nav|<details|Změnit stav|tel:|mailto:/);
-  assert.match(html, /Časová osa konverzace/);
-  assert.match(html, /Stávající odpověď/);
-  assert.deepEqual(reads, { detail: 1, incoming: 1 });
-});
-
 test('chybějící kontakty nevytvářejí prázdné odkazy a odpověď je zakázaná s vysvětlením', async () => {
-  const { html } = await renderPage(true, false);
+  const { html } = await renderPage(false);
   assert.doesNotMatch(html, /href="(?:tel:|mailto:)/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Zavolat/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>E-mail/);

@@ -167,9 +167,9 @@ test('seznam zakázek: GET hledání zachová filtr a záložky zachovají hleda
       listJobs: async (_db, opts) => { calls.push(opts); return []; },
       countJobs: async (_db, q) => { assert.equal(q, 'Anna & Dům'); return { aktivni: 12, ceka: 2, odeslane: 3, realizovane: 4, ztracene: 5, vse: 21 }; },
     },
-    '@/lib/quotesDb': {}, '@/lib/quotesWorker': {}, '../SpravaNav': () => null,
-    '../nabidky/actions': {}, '../nabidky/DailyWork': {}, '../nabidky/NewQuoteModal': {},
-    '../nabidky/ui': ui, '../uiFlag': { uiFlag: async () => false },
+    '@/lib/quotesDb': { listCustomerOptions: async () => [] }, '@/lib/quotesWorker': { getWorkerStatus: async () => null }, '../SpravaNav': () => null,
+    '../nabidky/actions': {}, '../nabidky/DailyWork': () => null, '../nabidky/NewQuoteModal': () => null,
+    '../nabidky/ui': ui,
     './auth': { requireAdmin: async () => 'admin@example.cz' },
   });
   const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({ filtr: 'realizovane', q: '  Anna & Dům  ' }) }));

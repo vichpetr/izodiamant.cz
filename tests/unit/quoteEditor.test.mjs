@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 const require = createRequire(import.meta.url);
 
-function editor({ novaSprava = true, quote: overrides = {}, items: itemOverrides, result = { ok: true, message: 'Uloženo' } } = {}) {
+function editor({ quote: overrides = {}, items: itemOverrides, result = { ok: true, message: 'Uloženo' } } = {}) {
   const slots = [];
   let cursor = 0;
   let effects = [];
@@ -79,7 +79,7 @@ function editor({ novaSprava = true, quote: overrides = {}, items: itemOverrides
     conditions: '[]', mode: 'kombinace', transport_price: 4000, transport_calc: null, distance_km: 80, ...overrides };
   const items = itemOverrides ?? [{ technology: 'diamantove-lano', length_m: 25, thickness_cm: 50, price_per_m2: 4800, area_m2: 12.5 }];
   const Component = load('src/app/sprava/nabidky/QuoteEditor.tsx').default;
-  const props = { novaSprava, quote, items, files: [], pricing, saveAction: async (_prev, fd) => { saved.push(fd); return result; } };
+  const props = { quote, items, files: [], pricing, saveAction: async (_prev, fd) => { saved.push(fd); return result; } };
   let tree;
   const render = () => {
     for (let i = 0; i < 3; i++) {
@@ -121,12 +121,6 @@ test('mobil: pět sbalených sekcí a vždy nejvýš jedna otevřená; marker je
   assert.match(ui.html(), /data-hide-bottom-nav/);
   ui.setStep(3);
   assert.doesNotMatch(ui.html(), /data-hide-bottom-nav/);
-});
-
-test('původní správa nemá mobilní akordeon ani spodní ukládání', () => {
-  const ui = editor({ novaSprava: false });
-  assert.doesNotMatch(ui.html(), /data-hide-bottom-nav|aria-expanded|value="save"/);
-  assert.equal(ui.section('client').props.mobile, false);
 });
 
 test('ruční doprava ignoruje neplatné km; přepínání zachová model a částku z computeTotals', () => {

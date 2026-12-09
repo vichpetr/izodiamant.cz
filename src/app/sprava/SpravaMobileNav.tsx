@@ -40,7 +40,7 @@ export default function SpravaMobileNav({ active, links, children }: {
     <div className="sprava-bottom-nav sm:hidden">
       <nav aria-label="Hlavní navigace správy" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-neutral-dark/10 bg-white pb-[env(safe-area-inset-bottom)] text-neutral-dark">
         {TABS.map((tab) => {
-          const selected = active === tab.href || (active === '/sprava/nabidky' && tab.href === '/sprava/zakazky');
+          const selected = active === tab.href;
           return <Link key={tab.href} prefetch={false} href={tab.href} aria-current={selected ? 'page' : undefined} className={tabClass(selected)}>
             <span aria-hidden="true" className={`h-1 w-6 rounded-full ${selected ? 'bg-primary' : 'bg-transparent'}`} />
             {tab.label}

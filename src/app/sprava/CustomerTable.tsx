@@ -29,14 +29,10 @@ export default function CustomerTable({
   customers,
   deleteCustomerAction,
   updateRealizedAtAction,
-  todayHref,
-  novaSprava = false,
 }: {
   customers: Customer[];
   deleteCustomerAction: Action;
   updateRealizedAtAction: Action;
-  todayHref: string;
-  novaSprava?: boolean;
 }) {
   const [createdFrom, setCreatedFrom] = useState('');
   const [createdTo, setCreatedTo] = useState('');
@@ -87,11 +83,11 @@ export default function CustomerTable({
   const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const rangeFrom = filtered.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const rangeTo = Math.min(currentPage * PAGE_SIZE, filtered.length);
-  const mobileControlCls = novaSprava ? 'max-sm:min-h-11 max-sm:min-w-0 max-sm:w-full max-sm:text-base' : '';
-  const mobileDateRangeCls = novaSprava ? 'max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]' : '';
+  const mobileControlCls = 'max-sm:min-h-11 max-sm:min-w-0 max-sm:w-full max-sm:text-base';
+  const mobileDateRangeCls = 'max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]';
 
   return (
-    <section className={`bg-white rounded-3xl shadow-sm border border-neutral-dark/5 p-6 sm:p-8 ${novaSprava ? 'max-sm:p-4' : ''}`}>
+    <section className="bg-white rounded-3xl shadow-sm border border-neutral-dark/5 p-6 sm:p-8 max-sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h2 className="text-lg font-black uppercase italic text-neutral-dark">
           Zákazníci <span className="text-neutral-dark/30 text-sm">({filtered.length}{anyFilter ? ` z ${customers.length}` : ''})</span>
@@ -100,7 +96,7 @@ export default function CustomerTable({
           <button
             type="button"
             onClick={() => { setCreatedFrom(''); setCreatedTo(''); setRealizedFrom(''); setRealizedTo(''); setThanks('all'); setRealized('all'); }}
-            className={`text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-primary-ink ${novaSprava ? 'max-sm:min-h-11' : ''}`}
+            className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-primary-ink max-sm:min-h-11"
           >
             Zrušit filtry
           </button>
@@ -125,7 +121,7 @@ export default function CustomerTable({
             <input type="date" value={realizedTo} onChange={(e) => setRealizedTo(e.target.value)} className={`${dateCls} ${mobileControlCls}`} aria-label="Datum realizace do" />
           </div>
         </div>
-        <div className={`grid grid-cols-2 gap-3 ${novaSprava ? 'max-sm:grid-cols-1' : ''}`}>
+        <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
           <div className="flex flex-col gap-1">
             <label htmlFor="f-thanks" className={labelCls}>Poděkování</label>
             <select id="f-thanks" value={thanks} onChange={(e) => setThanks(e.target.value as typeof thanks)} className={`${selectCls} ${mobileControlCls}`}>
@@ -149,7 +145,7 @@ export default function CustomerTable({
         <p className="text-neutral-dark/50 font-medium">{customers.length === 0 ? 'Zatím žádní zákazníci.' : 'Žádný zákazník neodpovídá filtru.'}</p>
       ) : (
         <>
-        {novaSprava && <ul className="space-y-4 sm:hidden" aria-label="Zákazníci">
+        <ul className="space-y-4 sm:hidden" aria-label="Zákazníci">
           {pageItems.map((c) => (
             <li key={c.id} className="min-w-0">
               <MobileListCard href={`/sprava/zakaznici/${c.id}`}>
@@ -183,11 +179,11 @@ export default function CustomerTable({
                   </button>
                 </ActionForm>
               </div>
-              {c.realized_at && !c.last_email_at && <Link prefetch={false} href={todayHref} className="inline-flex min-h-11 items-center rounded-lg text-sm font-bold text-primary-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-ink">Dnes udělat →</Link>}
+              {c.realized_at && !c.last_email_at && <Link prefetch={false} href="/sprava/dnes" className="inline-flex min-h-11 items-center rounded-lg text-sm font-bold text-primary-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-ink">Dnes udělat →</Link>}
             </li>
           ))}
-        </ul>}
-        <div className={`overflow-x-auto ${novaSprava ? 'hidden sm:block' : ''}`}>
+        </ul>
+        <div className="overflow-x-auto hidden sm:block">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 border-b border-neutral-light">
@@ -244,7 +240,7 @@ export default function CustomerTable({
                       </span>
                     ) : c.realized_at ? (
                       <Link prefetch={false}
-                        href={todayHref}
+                        href="/sprava/zakazky"
                         title="Poděkování se posílá u zakázky v panelu Dnes udělat"
                         className="text-xs font-bold text-primary-ink hover:underline whitespace-nowrap"
                       >
@@ -273,14 +269,14 @@ export default function CustomerTable({
       )}
 
       {filtered.length > PAGE_SIZE && (
-        <div className={`flex items-center justify-between gap-4 mt-6 pt-4 border-t border-neutral-light ${novaSprava ? 'max-sm:flex-wrap' : ''}`}>
+        <div className="flex items-center justify-between gap-4 mt-6 pt-4 border-t border-neutral-light max-sm:flex-wrap">
           <span className="text-xs text-neutral-dark/50 font-medium">{rangeFrom}–{rangeTo} z {filtered.length}</span>
-          <div className={`flex items-center gap-3 ${novaSprava ? 'max-sm:flex-wrap' : ''}`}>
+          <div className="flex items-center gap-3 max-sm:flex-wrap">
             <button
               type="button"
               disabled={currentPage <= 1}
               onClick={() => setPage(currentPage - 1)}
-              className={`text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-neutral-dark/60 hover:text-neutral-dark disabled:opacity-30 disabled:pointer-events-none ${novaSprava ? 'max-sm:min-h-11' : ''}`}
+              className="text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-neutral-dark/60 hover:text-neutral-dark disabled:opacity-30 disabled:pointer-events-none max-sm:min-h-11"
             >
               ← Předchozí
             </button>
@@ -289,7 +285,7 @@ export default function CustomerTable({
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => setPage(currentPage + 1)}
-              className={`text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-neutral-dark/60 hover:text-neutral-dark disabled:opacity-30 disabled:pointer-events-none ${novaSprava ? 'max-sm:min-h-11' : ''}`}
+              className="text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-neutral-dark/60 hover:text-neutral-dark disabled:opacity-30 disabled:pointer-events-none max-sm:min-h-11"
             >
               Další →
             </button>
