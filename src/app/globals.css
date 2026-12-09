@@ -27,6 +27,45 @@ body {
 }
 
 @layer components {
+  @media (max-width: 639px) {
+    main:has(> [data-sprava-mobile-nav]) {
+      padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    }
+
+    body:has([data-hide-bottom-nav]) .sprava-bottom-nav {
+      display: none;
+    }
+
+    .sprava-today-queue :is(button, a, summary, input:not([type="hidden"]), select) {
+      min-height: 44px;
+      min-width: 44px;
+    }
+
+    .sprava-today-queue a {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .sprava-today-queue :is(input, select, textarea) {
+      max-width: 100%;
+      min-width: 0;
+      font-size: 16px;
+    }
+
+    .sprava-today-queue li {
+      overflow-wrap: anywhere;
+    }
+
+    .sprava-today-queue :is([class~="text-neutral-dark/40"], [class~="text-neutral-dark/50"]) {
+      @apply text-neutral-dark/70;
+    }
+
+    .sprava-today-queue :focus-visible {
+      outline: 2px solid theme('colors.primary.ink');
+      outline-offset: 2px;
+    }
+  }
+
   .btn-primary {
     @apply bg-[#c4d600] text-[#1a1a1a] px-6 py-3 rounded-lg font-bold hover:brightness-105 transition-all shadow-md active:scale-95 inline-flex items-center justify-center;
   }

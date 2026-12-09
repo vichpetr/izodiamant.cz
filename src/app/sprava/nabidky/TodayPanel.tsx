@@ -4,12 +4,13 @@
 // a zprávy čekající na zařazení. Koncept připomínky napíše AI, odešle ho až člověk.
 
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import { FOLLOW_UP_LABELS, type FollowUp, type NextStep } from '@/lib/quotes/followup';
 import { LOST_REASONS } from '@/lib/quotes/pipeline';
 import type { FunnelWarning } from '@/lib/quotes/funnel';
 import { REVIEW_SOURCE_LABELS, type PendingReviewMatch } from '@/lib/quotes/reviewMatch';
 import { DEFAULT_SALUTATION, REALIZATION_STEP, REVIEW_SITES, REVIEW_URLS, normalizeSalutation, reviewEmail, shortUrl, type ReviewRequest } from '@/lib/quotes/reviews';
+import { groupTodayItems } from '@/lib/quotes/today';
 import { toast } from '../toast';
 import { cardCls, fmtDateTime, ghostBtn, headingCls, inputCls, primarySmall } from './ui';
 import { submitWithoutReset, useToastAction, type Action } from './useToastAction';
@@ -17,6 +18,8 @@ import { submitWithoutReset, useToastAction, type Action } from './useToastActio
 type DraftAction = (id: number, kind: string) => Promise<{ ok: true; subject: string; body: string; threaded: boolean } | { ok: false; message: string }>;
 
 const SHOWN = 8;
+const taskCardCls = 'rounded-3xl border border-neutral-dark/5 bg-white p-4 space-y-3';
+const mobilePrimary = `${primarySmall} !bg-primary !text-neutral-dark flex-1`;
 
 export default function TodayPanel({
   followUps,
@@ -35,7 +38,9 @@ export default function TodayPanel({
   reviewMatches,
   matchJobs,
   matchActions,
+  mobileQueue = false,
 }: {
+  mobileQueue?: boolean;
   funnelWarning: FunnelWarning | null;
   followUps: FollowUp[];
   nextSteps: NextStep[];
@@ -60,9 +65,40 @@ export default function TodayPanel({
   const total = followUps.length + nextSteps.length + reviews.length + reviewMatches.length + (toSort ? 1 : 0) + (funnelWarning?.warn ? 1 : 0);
   const [autoFormAction, autoPending] = useToastAction(reviewActions.auto);
   const shown = all ? followUps : followUps.slice(0, SHOWN);
+  const groups = mobileQueue ? groupTodayItems({ followUps, nextSteps, reviews, reviewMatches, toSort }) : [];
 
   return (
-    <section className={cardCls}>
+    <>
+    {mobileQueue && <section className="sprava-today-queue space-y-6 sm:hidden" aria-label="Dnes udělat">
+      {groups.length === 0 && <p className={cardCls}>Na dnes nic nezbývá.</p>}
+      {groups.map((group) => <section key={group.id} aria-labelledby={`today-${group.id}`}>
+        <h2 id={`today-${group.id}`} className={`${headingCls} mb-3`}>{group.label} <span className="text-neutral-dark/60">({group.items.length})</span></h2>
+        <ul className="space-y-3 text-sm">
+          {group.items.map((item) => {
+            switch (item.type) {
+              case 'nextStep': return <NextStepRow key={`ns-${item.value.jobId}`} step={item.value} action={nextStepAction} realizeAction={reviewActions.realize} snoozeAction={snoozeAction} mobile />;
+              case 'followUp': return <FollowUpRow key={`fu-${item.value.quoteId}`} item={item.value} sendEnabled={sendEnabled} draftAction={draftAction} sendAction={sendAction} snoozeAction={snoozeAction} lostAction={lostAction} mobile />;
+              case 'review': return <ReviewRow key={`rv-${item.value.jobId}`} item={item.value} sendAction={reviewActions.send} statusAction={reviewActions.status} snoozeAction={snoozeAction} mobile />;
+              case 'reviewMatch': return <ReviewMatchRow key={`rm-${item.value.review.id}`} item={item.value} jobs={matchJobs} confirmAction={matchActions.confirm} rejectAction={matchActions.reject} mobile />;
+              case 'inbox': return <li key="inbox" className={taskCardCls}>
+                <p><strong>{item.value}</strong> {item.value === 1 ? 'zpráva čeká' : item.value < 5 ? 'zprávy čekají' : 'zpráv čeká'} na zařazení k nabídce.</p>
+                <a href="#schranka" className={`${mobilePrimary} inline-flex items-center justify-center`}>Zařadit zprávy</a>
+              </li>;
+            }
+          })}
+        </ul>
+      </section>)}
+      {funnelWarning?.warn && <aside className="rounded-3xl bg-amber-50 p-4 text-sm text-amber-900">
+        <p><strong>Pokles poptávek:</strong> poslední ukončený týden {funnelWarning.current}, průměr předchozích čtyř týdnů {funnelWarning.average.toLocaleString('cs-CZ')}.</p>
+        <Link prefetch={false} href="/sprava/statistiky" className={`${ghostBtn} mt-2 inline-flex items-center`}>Zobrazit statistiky</Link>
+      </aside>}
+      <form onSubmit={submitWithoutReset(autoFormAction)} className="space-y-2 text-sm text-neutral-dark/70">
+        <input type="hidden" name="on" value={reviewsAuto ? '0' : '1'} />
+        <p>Poděkování s prosbou o hodnocení: <strong>{reviewsAuto ? 'odcházejí automaticky' : 'jen po potvrzení'}</strong></p>
+        <button type="submit" disabled={autoPending} className={ghostBtn}>{reviewsAuto ? 'Vypnout automatiku' : 'Zapnout automatiku'}</button>
+      </form>
+    </section>}
+    <section className={`${cardCls} ${mobileQueue ? 'hidden sm:block' : ''}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className={headingCls}>Dnes udělat</h2>
         <span className="text-xs text-neutral-dark/40">{total ? `${total} ${total === 1 ? 'položka' : total < 5 ? 'položky' : 'položek'}` : 'nic nečeká'}</span>
@@ -122,45 +158,66 @@ export default function TodayPanel({
         </button>
       </form>
     </section>
+    </>
   );
 }
 
-function NextStepRow({ step, action, realizeAction }: { step: NextStep; action: Action; realizeAction: Action }) {
+function SnoozeButton({ jobId, action }: { jobId: number; action: Action }) {
+  const [formAction, pending] = useToastAction(action);
+  return <form onSubmit={submitWithoutReset(formAction)}>
+    <input type="hidden" name="job_id" value={jobId} />
+    <button type="submit" disabled={pending} className={ghostBtn} title="Připomenout znovu za týden">Za týden</button>
+  </form>;
+}
+
+function SecondaryActions({ mobile, children }: { mobile: boolean; children: ReactNode }) {
+  return mobile ? <details className="w-full">
+    <summary className="flex cursor-pointer items-center text-xs font-bold text-neutral-dark/70">Další možnosti</summary>
+    <div className="flex flex-wrap items-center gap-2">{children}</div>
+  </details> : <>{children}</>;
+}
+
+function NextStepRow({ step, action, realizeAction, snoozeAction, mobile = false }: { step: NextStep; action: Action; realizeAction: Action; snoozeAction?: Action; mobile?: boolean }) {
   const [formAction, pending] = useToastAction(action);
   const [realizeFormAction, realizing] = useToastAction(realizeAction);
   const isRealization = step.nextStep === REALIZATION_STEP;
   return (
-    <li className="py-3 flex flex-wrap items-center justify-between gap-2">
-      <div>
+    <li className={mobile ? taskCardCls : 'py-3 flex flex-wrap items-center justify-between gap-2'}>
+      {mobile ? <div>
+        <Link prefetch={false} href={`/sprava/zakazky/${step.jobId}`} className="font-bold hover:underline">{step.customerName ?? 'Bez klienta'}</Link>
+        <p>{step.nextStep}</p>
+        <p className="text-xs text-neutral-dark/60">{step.title} · termín {fmtDateTime(step.nextStepAt)}</p>
+      </div> : <div>
         <span className="text-[10px] font-black uppercase tracking-widest text-primary-ink mr-2">Další krok</span>
         <strong>{step.nextStep}</strong>
         <span className="block text-xs text-neutral-dark/50">
           {[step.customerName, step.title].filter(Boolean).join(' · ')} · termín {fmtDateTime(step.nextStepAt)}
         </span>
-      </div>
-      <div className="flex items-center gap-2">
-        {step.quoteId && (
+      </div>}
+      <div className={`flex items-center gap-2 ${mobile ? 'flex-wrap' : ''}`}>
+        {step.quoteId && !mobile && (
           <Link prefetch={false} href={`/sprava/nabidky?id=${step.quoteId}`} className={ghostBtn}>
             Nabídka
           </Link>
         )}
         {isRealization ? (
-          <form onSubmit={submitWithoutReset(realizeFormAction)} className="flex items-center gap-2">
+          <form onSubmit={submitWithoutReset(realizeFormAction)} className={`flex items-center gap-2 ${mobile ? 'w-full flex-wrap' : ''}`}>
             <input type="hidden" name="job_id" value={step.jobId} />
-            <input type="date" name="realized_at" defaultValue={new Date().toISOString().slice(0, 10)} className={`${inputCls} !w-auto !py-1.5 text-sm`} />
-            <button type="submit" disabled={realizing} className={primarySmall}>
+            <input type="date" name="realized_at" aria-label="Datum realizace" defaultValue={new Date().toISOString().slice(0, 10)} className={`${inputCls} !w-auto !py-1.5 text-sm`} />
+            <button type="submit" disabled={realizing} className={mobile ? mobilePrimary : primarySmall}>
               Potvrdit realizaci
             </button>
           </form>
         ) : (
-          <form onSubmit={submitWithoutReset(formAction)}>
+          <form onSubmit={submitWithoutReset(formAction)} className={mobile ? 'flex flex-1' : undefined}>
             <input type="hidden" name="job_id" value={step.jobId} />
             <input type="hidden" name="next_step" value="" />
-            <button type="submit" disabled={pending} className={primarySmall}>
+            <button type="submit" disabled={pending} className={mobile ? mobilePrimary : primarySmall}>
               Hotovo
             </button>
           </form>
         )}
+        {mobile && snoozeAction && <SnoozeButton jobId={step.jobId} action={snoozeAction} />}
       </div>
     </li>
   );
@@ -173,6 +230,7 @@ function FollowUpRow({
   sendAction,
   snoozeAction,
   lostAction,
+  mobile = false,
 }: {
   item: FollowUp;
   sendEnabled: boolean;
@@ -180,10 +238,11 @@ function FollowUpRow({
   sendAction: Action;
   snoozeAction: Action;
   lostAction: Action;
+  mobile?: boolean;
 }) {
   const [draft, setDraft] = useState<{ subject: string; body: string; threaded: boolean } | null>(null);
   const [drafting, startDrafting] = useTransition();
-  const [losing, setLosing] = useState(item.kind === 'ztraceno');
+  const [losing, setLosing] = useState(item.kind === 'ztraceno' && !mobile);
   const [sendFormAction, sending] = useToastAction(sendAction, () => setDraft(null));
   const [snoozeFormAction, snoozing] = useToastAction(snoozeAction);
   const [lostFormAction, markingLost] = useToastAction(lostAction);
@@ -197,7 +256,7 @@ function FollowUpRow({
     });
 
   return (
-    <li className="py-3 space-y-2">
+    <li className={mobile ? taskCardCls : 'py-3 space-y-2'}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <span className={`text-[10px] font-black uppercase tracking-widest mr-2 ${item.kind === 'ztraceno' ? 'text-red-700' : 'text-amber-700'}`}>
@@ -214,25 +273,27 @@ function FollowUpRow({
             {!item.clientEmail && ' · bez e-mailu – zavolejte'}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 ${mobile ? 'w-full' : ''}`}>
           {sendable && item.clientEmail && !draft && (
-            <button type="button" onClick={writeDraft} disabled={drafting} className={primarySmall}>
+            <button type="button" onClick={writeDraft} disabled={drafting} className={mobile ? mobilePrimary : primarySmall}>
               {drafting ? 'Píšu…' : 'Napsat koncept'}
             </button>
           )}
+          {mobile && !sendable && !losing && <button type="button" className={mobilePrimary} onClick={() => setLosing(true)}>Posoudit ztrátu</button>}
           {item.jobId && (
             <form onSubmit={submitWithoutReset(snoozeFormAction)}>
               <input type="hidden" name="job_id" value={item.jobId} />
               <button type="submit" disabled={snoozing} className={ghostBtn} title="Připomenout znovu za týden">
-                Odložit
+                {mobile ? 'Za týden' : 'Odložit'}
               </button>
             </form>
           )}
-          {!losing && (
+          {mobile && sendable && !item.clientEmail && <Link prefetch={false} href={item.jobId ? `/sprava/zakazky/${item.jobId}` : `/sprava/nabidky?id=${item.quoteId}`} className={`${mobilePrimary} inline-flex items-center justify-center`}>Otevřít kontakt</Link>}
+          {!losing && (!mobile || sendable) && <SecondaryActions mobile={mobile}>
             <button type="button" onClick={() => setLosing(true)} className={ghostBtn}>
               Ztraceno
             </button>
-          )}
+          </SecondaryActions>}
         </div>
       </div>
 
@@ -287,11 +348,12 @@ function FollowUpRow({
   );
 }
 
-function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: ReviewRequest; sendAction: Action; statusAction: Action; snoozeAction: Action }) {
+function ReviewRow({ item, sendAction, statusAction, snoozeAction, mobile = false }: { item: ReviewRequest; sendAction: Action; statusAction: Action; snoozeAction: Action; mobile?: boolean }) {
   const [sendFormAction, sending] = useToastAction(sendAction);
   const [statusFormAction, settingStatus] = useToastAction(statusAction);
   const [snoozeFormAction, snoozing] = useToastAction(snoozeAction);
   const [salutation, setSalutation] = useState(item.salutation ?? DEFAULT_SALUTATION);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const salutationOk = normalizeSalutation(salutation) !== null;
   const preview = reviewEmail(salutation, item.attempt);
   const stop = (status: string, label: string) => (
@@ -304,7 +366,7 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
     </form>
   );
   return (
-    <li className="py-3 space-y-2">
+    <li className={mobile ? taskCardCls : 'py-3 space-y-2'}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <span className="text-[10px] font-black uppercase tracking-widest mr-2 text-emerald-700">
@@ -322,25 +384,28 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
             {item.lastSentAt && ` · poděkování ${fmtDate(item.lastSentAt)}`} · {item.email}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={submitWithoutReset(sendFormAction)}>
+        <div className={`flex flex-wrap items-center gap-2 ${mobile ? 'w-full' : ''}`}>
+          {mobile && !reviewOpen ? <button type="button" className={mobilePrimary} onClick={() => setReviewOpen(true)}>Zkontrolovat a poslat</button> : <form onSubmit={submitWithoutReset(sendFormAction)} className={mobile ? 'flex flex-1' : undefined}>
             <input type="hidden" name="job_id" value={item.jobId} />
             <input type="hidden" name="salutation" value={salutation} />
-            <button type="submit" disabled={sending || !salutationOk} className={primarySmall}>
+            <button type="submit" disabled={sending || !salutationOk} className={mobile ? mobilePrimary : primarySmall}>
               {sending ? 'Odesílám…' : 'Odeslat'}
             </button>
-          </form>
+          </form>}
           <form onSubmit={submitWithoutReset(snoozeFormAction)}>
             <input type="hidden" name="job_id" value={item.jobId} />
             <button type="submit" disabled={snoozing} className={ghostBtn} title="Připomenout znovu za týden">
-              Odložit
+              {mobile ? 'Za týden' : 'Odložit'}
             </button>
           </form>
-          {stop('napsano', 'Už hodnotil')}
-          {stop('reklamace', 'Reklamace')}
-          {stop('odmitl', 'Neposílat')}
+          <SecondaryActions mobile={mobile}>
+            {stop('napsano', 'Už hodnotil')}
+            {stop('reklamace', 'Reklamace')}
+            {stop('odmitl', 'Neposílat')}
+          </SecondaryActions>
         </div>
       </div>
+      {(!mobile || reviewOpen) && <>
       <label className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-neutral-dark/50">Oslovení</span>
         <input
@@ -352,7 +417,7 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
         />
         <span className="text-neutral-dark/40">{salutationOk ? (item.salutation ? 'navrhla AI, jde upravit' : 'AI nenavrhla – upravte ručně') : 'musí začínat „Dobrý den“'}</span>
       </label>
-      <details className="text-xs">
+      <details className="text-xs" open={mobile ? true : undefined}>
         <summary className="cursor-pointer text-neutral-dark/50">Náhled e-mailu: {preview.subject}</summary>
         <div className="mt-2 flex flex-wrap gap-2">
           {REVIEW_SITES.map((site) => (
@@ -362,6 +427,7 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction }: { item: Rev
         {/* E-mail je z naší šablony; sandbox bez skriptů, odkazy se otevřou v novém okně. */}
         <iframe title={`Náhled: ${preview.subject}`} srcDoc={`<base target="_blank">${preview.html}`} sandbox="allow-popups allow-popups-to-escape-sandbox" className="mt-2 w-full h-[560px] rounded-2xl border border-neutral-light bg-white" />
       </details>
+      </>}
     </li>
   );
 }
@@ -371,11 +437,13 @@ function ReviewMatchRow({
   jobs,
   confirmAction,
   rejectAction,
+  mobile = false,
 }: {
   item: PendingReviewMatch;
   jobs: { jobId: number; label: string }[];
   confirmAction: Action;
   rejectAction: Action;
+  mobile?: boolean;
 }) {
   const { review, suggestion } = item;
   const [confirmFormAction, confirming] = useToastAction(confirmAction);
@@ -395,7 +463,7 @@ function ReviewMatchRow({
     ? jobs
     : [{ jobId: suggestion.jobId, label: suggestion.customerName }, ...jobs];
   return (
-    <li className="py-3 space-y-2">
+    <li className={mobile ? taskCardCls : 'py-3 space-y-2'}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <span className="text-[10px] font-black uppercase tracking-widest mr-2 text-sky-700">Nová recenze – spárovat?</span>
@@ -411,16 +479,17 @@ function ReviewMatchRow({
           </span>
           {review.text && <p className="text-xs text-neutral-dark/60 mt-1 line-clamp-2">„{review.text}“</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 ${mobile ? 'w-full' : ''}`}>
           {!picking && (
             <form onSubmit={submitWithoutReset(confirmFormAction)}>
               {fields}
               <input type="hidden" name="job_id" value={suggestion.jobId} />
-              <button type="submit" disabled={confirming} className={primarySmall}>
+              <button type="submit" disabled={confirming} className={mobile ? mobilePrimary : primarySmall}>
                 Potvrdit
               </button>
             </form>
           )}
+          <SecondaryActions mobile={mobile}>
           <button type="button" onClick={() => setPicking((v) => !v)} className={ghostBtn}>
             {picking ? 'Zpět na návrh' : 'Jiná zakázka'}
           </button>
@@ -430,6 +499,7 @@ function ReviewMatchRow({
               Není od zákazníka
             </button>
           </form>
+          </SecondaryActions>
         </div>
       </div>
       {picking && (

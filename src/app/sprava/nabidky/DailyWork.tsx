@@ -56,7 +56,7 @@ async function loadReviewMatches(): Promise<{ pending: PendingReviewMatch[]; can
   return pendingReviewMatches(db, await fetchWorkerReviews(reviewsApiUrl())).catch(() => ({ pending: [], candidates: [] }));
 }
 
-export default async function DailyWork({ status }: { status: Awaited<ReturnType<typeof getWorkerStatus>> }) {
+export default async function DailyWork({ status, mobileQueue = false }: { status: Awaited<ReturnType<typeof getWorkerStatus>>; mobileQueue?: boolean }) {
   const db = getDB();
   const [quotes, inbox, followUps, nextSteps, reviews, reviewsAuto, funnelWarning, reviewMatches] = await Promise.all([
     listQuotes(),
@@ -73,6 +73,7 @@ export default async function DailyWork({ status }: { status: Awaited<ReturnType
   return (
     <>
       <TodayPanel
+        mobileQueue={mobileQueue}
         funnelWarning={funnelWarning}
         followUps={followUps}
         nextSteps={nextSteps}
