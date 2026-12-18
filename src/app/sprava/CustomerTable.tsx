@@ -27,7 +27,12 @@ const dateCls = 'border-2 border-neutral-light rounded-xl px-3 py-2 text-sm outl
 const labelCls = 'text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 ml-1';
 const mobileControlCls = 'max-sm:min-h-11 max-sm:min-w-0 max-sm:w-full max-sm:text-base';
 
-const SEGMENT_SHORT: Record<Segment, string> = { A: 'Zákazník za rok', B: 'Letos psali' };
+type Group = 'all' | Segment | 'review' | 'optout';
+
+const inGroup = (c: CustomerRow, g: Group) =>
+  g === 'all' || (g === 'optout' ? c.opted_out : g === 'review' ? !!c.review_requested_at : c.segment === g);
+
+const SEGMENT_SHORT: Record<Segment, string> = { A: 'Zákazník za rok', B: 'Poptávka letos' };
 
 /** Kdo smí do rozesílky: má e-mail a není odhlášený. */
 export const canMail = (c: CustomerRow) => !!c.email && c.email.includes('@') && !c.opted_out;
@@ -37,9 +42,10 @@ function Badges({ c }: { c: CustomerRow }) {
     <span className="flex flex-wrap gap-1">
       {c.segment && (
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${c.segment === 'A' ? 'bg-primary/20 text-primary-ink' : 'bg-neutral-light text-neutral-dark/70'}`}>
-          {c.segment} · {SEGMENT_SHORT[c.segment]}
+          {SEGMENT_SHORT[c.segment]}
         </span>
       )}
+      {c.review_requested_at && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-sky-800">Žádost o hodnocení</span>}
       {c.opted_out && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-red-700">Odhlášen</span>}
     </span>
   );
@@ -56,15 +62,13 @@ function Jobs({ c }: { c: CustomerRow }) {
 export default function CustomerTable({
   customers,
   deleteCustomerAction,
-  updateRealizedAtAction,
 }: {
   customers: CustomerRow[];
   deleteCustomerAction: Action;
-  updateRealizedAtAction: Action;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
-  const [segment, setSegment] = useState<'all' | Segment | 'optout'>('all');
+  const [segment, setSegment] = useState<Group>('all');
   const [won, setWon] = useState<'all' | 'yes' | 'no'>('all');
   const [lastFrom, setLastFrom] = useState('');
   const [lastTo, setLastTo] = useState('');
@@ -74,7 +78,7 @@ export default function CustomerTable({
     const q = query.trim().toLowerCase();
     return customers.filter((c) => {
       if (q && ![c.name, c.email, c.phone, c.project].some((v) => (v ?? '').toLowerCase().includes(q))) return false;
-      if (segment === 'optout' ? !c.opted_out : segment !== 'all' && c.segment !== segment) return false;
+      if (!inGroup(c, segment)) return false;
       if (won === 'yes' && !c.jobs_won && !c.realized_at) return false;
       if (won === 'no' && (c.jobs_won || c.realized_at)) return false;
       const last = c.last_activity_at.slice(0, 10);
@@ -113,12 +117,13 @@ export default function CustomerTable({
     }
     return next;
   });
-  const selectSegment = (s: Segment) => {
-    setSelected(new Set(customers.filter((c) => c.segment === s && canMail(c)).map((c) => c.id)));
-    setSegment(s);
+  const selectGroup = (g: Group) => {
+    setSelected(new Set(customers.filter((c) => inGroup(c, g) && canMail(c)).map((c) => c.id)));
+    setSegment(g);
   };
+  const groupCount = (g: Group) => customers.filter((c) => inGroup(c, g) && canMail(c)).length;
   const selectedRows = customers.filter((c) => selected.has(c.id));
-  const preset = selectedRows.length && selectedRows.every((c) => c.segment === 'A') ? 'A' : 'B';
+  const preset = selectedRows.length && selectedRows.every((c) => c.segment === 'A' || c.review_requested_at) ? 'A' : 'B';
   const openComposer = () => {
     const ids = selectedRows.filter(canMail).map((c) => c.id).join(',');
     router.push(`/sprava/zakaznici/rozesilka?ids=${ids}&text=${preset}`);
@@ -144,11 +149,14 @@ export default function CustomerTable({
           Zákazníci <span className="text-neutral-dark/30 text-sm">({filtered.length}{anyFilter ? ` z ${customers.length}` : ''})</span>
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => selectSegment('A')} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25 max-sm:min-h-11">
-            Vybrat A · zákazníci za rok ({customers.filter((c) => c.segment === 'A' && canMail(c)).length})
+          <button type="button" onClick={() => selectGroup('A')} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25 max-sm:min-h-11">
+            Vybrat zákazníky za rok ({groupCount('A')})
           </button>
-          <button type="button" onClick={() => selectSegment('B')} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-neutral-light text-neutral-dark/70 hover:text-neutral-dark max-sm:min-h-11">
-            Vybrat B · letos psali ({customers.filter((c) => c.segment === 'B' && canMail(c)).length})
+          <button type="button" onClick={() => selectGroup('B')} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-neutral-light text-neutral-dark/70 hover:text-neutral-dark max-sm:min-h-11">
+            Vybrat poptávky letos ({groupCount('B')})
+          </button>
+          <button type="button" onClick={() => selectGroup('review')} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-sky-50 text-sky-800 hover:bg-sky-100 max-sm:min-h-11">
+            Vybrat se žádostí o hodnocení ({groupCount('review')})
           </button>
           {anyFilter && (
             <button type="button" onClick={resetFilters} className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-primary-ink px-2 max-sm:min-h-11">
@@ -167,8 +175,9 @@ export default function CustomerTable({
           <label htmlFor="f-segment" className={labelCls}>Skupina</label>
           <select id="f-segment" value={segment} onChange={(e) => setSegment(e.target.value as typeof segment)} className={`${selectCls} ${mobileControlCls}`}>
             <option value="all">Všichni</option>
-            <option value="A">A · Zákazníci za poslední rok</option>
-            <option value="B">B · Letos jsme si psali</option>
+            <option value="A">Zákazník za rok</option>
+            <option value="B">Poptávka letos</option>
+            <option value="review">Odeslaná žádost o hodnocení</option>
             <option value="optout">Odhlášení z rozesílek</option>
           </select>
         </div>
@@ -234,7 +243,6 @@ export default function CustomerTable({
                   <th className="py-3 pr-4">Kontakt</th>
                   <th className="py-3 pr-4" title="Poptané / vyhrané">Zakázky</th>
                   <th className="py-3 pr-4">Poslední komunikace</th>
-                  <th className="py-3 pr-4">Realizace</th>
                   <th className="py-3 pr-4">Skupina</th>
                   <th className="py-3 pl-2 sticky right-0 bg-white"><span className="sr-only">Akce</span></th>
                 </tr>
@@ -256,20 +264,6 @@ export default function CustomerTable({
                     <td className="py-4 pr-4 text-neutral-dark/70 whitespace-nowrap">
                       {fmt(c.last_activity_at)}
                       {c.last_talk_at !== c.last_activity_at && c.last_talk_at && <div className="text-xs text-neutral-dark/40">psali jsme si {fmt(c.last_talk_at)}</div>}
-                    </td>
-                    <td className="py-4 pr-4">
-                      <ActionForm action={updateRealizedAtAction} className="flex items-center gap-1">
-                        <input type="hidden" name="id" value={c.id} />
-                        <input
-                          type="date"
-                          name="realized_at"
-                          defaultValue={c.realized_at ? c.realized_at.slice(0, 10) : ''}
-                          onChange={(e) => e.currentTarget.form?.requestSubmit()}
-                          title="Uloží se po změně data"
-                          aria-label={`Datum realizace – ${c.name}`}
-                          className="border border-neutral-light rounded-lg px-2 py-1 text-xs outline-none focus:border-primary"
-                        />
-                      </ActionForm>
                     </td>
                     <td className="py-4 pr-4"><Badges c={c} /></td>
                     <td className="py-4 pl-2 sticky right-0 bg-white">

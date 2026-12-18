@@ -87,7 +87,8 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
             <h1 className="text-2xl font-black uppercase italic">{c.name}</h1>
             <p className="mt-1 text-sm text-neutral-dark/60">
               Zakázky {c.jobs_total} poptané / {c.jobs_won} vyhrané · poslední komunikace {fmt(c.last_activity_at)}
-              {segment && <> · skupina {segment} ({SEGMENT_LABELS[segment]})</>}
+              {segment && <> · {SEGMENT_LABELS[segment]}</>}
+              {c.review_requested_at && <> · žádost o hodnocení {fmt(c.review_requested_at)}</>}
             </p>
           </div>
           {c.email && (

@@ -31,6 +31,8 @@ export interface CustomerOverview {
   last_talk_at: string | null;
   /** Cokoli posledního: komunikace, poptávka z webu, založení kontaktu. */
   last_activity_at: string;
+  /** Poslední odeslaná žádost o hodnocení (poděkování po realizaci), jinak null. */
+  review_requested_at: string | null;
   opted_out: boolean;
 }
 
@@ -54,6 +56,10 @@ export async function listCustomerOverview(db: OptOutDb): Promise<CustomerOvervi
               (SELECT max(coalesce(j.realized_at, j.updated_at)) FROM jobs j WHERE j.customer_id = c.id AND j.stage IN (${WON_SQL})) AS last_won_at,
               (SELECT max(at) FROM (${TALK_SQL})) AS last_talk_at,
               (SELECT max(m.created_at) FROM messages m JOIN jobs j ON j.id = m.job_id WHERE j.customer_id = c.id AND m.status = 'ok' AND m.kind NOT IN ('koncept', 'interni')) AS last_message_at,
+              (SELECT max(at) FROM (
+                 SELECT m.created_at AS at FROM messages m JOIN jobs j ON j.id = m.job_id
+                  WHERE j.customer_id = c.id AND m.kind = 'podekovani' AND m.direction = 'out' AND m.status = 'ok'
+                 UNION ALL SELECT e.sent_at FROM email_log e WHERE e.customer_id = c.id AND e.kind = 'podekovani' AND e.status = 'sent')) AS review_requested_at,
               EXISTS (SELECT 1 FROM email_optouts o WHERE o.email_norm = lower(trim(c.email)) AND o.removed_at IS NULL) AS opted_out
          FROM customers c
          LEFT JOIN email_log le ON le.id = (SELECT id FROM email_log WHERE customer_id = c.id ORDER BY sent_at DESC, id DESC LIMIT 1)
@@ -80,8 +86,8 @@ function latest(...values: (string | null | undefined)[]): string | null {
 export type Segment = 'A' | 'B';
 
 export const SEGMENT_LABELS: Record<Segment, string> = {
-  A: 'Zákazníci za poslední rok',
-  B: 'Letos jsme si psali',
+  A: 'Zákazník za rok',
+  B: 'Poptávka letos',
 };
 
 /**

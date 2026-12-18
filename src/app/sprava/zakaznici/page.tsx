@@ -4,7 +4,7 @@ import { safeAuth, isAllowed } from '@/auth';
 import { getDB, isDbAvailable } from '@/lib/db';
 import { internalEmails, listCustomerOverview, segmentOf } from '@/lib/quotes/customers';
 import { findDuplicateGroups, type MergeDb } from '@/lib/quotes/merge';
-import { addCustomerAction, deleteCustomerAction, markCustomersDistinctAction, mergeCustomersAction, updateRealizedAtAction } from '../actions';
+import { addCustomerAction, deleteCustomerAction, markCustomersDistinctAction, mergeCustomersAction } from '../actions';
 import DuplicatesPanel from '../DuplicatesPanel';
 import SpravaNav from '../SpravaNav';
 import AddCustomerModal from '../AddCustomerModal';
@@ -50,7 +50,6 @@ export default async function SpravaPage() {
         <CustomerTable
           customers={customers}
           deleteCustomerAction={deleteCustomerAction}
-          updateRealizedAtAction={updateRealizedAtAction}
         />
       </div>
     </main>

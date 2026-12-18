@@ -81,6 +81,7 @@ function seed(raw) {
   msg.run(3, 'out', 'nabidka', null, '2026-11-02T10:00:00.000Z');
   msg.run(3, 'out', 'koncept', null, '2026-12-01T10:00:00.000Z');
   msg.run(4, 'in', 'poptavka', 'web', '2026-11-20T10:00:00.000Z');
+  msg.run(1, 'out', 'podekovani', null, '2026-10-08T10:00:00.000Z');
 }
 
 test('token odhlášení: platný vrátí e-mail, podvržený ne', async () => {
@@ -117,6 +118,8 @@ test('přehled: zakázky poptané/vyhrané, komunikace a skupiny A/B', async () 
   assert.equal(by[1].jobs_won, 1);
   assert.equal(by[2].last_talk_at, '2026-11-02T10:00:00.000Z', 'koncept se nepočítá');
   assert.equal(by[2].opted_out, true);
+  assert.equal(by[1].review_requested_at, '2026-10-08T10:00:00.000Z');
+  assert.equal(by[2].review_requested_at, null);
   assert.equal(by[3].last_talk_at, null, 'samotná poptávka z webu není komunikace');
   assert.equal(by[3].last_activity_at, '2026-11-20T10:00:00.000Z');
   assert.equal(customers.segmentOf(by[1], NOW), 'A');
