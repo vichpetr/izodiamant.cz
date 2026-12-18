@@ -67,6 +67,8 @@ export interface OutgoingMail {
   attachments?: { filename: string; data: ArrayBuffer; mimeType: string }[];
   /** Upozornění na poptávku z webu – čtení schránky ho přeskočí (WEB_FORM_HEADER). */
   webForm?: boolean;
+  /** Rozesílka: URL pro one-click odhlášení (hlavičky List-Unsubscribe, RFC 8058). */
+  listUnsubscribe?: string | null;
 }
 
 /** Hlavička upozornění z webového formuláře; poptávka už je v evidenci z webu, schránka ji nezpracuje znovu. */
@@ -75,6 +77,10 @@ export const WEB_FORM_HEADER = 'X-Izodiamant-Web-Form';
 function mailOptions(env: Env, mail: OutgoingMail, messageId: string): EmailOptions {
   const headers: Record<string, string> = { 'Message-ID': messageId };
   if (mail.webForm) headers[WEB_FORM_HEADER] = '1';
+  if (mail.listUnsubscribe) {
+    headers['List-Unsubscribe'] = `<${mail.listUnsubscribe}>`;
+    headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
+  }
   if (mail.inReplyTo) {
     headers['In-Reply-To'] = mail.inReplyTo;
     headers.References = mail.references || mail.inReplyTo;
@@ -171,7 +177,10 @@ export async function sendMail(env: Env, mail: OutgoingMail, audit?: EmailAudit)
  */
 export async function sendTransactional(
   env: Env,
-  mail: { to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean; inReplyTo?: string | null; references?: string | null },
+  mail: {
+    to: string; subject: string; html: string; replyTo?: string | null; saveToSent?: boolean; webForm?: boolean; inReplyTo?: string | null; references?: string | null;
+    attachments?: OutgoingMail['attachments']; listUnsubscribe?: string | null;
+  },
   audit?: EmailAudit,
 ): Promise<{ messageId: string }> {
   return auditedSend(env, mail, audit, async () => {

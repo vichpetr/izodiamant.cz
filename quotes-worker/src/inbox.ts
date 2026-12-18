@@ -21,6 +21,7 @@
 import PostalMime, { type Email as ParsedEmail } from 'postal-mime';
 import type { ImapFlow } from 'imapflow';
 import { findContact } from '../../src/lib/quotes/contact';
+import { clearOptOut } from '../../src/lib/quotes/optout';
 import { bestEffort, ensureQuoteJob, linkMailAttachments, recordMessage, type MatchRule } from '../../src/lib/quotes/jobs';
 import { transitionStage } from '../../src/lib/quotes/pipeline';
 import { isReplySubject, matchInbound, revisesQuote, senderOnlyMatch, type InboundMatch } from '../../src/lib/quotes/matching';
@@ -452,6 +453,8 @@ async function recordInbound(
     createdBy: 'system',
     at: received && !Number.isNaN(received.getTime()) ? received.toISOString() : null,
   });
+  // Kdo se sám ozve s poptávkou, smí zase dostávat rozesílky (PF apod.).
+  if (kind === 'poptavka') await bestEffort('zrušení odhlášení', () => clearOptOut(env.DB, base.fromEmail, 'poptavka-email'));
   await env.DB.prepare('UPDATE inbox_messages SET msg_id = ? WHERE id = ?').bind(msgId, inboxId).run();
   await env.DB.prepare('UPDATE mail_attachments SET message_id = ? WHERE mail_key = ? AND message_id IS NULL').bind(msgId, mailKey).run();
   if (quoteId) await linkMailAttachments(env.DB, { mailKey }, { quoteId, jobId, messageId: msgId });

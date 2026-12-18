@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
-import { getDB, isDbAvailable, listCustomers } from '@/lib/db';
+import { getDB, isDbAvailable } from '@/lib/db';
+import { internalEmails, listCustomerOverview, segmentOf } from '@/lib/quotes/customers';
 import { findDuplicateGroups, type MergeDb } from '@/lib/quotes/merge';
 import { addCustomerAction, deleteCustomerAction, markCustomersDistinctAction, mergeCustomersAction, updateRealizedAtAction } from '../actions';
 import DuplicatesPanel from '../DuplicatesPanel';
 import SpravaNav from '../SpravaNav';
 import AddCustomerModal from '../AddCustomerModal';
-import CustomerTable from '../CustomerTable';
+import CustomerTable, { type CustomerRow } from '../CustomerTable';
 
 export const metadata: Metadata = {
   title: 'Správa zákazníků',
@@ -19,8 +20,12 @@ export default async function SpravaPage() {
   if (!session?.user || !isAllowed(session.user.email)) redirect('/sprava/prihlaseni');
 
   const dbReady = isDbAvailable();
-  const customers = await listCustomers();
   const db = getDB();
+  const now = new Date();
+  const internal = internalEmails(process.env.ADMIN_EMAILS);
+  const customers: CustomerRow[] = db
+    ? (await listCustomerOverview(db)).map((c) => ({ ...c, segment: segmentOf(c, now, internal) }))
+    : [];
   const duplicates = db ? await findDuplicateGroups(db as unknown as MergeDb).catch(() => []) : [];
 
   return (

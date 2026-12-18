@@ -23,6 +23,7 @@ const KIND_LABELS: Record<EmailKind, string> = {
   odpoved: 'Odpověď',
   poptavka: 'Poptávka z webu',
   potvrzeni: 'Potvrzení',
+  rozesilka: 'Rozesílka',
 };
 
 export default async function LogPage() {
