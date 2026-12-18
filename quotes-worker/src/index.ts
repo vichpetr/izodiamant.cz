@@ -35,6 +35,32 @@ const json = (data: unknown, status = 200) => Response.json(data, { status });
 /** Název trasy pro Langfuse: metoda + cesta s čísly nahrazenými :id. */
 const routeName = (request: Request) => `${request.method} ${new URL(request.url).pathname.replace(/\/\d+(?=\/|$)/g, '/:id')}`;
 
+const MAX_MAIL_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+
+/** Přílohy z /mail/send (rozesílka): jen PDF v base64, celkem do 3 MB. Neplatné → null. */
+function parseMailAttachments(raw: unknown): OutgoingMail['attachments'] | null {
+  if (raw == null) return undefined;
+  if (!Array.isArray(raw) || raw.length > 3) return null;
+  const out: NonNullable<OutgoingMail['attachments']> = [];
+  let total = 0;
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') return null;
+    const { filename, contentBase64, mimeType } = item as Record<string, unknown>;
+    if (typeof filename !== 'string' || !/^[^\\/:*?"<>|\r\n]{1,120}\.pdf$/i.test(filename)) return null;
+    if (mimeType !== 'application/pdf' || typeof contentBase64 !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(contentBase64)) return null;
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(atob(contentBase64), (c) => c.charCodeAt(0));
+    } catch {
+      return null;
+    }
+    total += bytes.byteLength;
+    if (total > MAX_MAIL_ATTACHMENT_BYTES || String.fromCharCode(...bytes.slice(0, 5)) !== '%PDF-') return null;
+    out.push({ filename, data: bytes.buffer as ArrayBuffer, mimeType });
+  }
+  return out;
+}
+
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const admin = request.headers.get('X-Admin-Email');
@@ -74,7 +100,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, result: await pollInbox(env, { manual: true }) });
   }
 
-  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm?, inReplyTo?, references? } – e-maily z webu přes SMTP schránky.
+  // POST /mail/send { to, subject, html, replyTo?, saveToSent?, webForm?, inReplyTo?, references?, attachments?, listUnsubscribe? } – e-maily z webu přes SMTP schránky.
   if (method === 'POST' && url.pathname === '/mail/send') {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const isEmail = (v: unknown): v is string => typeof v === 'string' && v.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v);
@@ -86,6 +112,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (inReplyTo != null && !(typeof inReplyTo === 'string' && /^<[^<>\s]{3,250}>$/.test(inReplyTo))) return json({ error: 'Neplatné In-Reply-To.' }, 400);
     if (references != null && !(typeof references === 'string' && references.length <= 8000 && /^<[^<>\s]{3,250}>( <[^<>\s]{3,250}>)*$/.test(references))) return json({ error: 'Neplatné References.' }, 400);
     if (body.audit !== undefined && !isEmailAudit(body.audit)) return json({ error: 'Neplatné údaje pro audit e-mailu.' }, 400);
+    const listUnsubscribe = body.listUnsubscribe;
+    if (listUnsubscribe != null && !(typeof listUnsubscribe === 'string' && listUnsubscribe.length <= 600 && /^https:\/\/[^\s<>]+$/.test(listUnsubscribe))) {
+      return json({ error: 'Neplatný odkaz na odhlášení.' }, 400);
+    }
+    const attachments = parseMailAttachments(body.attachments);
+    if (attachments === null) return json({ error: 'Neplatná příloha (jen PDF do 3 MB).' }, 400);
     const result = await sendTransactional(env, {
       to,
       subject: subject.replace(/[\r\n]+/g, ' ').trim(),
@@ -95,6 +127,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
       webForm: body.webForm === true,
       inReplyTo: (inReplyTo as string | null | undefined) ?? null,
       references: (references as string | null | undefined) ?? null,
+      attachments,
+      listUnsubscribe: (listUnsubscribe as string | null | undefined) ?? null,
     }, body.audit);
     return json({ ok: true, ...result });
   }

@@ -1,4 +1,4 @@
-export const EMAIL_KINDS = ['nabidka', 'pripominka', 'podekovani', 'odpoved', 'poptavka', 'potvrzeni'] as const;
+export const EMAIL_KINDS = ['nabidka', 'pripominka', 'podekovani', 'odpoved', 'poptavka', 'potvrzeni', 'rozesilka'] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 
 export interface EmailAudit {

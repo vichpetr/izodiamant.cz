@@ -323,8 +323,8 @@ test.describe('Audit: robots.txt a AI crawleři', () => {
     const txt = await (await request.get('/robots.txt')).text();
     expect(txt).toContain('Sitemap: https://izodiamant.cz/sitemap.xml');
     const disallows = [...txt.matchAll(/^Disallow:\s*(.+)$/gm)].map((m) => m[1].trim());
-    // Odkazy na hodnocení patří konkrétním zakázkám a nesmějí do indexu.
-    const allowed = new Set(['/cdn-cgi/', '/sprava', '/hodnoceni/', '']);
+    // Odkazy na hodnocení a odhlášení patří konkrétním lidem a nesmějí do indexu.
+    const allowed = new Set(['/cdn-cgi/', '/sprava', '/hodnoceni/', '/odhlasit/', '']);
     const contentBlocked = disallows.filter((d) => !allowed.has(d));
     expect(contentBlocked, `robots.txt blokuje obsah: ${contentBlocked.join(', ')}`).toEqual([]);
   });

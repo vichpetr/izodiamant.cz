@@ -6,8 +6,9 @@
 
 import { getCfEnv } from './cfEnv';
 import type { EmailKind } from './quotes/emailAudit';
-import { appendInquiry, findContact, normalizeEmail, type ContactMatch } from './quotes/contact';
+import { appendInquiry, findContact, normalizeEmail, phoneKey, type ContactMatch } from './quotes/contact';
 import { bestEffort, createJob, recordMessage } from './quotes/jobs';
+import { clearOptOut } from './quotes/optout';
 import { cutArea, missingInputs } from './quotes/calc';
 import { loadPricing, regionalPrice, siteConditions, transportCalcFor } from './quotes/pricing';
 import { applyAttribution, createWebQuote, recentWebJob, type Attribution, type CalculatorSpec } from './quotes/webLead';
@@ -158,6 +159,8 @@ export async function insertLead(input: {
         .run();
       customerId = Number(res.meta.last_row_id);
     }
+    // Kdo se sám ozve s poptávkou, smí zase dostávat rozesílky (PF apod.).
+    await bestEffort('zrušení odhlášení', () => clearOptOut(db, input.email, 'poptavka-web'));
     // Model zakázky: každá poptávka z webu je nová zakázka (klient jich může mít víc).
     const jobId = await bestEffort('poptávka z webu', async () => {
       const jobId =
@@ -267,25 +270,27 @@ export async function addCustomer(input: {
   return { id: Number(res.meta.last_row_id), existing: null };
 }
 
-/** Seznam zákazníků + stav posledního odeslaného e-mailu. */
-export async function listCustomers(): Promise<Customer[]> {
+/** Úprava údajů kontaktu v detailu zákazníka. Prázdné pole = smazat údaj (kromě jména). */
+export async function updateCustomer(id: number, input: {
+  name: string;
+  email: string | null;
+  phone: string | null;
+  salutation: string | null;
+  project: string | null;
+  jobSize: string | null;
+}): Promise<void> {
   const db = getDB();
-  if (!db) return [];
-  const { results } = await db
+  if (!db) throw new Error('Databáze není dostupná.');
+  await db
     .prepare(
-      `SELECT c.*,
-              (SELECT sent_at FROM email_log e WHERE e.customer_id = c.id ORDER BY e.sent_at DESC LIMIT 1) AS last_email_at,
-              (SELECT status  FROM email_log e WHERE e.customer_id = c.id ORDER BY e.sent_at DESC LIMIT 1) AS last_email_status,
-              (SELECT sent_by FROM email_log e WHERE e.customer_id = c.id ORDER BY e.sent_at DESC LIMIT 1) AS last_email_by
-       FROM customers c
-       WHERE c.merged_into_id IS NULL
-       ORDER BY c.created_at DESC
-       LIMIT 500`,
+      `UPDATE customers SET name = ?, email = ?, phone = ?, salutation = ?, project = ?, job_size = ?,
+              email_norm = ?, phone_norm = ?, updated_at = ? WHERE id = ?`,
     )
-    .all<Customer>();
-  // Kdo poptal znovu, patří nahoru. Řazení v JS, ať dotaz funguje i před migrací last_contact_at.
-  const activity = (c: Customer) => (c.last_contact_at && c.last_contact_at > c.created_at ? c.last_contact_at : c.created_at);
-  return results.sort((a, b) => activity(b).localeCompare(activity(a)));
+    .bind(
+      input.name, input.email, input.phone, input.salutation, input.project, input.jobSize,
+      normalizeEmail(input.email), phoneKey(input.phone), new Date().toISOString(), id,
+    )
+    .run();
 }
 
 export async function getCustomer(id: number): Promise<Customer | null> {

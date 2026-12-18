@@ -33,7 +33,7 @@ export async function middleware(request: NextRequest) {
     return privatePageResponse(request);
   }
 
-  if (pathname === '/hodnoceni' || pathname.startsWith('/hodnoceni/')) {
+  if (pathname === '/hodnoceni' || pathname.startsWith('/hodnoceni/') || pathname.startsWith('/odhlasit/')) {
     const response = privatePageResponse(request);
     response.headers.set('Cache-Control', 'private, no-store');
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');

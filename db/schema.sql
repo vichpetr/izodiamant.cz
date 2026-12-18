@@ -379,6 +379,44 @@ CREATE TABLE IF NOT EXISTS ai_prompts (
   updated_by TEXT
 );
 
+-- ─── Hromadné e-maily (PF, přání) a odhlášení ───────────────────────────────
+-- Odhlášení z hromadných e-mailů. Klíčem je e-mail, ne kontakt: přežije smazání
+-- i sloučení kontaktu. Nabídek, odpovědí a poděkování se netýká (src/lib/quotes/optout.ts).
+CREATE TABLE IF NOT EXISTS email_optouts (
+  email_norm TEXT PRIMARY KEY,           -- lower(trim(email))
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  source TEXT NOT NULL,                  -- odkaz | hlavicka | rucne
+  created_at TEXT NOT NULL,
+  removed_at TEXT,                       -- NULL = odhlášen; jinak se znovu ozval nebo zrušeno ručně
+  removed_reason TEXT                    -- poptavka-web | poptavka-email | rucne
+);
+
+-- Rozesílka: text a příloha jednou, příjemci zvlášť (stav každého, žádné dvojí odeslání).
+CREATE TABLE IF NOT EXISTS mail_campaigns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,                    -- odstavce oddělené prázdným řádkem, bez oslovení
+  attachment_name TEXT,
+  attachment_b64 TEXT,                   -- PDF v base64 (max ~3 MB)
+  created_at TEXT NOT NULL,
+  created_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS mail_campaign_recipients (
+  campaign_id INTEGER NOT NULL REFERENCES mail_campaigns(id) ON DELETE CASCADE,
+  email_norm TEXT NOT NULL,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  email TEXT NOT NULL,
+  name TEXT,
+  salutation TEXT,
+  status TEXT NOT NULL DEFAULT 'ceka',   -- ceka | odeslano | chyba | odhlasen
+  message_id TEXT,
+  error TEXT,
+  sent_at TEXT,
+  PRIMARY KEY (campaign_id, email_norm)
+);
+
 -- Drobný stav workeru (zámek pollingu, čas posledního běhu).
 CREATE TABLE IF NOT EXISTS app_state (
   key TEXT PRIMARY KEY,
