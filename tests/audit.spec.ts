@@ -368,6 +368,13 @@ test.describe('Audit: nenabízíme vysoušení (konzistence napříč zdroji)', 
     for (const skill of index.skills) {
       expect(skill.name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(skill.type).toBe('skill-md');
+      expect(skill.description).toBeTruthy();
+      const { origin, pathname } = new URL(skill.url);
+      expect(origin).toBe('https://izodiamant.cz');
+      const file = await request.get(pathname);
+      expect(file.ok(), `${skill.url} neexistuje`).toBeTruthy();
+      const real = createHash('sha256').update(await file.body()).digest('hex');
+      expect(skill.digest).toBe(`sha256:${real}`);
     }
   });
 
@@ -378,16 +385,21 @@ test.describe('Audit: nenabízíme vysoušení (konzistence napříč zdroji)', 
     const catalog = await res.json();
     expect(catalog.specVersion).toBe('0.9');
     expect(catalog.entries.length).toBeGreaterThan(0);
+    const ids = catalog.entries.map((e: { identifier: string }) => e.identifier);
+    expect(new Set(ids).size).toBe(ids.length);
     for (const entry of catalog.entries) {
       expect(entry.identifier).toMatch(/^urn:air:izodiamant\.cz:[a-z0-9/-]+(:[a-z0-9-]+)?$/);
       expect(entry.displayName).toBeTruthy();
-      expect(entry.type).toBeTruthy();
+      expect(entry.type).toMatch(/^(application\/agent-skills\+md|text\/markdown)$/);
       expect(entry).not.toHaveProperty('data');
+      expect(Array.isArray(entry.representativeQueries)).toBe(true);
       expect(entry.representativeQueries.length).toBeGreaterThanOrEqual(2);
       expect(entry.representativeQueries.length).toBeLessThanOrEqual(5);
       const { origin, pathname } = new URL(entry.url);
       expect(origin).toBe('https://izodiamant.cz');
-      expect((await request.get(pathname)).ok(), `${entry.url} neexistuje`).toBeTruthy();
+      const file = await request.get(pathname);
+      expect(file.ok(), `${entry.url} neexistuje`).toBeTruthy();
+      expect(file.headers()['content-type']).toContain('text/markdown');
     }
     const home = await request.get('/');
     expect(home.headers()['link']).toContain('</.well-known/ai-catalog.json>; rel="ai-catalog"');
@@ -555,6 +567,13 @@ test.describe('Audit: public/_headers', () => {
 
   test('/.well-known/* má noindex', () => {
     expect(headers).toMatch(/^\/\.well-known\/\*\n\s+X-Robots-Tag:\s*noindex/m);
+  });
+
+  test('ai-catalog.json má typ, CORS a odkaz z homepage', () => {
+    expect(headers).toMatch(
+      /^\/\.well-known\/ai-catalog\.json\n\s+Content-Type: application\/ai-catalog\+json\n\s+Access-Control-Allow-Origin: \*$/m,
+    );
+    expect(headers).toContain('</.well-known/ai-catalog.json>; rel="ai-catalog"');
   });
 
   test('žádné globální X-Robots-Tag: index (spojilo by se s noindex čárkou)', () => {
