@@ -337,6 +337,7 @@ test.describe('Audit: nenabízíme vysoušení (konzistence napříč zdroji)', 
     '/.well-known/agent-card.json',
     '/.well-known/agent-skills/index.json',
     '/.well-known/agent-skills/get-services/SKILL.md',
+    '/.well-known/ai-catalog.json',
   ];
 
   for (const path of AGENT_FILES) {
@@ -359,6 +360,37 @@ test.describe('Audit: nenabízíme vysoušení (konzistence napříč zdroji)', 
     );
     const real = `sha256:${createHash('sha256').update(skill).digest('hex')}`;
     expect(index.skills[0].digest, 'digest se rozešel s obsahem SKILL.md').toBe(real);
+  });
+
+  test('agent-skills/index.json odpovídá Agent Skills Discovery 0.2.0', async ({ request }) => {
+    const index = await (await request.get('/.well-known/agent-skills/index.json')).json();
+    expect(index.$schema).toBe('https://schemas.agentskills.io/discovery/0.2.0/schema.json');
+    for (const skill of index.skills) {
+      expect(skill.name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(skill.type).toBe('skill-md');
+    }
+  });
+
+  test('ai-catalog.json je platný ARD katalog a odkazuje na existující soubory', async ({ request }) => {
+    const res = await request.get('/.well-known/ai-catalog.json');
+    expect(res.headers()['content-type']).toContain('application/ai-catalog+json');
+    expect(res.headers()['access-control-allow-origin']).toBe('*');
+    const catalog = await res.json();
+    expect(catalog.specVersion).toBe('0.9');
+    expect(catalog.entries.length).toBeGreaterThan(0);
+    for (const entry of catalog.entries) {
+      expect(entry.identifier).toMatch(/^urn:air:izodiamant\.cz:[a-z0-9/-]+(:[a-z0-9-]+)?$/);
+      expect(entry.displayName).toBeTruthy();
+      expect(entry.type).toBeTruthy();
+      expect(entry).not.toHaveProperty('data');
+      expect(entry.representativeQueries.length).toBeGreaterThanOrEqual(2);
+      expect(entry.representativeQueries.length).toBeLessThanOrEqual(5);
+      const { origin, pathname } = new URL(entry.url);
+      expect(origin).toBe('https://izodiamant.cz');
+      expect((await request.get(pathname)).ok(), `${entry.url} neexistuje`).toBeTruthy();
+    }
+    const home = await request.get('/');
+    expect(home.headers()['link']).toContain('</.well-known/ai-catalog.json>; rel="ai-catalog"');
   });
 });
 

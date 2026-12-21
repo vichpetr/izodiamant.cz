@@ -103,7 +103,8 @@ Po každém pushi / vytvoření MR ověř pipeline a při chybě ji oprav – na
 
 **Agent / LLM discovery layer** is unusually prominent and intentional:
 - `src/middleware.ts` content-negotiates `Accept: text/markdown` on any page and serves the `LLMS_MD` constant from `src/lib/llms.ts`. **`public/llms.txt` is the source of truth; `src/lib/llms.ts` is generated** — edit the former and run `npm run sync:llms`. A test in `tests/audit.spec.ts` fails if they drift.
-- `src/middleware.ts` (on `/`) and `public/_headers` (static assets) advertise `Link: rel="service-doc" | "api-catalog" | "openid-configuration" | "oauth-protected-resource" | "agent-card"`. Same set is mirrored as `<link>` tags in `src/app/layout.tsx`.
+- `src/middleware.ts` (on `/`) and `public/_headers` (static assets) advertise `Link: rel="service-doc" | "api-catalog" | "openid-configuration" | "oauth-protected-resource" | "agent-card" | "ai-catalog"`. Same set is mirrored as `<link>` tags in `src/app/layout.tsx`.
+- `public/.well-known/ai-catalog.json` (ARD) lists only resources that really exist (skill, `llms.txt`). DNS `_index._agents.izodiamant.cz` (SVCB + TXT, DNS-AID, managed in Cloudflare) points to it. Don't add MCP/A2A entries or `_mcp._agents` / `_a2a._agents` records until a real endpoint exists.
 - `<WebMCP />` mounts a Web-MCP shim in the layout.
 - The middleware matcher excludes `api`, `_next/static`, `_next/image`, `.well-known`, `favicon.ico` — `.well-known/*` files are served as static assets from `public/`.
 

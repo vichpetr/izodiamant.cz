@@ -31,6 +31,7 @@ are neither required nor processed, and this site issues no credential of any ki
 ## Discovery endpoints
 
 - [`/llms.txt`](https://izodiamant.cz/llms.txt) — site summary and service catalog for LLMs
+- [`/.well-known/ai-catalog.json`](https://izodiamant.cz/.well-known/ai-catalog.json) — ARD catalog of agent resources
 - [`/.well-known/agent-card.json`](https://izodiamant.cz/.well-known/agent-card.json) — agent card
 - [`/.well-known/mcp/server-card.json`](https://izodiamant.cz/.well-known/mcp/server-card.json) — MCP server card
 - [`/.well-known/oauth-protected-resource`](https://izodiamant.cz/.well-known/oauth-protected-resource) — resource metadata (open access, no auth)

@@ -109,6 +109,13 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: '/.well-known/ai-catalog.json',
+        headers: [
+          { key: 'Content-Type', value: 'application/ai-catalog+json' },
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+        ],
+      },
     ];
   },
   async redirects() {

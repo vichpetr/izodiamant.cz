@@ -184,8 +184,8 @@ components
   truth, and every other surface must agree with it. It once didn't:
   `.well-known/agent-card.json` and `.well-known/agent-skills/index.json` both advertised
   "dewatering services" to agents, and Firmy.cz listed a drying product. When the service
-  offering changes, sweep **all** of it — `faq.json`, `llms.txt`, page `keywords`, both
-  `.well-known` agent files, plus Firmy.cz and the Google profile. The
+  offering changes, sweep **all** of it — `faq.json`, `llms.txt`, page `keywords`, the
+  `.well-known` agent files (`agent-card.json`, `agent-skills/*`, `ai-catalog.json`), plus Firmy.cz and the Google profile. The
   "nenabízíme vysoušení" tests cover the in-repo half only. A *category* name on an
   external portal ("Vysušování, odvlhčování a sanace zdiva" on Firmy.cz) is fixed
   taxonomy, not a claim — leave it; it's where damp-wall customers actually browse.
