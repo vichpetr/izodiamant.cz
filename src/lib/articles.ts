@@ -10,7 +10,7 @@ export interface Article {
   date: string;
 }
 
-/** Všechny články seřazené od nejnovějšího (i nezveřejněné – pro náhled). */
+/** Všechny články seřazené od nejnovějšího (i nezveřejněné – pro /sprava a náhled). */
 export const allArticles: Article[] = [...(articlesData as Article[])].sort(
   (a, b) => b.date.localeCompare(a.date),
 );

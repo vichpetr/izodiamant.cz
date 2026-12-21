@@ -192,7 +192,8 @@ Pro čistý frontend stačí `npm run dev`.
 
 Web příspěvky na Facebook ani jinam nepublikuje ani neplánuje. Od 12/2026 se
 sociální sítě spravují centrálně v samostatném nástroji mimo tento repozitář
-(dřívější auto-poster `fb-schedule` a admin sekce `/sprava/clanky` byly odebrány).
+(dřívější auto-poster `fb-schedule` a texty FB postů v administraci byly odebrány;
+`/sprava/clanky` zůstává jako přehled článků a termínů zveřejnění).
 Repo secrets `FB_PAGE_ID` a `FB_PAGE_ACCESS_TOKEN` už nic nepoužívá.
 
 ## 2. Cloudflare Worker (Recenze API – Seznam + Google)

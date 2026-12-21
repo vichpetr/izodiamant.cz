@@ -15,6 +15,7 @@ const TABS = [
   { href: '/sprava/cenik', label: 'Ceník' },
   { href: '/sprava/statistiky', label: 'Statistiky' },
   { href: '/sprava/prompty', label: 'AI prompty' },
+  { href: '/sprava/clanky', label: 'Články' },
   { href: '/sprava/log', label: 'Audit log' },
 ] as const;
 

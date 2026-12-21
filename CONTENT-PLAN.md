@@ -15,8 +15,9 @@ Všechny články jsou v `master`. Řídí je pole `date` v `src/data/articles.j
 - Článek se **zveřejní sám** v den `date` — do té doby se neukazuje na homepage,
   v archivu `/clanky` ani v sitemapě (`publishedArticles` v `src/lib/articles.ts`).
 - **Přímý odkaz `/clanky/<slug>` funguje i před zveřejněním** jako náhled, ale je
-  `noindex` (nezaindexuje se). Příspěvky na sociální sítě se připravují v nástroji
-  pro správu sociálních sítí, ne na webu.
+  `noindex` (nezaindexuje se). Přehled všech článků s termíny je v admin sekci
+  **`/sprava/clanky`**; příspěvky na sociální sítě se připravují v nástroji pro
+  správu sociálních sítí, ne na webu.
 - Aby se článek objevil přesně v den `date` (statický build), přegenerovává se web
   **denně** naplánovaným rebuildem (GitHub Actions cron → Cloudflare deploy hook,
   `.github/workflows/scheduled-rebuild.yml`).
