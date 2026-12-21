@@ -43,6 +43,9 @@ export default function PrivacyPolicy() {
                   Realizace zakázky: V případě uzavření dohody o provedení práce zpracováváme také fakturační údaje (adresa bydliště, IČO) a adresu místa realizace sanace. Tyto údaje uchováváme pro účely řádného plnění smluvních závazků a následné fakturace dle platných zákonů ČR. Právním základem je plnění smlouvy (čl. 6 odst. 1 písm. b) GDPR) a plnění zákonných povinností, zejména účetních a daňových (čl. 6 odst. 1 písm. c) GDPR).
                 </li>
                 <li>
+                  Příležitostná zdvořilostní sdělení: Zákazníkům a lidem, se kterými jsme si psali o poptávce, můžeme nejvýše několikrát ročně poslat e-mailem poděkování za spolupráci nebo sváteční přání (např. vánoční přání a PF). Používáme k tomu jen jméno, oslovení a e-mailovou adresu, které od vás už máme. Právním základem je náš oprávněný zájem udržovat vztah se zákazníky (čl. 6 odst. 1 písm. f) GDPR) a § 7 odst. 3 zákona č. 480/2004 Sb. Každý takový e-mail obsahuje odkaz, kterým jeho zasílání jedním kliknutím odmítnete. Odmítnutí si poznamenáme a další přání vám neposíleme; pokud nám později pošlete novou poptávku, bereme ji jako obnovení kontaktu.
+                </li>
+                <li>
                   Analýza návštěvnosti: Na našem webu využíváme nástroje pro analýzu chování uživatelů (např. Google Analytics). Měření se spustí až poté, co v cookie liště udělíte souhlas; bez souhlasu se Google Analytics vůbec nenačte a do Googlu se neodesílají žádné údaje. Statistiky pomáhají nám lépe pochopit, o které technologie sanace je největší zájem, abychom mohli obsah webu neustále vylepšovat. Se stejným souhlasem měříme také účinnost reklamních kampaní (Google Ads); Google k tomu může použít reklamní cookies a identifikátory. Právním základem je váš dobrovolný souhlas (čl. 6 odst. 1 písm. a) GDPR), který můžete kdykoliv odvolat.
                 </li>
               </ul>
@@ -55,6 +58,7 @@ export default function PrivacyPolicy() {
               </p>
               <ul className="list-disc pl-6 space-y-2">
                 <li>Údaje z poptávkových formulářů uchováváme po dobu vyřizování nabídky, nejdéle však 2 roky, pokud nedojde k následné realizaci zakázky.</li>
+                <li>Pro zasílání přání používáme kontakty ze stejné evidence a ve stejných lhůtách. Pokud zasílání odmítnete, uchováme si jen vaši e-mailovou adresu s poznámkou o odmítnutí, abychom vám přání znovu omylem neposlali.</li>
                 <li>V případě realizované sanace uchováváme údaje po dobu 10 let z důvodu zákonných povinností (účetnictví, daně).</li>
                 <li>Vzhledem k tomu, že na naše hydroizolační práce poskytujeme záruku, uchováváme nezbytné technické detaily realizace po dobu jejího trvání, abychom mohli v budoucnu řádně dostát svým závazkům.</li>
               </ul>
@@ -90,6 +94,7 @@ export default function PrivacyPolicy() {
                 <li>Právo na omezení zpracování: V určitých situacích můžete požádat o pozastavení nakládání s vašimi daty.</li>
                 <li>Právo na přenositelnost: Můžete od nás získat své údaje ve strukturovaném, běžně používaném formátu.</li>
                 <li>Právo vznést námitku: Máte právo kdykoliv namítat proti zpracování založeném na oprávněném zájmu.</li>
+                <li><strong>Právo odmítnout přání a obchodní sdělení:</strong> Proti zasílání přání a jiných obchodních sdělení můžete kdykoli vznést námitku (čl. 21 odst. 2 GDPR), a to bezplatně odkazem v patičce každého takového e-mailu nebo odpovědí na info@izodiamant.cz. Poté vám je už nebudeme posílat.</li>
                 <li>Právo odvolat souhlas: Souhlas s analytickými cookies můžete kdykoliv odvolat, a to smazáním dat webu v prohlížeči (lišta se pak zobrazí znovu). Odvolání nemá vliv na zákonnost zpracování před jeho odvoláním.</li>
                 <li>Právo podat stížnost: Máte právo podat stížnost u dozorového úřadu, kterým je Úřad pro ochranu osobních údajů, Pplk. Sochora 27, 170 00 Praha 7, <a href="https://www.uoou.gov.cz" className="underline" rel="noopener noreferrer">www.uoou.gov.cz</a>.</li>
                 <li>Poskytnutí údajů ve formuláři je dobrovolné, bez jména a kontaktu však nemůžeme poptávku vyřídit.</li>
@@ -112,7 +117,7 @@ export default function PrivacyPolicy() {
             </section>
 
             <div className="pt-10 border-t border-neutral-light text-sm italic text-neutral-dark/50">
-              Tyto zásady ochrany osobních údajů jsou platné a účinné od 6. dubna 2026. Vyhrazujeme si právo na jejich úpravu v případě změny právních předpisů nebo změn v procesech firmy IZODIAMANT.
+              Tyto zásady ochrany osobních údajů jsou platné a účinné od 21. prosince 2026. Vyhrazujeme si právo na jejich úpravu v případě změny právních předpisů nebo změn v procesech firmy IZODIAMANT.
             </div>
           </div>
         </div>
