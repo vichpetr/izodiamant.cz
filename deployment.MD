@@ -188,48 +188,12 @@ dovnitř se dostane jen e-mail z `ADMIN_EMAILS`. Bez secretů se veřejný web c
 secrety do `.dev.vars` (`AUTH_SECRET=…` apod.), schéma `npm run db:schema:local`.
 Pro čistý frontend stačí `npm run dev`.
 
-### 1.2 Automatické plánování FB postů (články + reference)
+### 1.2 Příspěvky na sociální sítě
 
-Workflow `.github/workflows/fb-schedule.yml` běží **denně (06:20 UTC)** a skript
-`scripts/fb-schedule.mjs` sám rozhodne podle dne v týdnu (Europe/Prague):
-
-- **pondělí** → naplánuje FB post k další **referenci** (chronologicky, od nejstarší),
-- **čtvrtek** → naplánuje FB post k dalšímu už zveřejněnému **článku** (v pořadí zveřejnění),
-
-oba na **dnešek v 11:30**. Text bere z pole `fbPost` (v `references.json`, resp.
-`articles.json`), odkaz z URL detailu (`/reference/<id>`, `/clanky/<slug>`).
-
-„Další" = první v kanonickém pořadí, jehož odkaz ještě není mezi FB posty stránky
-(naplánovanými ani zveřejněnými). Fronta se tak drží **stateless přes samotný FB** –
-skript čte `scheduled_posts` i `feed`, takže nevytvoří duplicitu ani k ručně
-naplánovaným postům. Přesný čas 11:30 pohlídá Facebook; post je vidět (a jde
-upravit/zrušit) v Meta Business Suite. Přehled textů je i v adminu na `/sprava/clanky`
-(záložky **Články** a **Reference**).
-
-Job běží po denním rebuildu (`deploy-web.yml`, cron 04:10 UTC), takže je obsah na
-webu aktuální a Facebook si stáhne správný náhled z OG tagů. Ruční test bez odeslání:
-`TZ=Europe/Prague FB_DRY_RUN=1 FB_FORCE_KIND=reference node scripts/fb-schedule.mjs`
-(nebo `FB_FORCE_KIND=article`).
-
-**Co zřídit (jednorázově):**
-
-1. **Facebook stránka** (Page), kde jsi admin. Postovat přes API na osobní profil nejde.
-2. **Meta app** na [developers.facebook.com](https://developers.facebook.com) (typ *Business*).
-   Může zůstat v **Development módu** – pro postování na vlastní stránku, kde jsi admin,
-   **není potřeba App Review**.
-3. **Access token** s právy `pages_manage_posts` a `pages_read_engagement`:
-   - Nejodolnější je **System User** token: business.facebook.com → *Business settings*
-     → *Users → System users* → přidat, přiřadit stránku a vygenerovat token s těmi právy
-     (jde nastavit jako nevypršitelný). Alternativně jde Page token vytáhnout přes Graph
-     API Explorer (`/me/accounts`), ten ale kratší dobu vydrží.
-4. **Page ID** zjistíš v nastavení stránky (O stránce) nebo přes `/me/accounts`.
-5. V GitHubu (*Settings → Secrets and variables → Actions*) přidej repo secrets:
-   - `FB_PAGE_ID`
-   - `FB_PAGE_ACCESS_TOKEN`
-
-Bez těchto secrets job jen tiše doběhne (nic nenaplánuje), workflow nepadá. Ruční test:
-*Actions → FB auto-poster → Run workflow*. Lokální suchý běh bez tokenu:
-`TZ=Europe/Prague FB_DRY_RUN=1 node scripts/fb-schedule.mjs` (jen vypíše, co by naplánoval).
+Web příspěvky na Facebook ani jinam nepublikuje ani neplánuje. Od 12/2026 se
+sociální sítě spravují centrálně v samostatném nástroji mimo tento repozitář
+(dřívější auto-poster `fb-schedule` a admin sekce `/sprava/clanky` byly odebrány).
+Repo secrets `FB_PAGE_ID` a `FB_PAGE_ACCESS_TOKEN` už nic nepoužívá.
 
 ## 2. Cloudflare Worker (Recenze API – Seznam + Google)
 

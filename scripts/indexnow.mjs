@@ -41,7 +41,7 @@ const DRY = process.env.INDEXNOW_DRY_RUN === '1';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** URL článků, které mají dnešní datum zveřejnění (stejný filtr jako fb-schedule). */
+/** URL článků, které mají dnešní datum zveřejnění. */
 function todaysArticleUrls() {
   const articles = JSON.parse(
     readFileSync(join(here, '../src/data/articles.json'), 'utf8'),

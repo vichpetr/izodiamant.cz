@@ -8,11 +8,9 @@ export interface Article {
   image: string;
   /** „RRRR-MM-DD“ – datum zveřejnění. Do té doby je článek jen jako náhled. */
   date: string;
-  /** Text připraveného Facebook postu (k překopírování ve /sprava). */
-  fbPost: string;
 }
 
-/** Všechny články seřazené od nejnovějšího (i nezveřejněné – pro /sprava a náhled). */
+/** Všechny články seřazené od nejnovějšího (i nezveřejněné – pro náhled). */
 export const allArticles: Article[] = [...(articlesData as Article[])].sort(
   (a, b) => b.date.localeCompare(a.date),
 );

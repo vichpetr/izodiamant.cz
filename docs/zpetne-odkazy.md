@@ -30,8 +30,8 @@ Tenhle dokument je pracovní seznam – co je hotové, co udělat a v jakém po�
   (`NEXT_PUBLIC_FIRMY_PROFILE_URL`). Zkontrolovat, že profil obsahuje odkaz na web.
 - **Google Business Profile** – postup a stav v `docs/google-business-profile.md`.
   Web + Služby musí odkazovat na `https://izodiamant.cz` (bez UTM, ať se odkaz počítá).
-- **Facebook stránka** – posty k referencím a článkům chodí automaticky
-  (viz workflow k FB posterům). Každý post odkazuje na konkrétní URL na webu.
+- **Facebook stránka** – posty k referencím a článkům se plánují v nástroji pro
+  správu sociálních sítí. Každý post má odkazovat na konkrétní URL na webu.
 
 ## 2. Katalogy a zápisy (nejrychlejší zisk, udělat jako první)
 
