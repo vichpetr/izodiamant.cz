@@ -1,14 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import CopyBox from './CopyBox';
 import { cn } from '@/lib/utils';
 
 export interface AdminArticle {
   slug: string;
   title: string;
   excerpt: string;
-  fbPost: string;
   published: boolean;
   formattedDate: string;
 }
@@ -105,7 +103,6 @@ export default function ArticlesAdminList({ articles }: { articles: AdminArticle
               <span className="text-[11px] text-neutral-dark/40 font-mono">/clanky/{a.slug}</span>
             </div>
 
-            <CopyBox text={a.fbPost} />
           </section>
         ))}
       </div>

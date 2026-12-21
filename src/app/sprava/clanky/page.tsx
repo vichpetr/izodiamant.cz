@@ -2,14 +2,11 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { safeAuth, isAllowed } from '@/auth';
 import { allArticles, isArticlePublished, formatArticleDate } from '@/lib/articles';
-import referencesData from '@/data/references.json';
 import SpravaNav from '../SpravaNav';
-import { type AdminArticle } from '../ArticlesAdminList';
-import { type AdminReference } from '../ReferencesAdminList';
-import SpravaContentTabs from '../SpravaContentTabs';
+import ArticlesAdminList, { type AdminArticle } from '../ArticlesAdminList';
 
 export const metadata: Metadata = {
-  title: 'Obsah pro FB',
+  title: 'Články',
   robots: { index: false, follow: false },
 };
 
@@ -31,22 +28,9 @@ export default async function SpravaClankyPage() {
       slug: a.slug,
       title: a.title,
       excerpt: a.excerpt,
-      fbPost: a.fbPost,
       published: isArticlePublished(a),
       formattedDate: formatArticleDate(a.date),
     }));
-
-  // Reference chronologicky (od nejstarší) – ve stejném pořadí je posílá i auto-poster.
-  const references: AdminReference[] = (referencesData as AdminReference[])
-    .map((r) => ({
-      id: r.id,
-      title: r.title,
-      location: r.location,
-      date: r.date,
-      technology: r.technology,
-      fbPost: r.fbPost,
-    }))
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
   return (
     <main className="min-h-screen bg-neutral-light">
@@ -54,15 +38,14 @@ export default async function SpravaClankyPage() {
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
         <div>
-          <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Obsah pro Facebook</h1>
+          <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Články</h1>
           <p className="text-sm text-neutral-dark/60 mt-2 max-w-2xl">
-            Texty pro Facebook ke zkopírování. Auto-poster je posílá automaticky:{' '}
-            <strong>ve čtvrtek článek</strong>, <strong>v pondělí referenci</strong> (v 11:30). U článků funguje
-            náhled i před zveřejněním (naplánované jsou <code className="text-xs">noindex</code> a nejsou v sitemapě).
+            Přehled článků a termínů zveřejnění. Článek se na webu zveřejní sám v den svého data; náhled
+            funguje i před zveřejněním (naplánované jsou <code className="text-xs">noindex</code> a nejsou v sitemapě).
           </p>
         </div>
 
-        <SpravaContentTabs articles={articles} references={references} />
+        <ArticlesAdminList articles={articles} />
       </div>
     </main>
   );

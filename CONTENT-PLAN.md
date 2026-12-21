@@ -5,7 +5,7 @@ Search Console (dotazy se zobrazeními, ale bez cíleného obsahu) a podle služ
 🔥 = nejsilnější SEO poptávka. Slug = navrhovaná URL (`/clanky/<slug>`).
 
 Jak přidat článek: nová stránka `src/app/clanky/<slug>/page.tsx` (přes
-`ArticleLayout`), záznam do `src/data/articles.json` (včetně pole `date` a `fbPost`).
+`ArticleLayout`), záznam do `src/data/articles.json` (včetně pole `date`).
 Sitemapa i výpisy se generují z `src/lib/articles.ts` automaticky.
 
 ## Publikace podle data (varianta 2)
@@ -15,8 +15,9 @@ Všechny články jsou v `master`. Řídí je pole `date` v `src/data/articles.j
 - Článek se **zveřejní sám** v den `date` — do té doby se neukazuje na homepage,
   v archivu `/clanky` ani v sitemapě (`publishedArticles` v `src/lib/articles.ts`).
 - **Přímý odkaz `/clanky/<slug>` funguje i před zveřejněním** jako náhled, ale je
-  `noindex` (nezaindexuje se). Přehled všech článků + FB post ke zkopírování je v
-  admin sekci **`/sprava/clanky`**.
+  `noindex` (nezaindexuje se). Přehled všech článků s termíny je v admin sekci
+  **`/sprava/clanky`**; příspěvky na sociální sítě se připravují v nástroji pro
+  správu sociálních sítí, ne na webu.
 - Aby se článek objevil přesně v den `date` (statický build), přegenerovává se web
   **denně** naplánovaným rebuildem (GitHub Actions cron → Cloudflare deploy hook,
   `.github/workflows/scheduled-rebuild.yml`).

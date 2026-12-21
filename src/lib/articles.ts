@@ -8,8 +8,6 @@ export interface Article {
   image: string;
   /** „RRRR-MM-DD“ – datum zveřejnění. Do té doby je článek jen jako náhled. */
   date: string;
-  /** Text připraveného Facebook postu (k překopírování ve /sprava). */
-  fbPost: string;
 }
 
 /** Všechny články seřazené od nejnovějšího (i nezveřejněné – pro /sprava a náhled). */
