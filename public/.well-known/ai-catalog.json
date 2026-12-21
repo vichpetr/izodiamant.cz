@@ -1,0 +1,34 @@
+{
+  "specVersion": "0.9",
+  "host": {
+    "displayName": "IZODIAMANT",
+    "identifier": "https://izodiamant.cz"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:izodiamant.cz:izodiamant-services:skill",
+      "displayName": "IZODIAMANT – sanace vlhkého zdiva a řezání zdiva",
+      "type": "application/agent-skills+md",
+      "url": "https://izodiamant.cz/.well-known/agent-skills/get-services/SKILL.md",
+      "description": "Přehled služeb: podřezání zdiva diamantovým lanem a řetězovou pilou, chemická injektáž a samostatné řezání po celé ČR, zednické a obkladačské práce do cca 50 km od Nových Hradů.",
+      "representativeQueries": [
+        "kdo podřeže vlhké zdivo starého domu",
+        "podřezání kamenné zdi diamantovým lanem",
+        "chemická injektáž zdiva proti vzlínající vlhkosti",
+        "vyřezání otvoru do zdi diamantovým lanem"
+      ]
+    },
+    {
+      "identifier": "urn:air:izodiamant.cz:web-summary:document",
+      "displayName": "IZODIAMANT – souhrn webu pro AI (llms.txt)",
+      "type": "text/markdown",
+      "url": "https://izodiamant.cz/llms.txt",
+      "description": "Souhrn webu v Markdownu: služby, orientační ceny, časté otázky a kontakt.",
+      "representativeQueries": [
+        "kolik stojí podřezání zdiva za m²",
+        "jaký je rozdíl mezi diamantovým lanem a řetězovou pilou",
+        "kontakt na firmu na sanaci vlhkého zdiva"
+      ]
+    }
+  ]
+}

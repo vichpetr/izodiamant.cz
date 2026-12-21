@@ -193,6 +193,7 @@ export default function RootLayout({
         <link rel="openid-configuration" href="/.well-known/openid-configuration" />
         <link rel="oauth-protected-resource" href="/.well-known/oauth-protected-resource" />
         <link rel="agent-card" href="/.well-known/agent-card.json" />
+        <link rel="ai-catalog" href="/.well-known/ai-catalog.json" />
         {/* JSON-LD musí být v serverovém HTML – přes next/script se vloží až po
             hydrataci a crawleři, kteří nespouštějí JS (Seznam, část AI botů), ho neuvidí. */}
         <script
