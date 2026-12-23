@@ -12,6 +12,7 @@ const { listJobs } = lib('timeline');
 const { markHandled } = lib('followup');
 const { jobActions } = lib('jobActions');
 const { recordMessage, ensureQuoteJob } = lib('jobs');
+const { acceptJob } = lib('reviews');
 const { reviewJob } = lib('reviewLink');
 const { parseJobChoice, planInbound, senderJobs } = lib('matching');
 
@@ -167,6 +168,21 @@ test('Vyřízeno ukončí čekání do další zprávy klienta', async (t) => {
   assert.equal(await waiting(), 0);
   await recordMessage(db, { jobId: 1, direction: 'in', kind: 'odpoved', messageId: '<n@x>', createdBy: 'system', at: new Date(Date.now() + 60_000).toISOString() });
   assert.equal(await waiting(), 1);
+});
+
+test('zadaný termín realizace ukončí Čeká na nás až do další zprávy klienta', async (t) => {
+  const { raw, db } = createDb(t);
+  seed(raw);
+  const waiting = async () => (await listJobs(db, { jobId: 1 }))[0].waiting;
+  assert.equal(await waiting(), 1);
+  await acceptJob(db, 1, '2027-01-02T06:00:00.000Z', 'admin', new Date('2026-12-22T20:00:00Z'));
+  assert.equal(await waiting(), 0);
+  raw.exec('UPDATE jobs SET handled_at = NULL WHERE id = 1');
+  assert.equal(await waiting(), 0, 'platí i pro termíny zadané dřív');
+  raw.exec(`INSERT INTO messages (id, thread_id, job_id, direction, kind, message_id, subject, status, created_at) VALUES (8, 1, 1, 'in', 'odpoved', '<d@x>', 'Změna', 'ok', '2026-12-23T08:00:00Z')`);
+  assert.equal(await waiting(), 1);
+  await acceptJob(db, 1, '2027-01-05T06:00:00.000Z', 'admin', new Date('2026-12-23T09:00:00Z'));
+  assert.equal(await waiting(), 0, 'změna termínu zprávu také vyřídí');
 });
 
 test('akce zakázky: každý stav má další krok, kódy se neopakují víc než jednou jinak pojmenované', () => {

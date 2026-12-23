@@ -124,11 +124,13 @@ const sqlList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(
 // Čeká na nás: živá zakázka (nebo dotaz), kde poslední zpráva je od klienta, případně nová
 // poptávka úplně bez zprávy. U uzavřené jen reklamace, nebo dotaz či souhlas,
 // který přišel až po uzavření. „Vyřízeno“ (handled_at) čekání
-// ukončí, dokud nepřijde další zpráva.
+// ukončí, dokud nepřijde další zpráva. Stejně tak zadaný termín realizace: do něj není co řešit.
 const WAITING_SQL = `CASE
     WHEN m.id IS NULL THEN j.stage = 'poptavka' AND j.handled_at IS NULL
     WHEN m.direction <> 'in' THEN 0
     WHEN j.handled_at IS NOT NULL AND julianday(m.created_at) <= julianday(j.handled_at) THEN 0
+    WHEN j.stage = 'realizace' AND j.next_step_at IS NOT NULL AND julianday(m.created_at) <=
+      (SELECT max(julianday(e.created_at)) FROM job_events e WHERE e.job_id = j.id AND e.type = 'stage') THEN 0
     WHEN j.stage IN (${sqlList([...ACTIVE_STAGES, 'dotaz'])}) THEN 1
     WHEN j.stage IN (${sqlList(REALIZED_STAGES)}) AND coalesce(m.ai_label, '') = 'reklamace' THEN 1
     ELSE coalesce(m.ai_label IN ('dotaz', 'souhlas', 'reklamace') AND julianday(m.created_at) >

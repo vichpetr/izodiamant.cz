@@ -48,7 +48,7 @@ export async function acceptJob(db: JobsDb, jobId: number, plannedAt: string | n
   const stage = plannedAt ? 'realizace' : 'prijato';
   await transitionStage(db, jobId, stage, { actor, at, event: { plannedAt } });
   if (plannedAt) {
-    await db.prepare('UPDATE jobs SET next_step = ?, next_step_at = ?, updated_at = ? WHERE id = ?').bind(REALIZATION_STEP, plannedAt, at, jobId).run();
+    await db.prepare('UPDATE jobs SET next_step = ?, next_step_at = ?, handled_at = ?, updated_at = ? WHERE id = ?').bind(REALIZATION_STEP, plannedAt, at, at, jobId).run();
   } else {
     // Zrušené plánování: termín realizace v dalším kroku by jinak dál visel v „Dnes udělat“.
     await db
