@@ -346,8 +346,11 @@ test('Audit log vykreslí všechny české typy, odkaz na zakázku i escapovaný
     '@/auth': { safeAuth: async () => ({ user: { email: 'admin@example.cz' } }), isAllowed: () => true },
     '@/lib/db': { listEmailLog: async () => rows },
     '../SpravaNav': () => null,
+    '@/lib/utils': { cn: (...names) => names.filter(Boolean).join(' ') },
+    '../nabidky/ui': { cardCls: '', headingCls: '', titleCls: '' },
+    './ActivityOverview': () => null,
   });
-  const html = renderToStaticMarkup(await page.default());
+  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }));
   for (const label of ['Typ', 'Nabídka', 'Připomínka', 'Poděkování', 'Odpověď', 'Poptávka z webu', 'Potvrzení']) assert.ok(html.includes(label));
   assert.match(html, /href="\/sprava\/zakazky\/42"/);
   assert.match(html, /&lt;script&gt;SMTP selhalo&lt;\/script&gt;/);

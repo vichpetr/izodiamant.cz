@@ -1,7 +1,10 @@
 // Filtry a hledání v seznamu zakázek. Běží v prohlížeči nad načteným seznamem, aby změna
 // filtru neposkočila stránkou – proto jen čisté funkce bez DB. Relativní importy.
 
-import { ACTIVE_STAGES, REALIZED_STAGES } from './pipeline';
+import { ACTIVE_STAGES, REALIZED_STAGES, lostReasonLabel } from './pipeline';
+
+/** Další krok, kterým se plánuje realizace (stejný text jako REALIZATION_STEP v reviews.ts). */
+const REALIZATION = 'Realizace';
 
 export interface JobSummary {
   id: number;
@@ -9,6 +12,7 @@ export interface JobSummary {
   customer_name: string | null;
   customer_email: string | null;
   customer_phone: string | null;
+  customer_salutation: string | null;
   title: string | null;
   site_address: string | null;
   city: string | null;
@@ -16,6 +20,9 @@ export interface JobSummary {
   next_step: string | null;
   next_step_at: string | null;
   realized_at: string | null;
+  lost_reason: string | null;
+  /** Zakázka z e-mailu, která možná patří k jiné. */
+  maybe_job_id: number | null;
   created_at: string;
   updated_at: string;
   last_message_at: string | null;
@@ -24,6 +31,7 @@ export interface JobSummary {
   waiting: number;
   /** Nejnovější neodmítnutá nabídka, jinak nejnovější. */
   quote_id: number | null;
+  quote_number: string | null;
   quote_status: string | null;
   /** Čísla a místa všech nabídek (jen pro hledání). */
   quote_text: string | null;
@@ -104,4 +112,55 @@ export function countJobs(jobs: readonly JobSummary[]): Record<JobFilter, number
 const PLACE = (job: Pick<JobSummary, 'site_address' | 'city'>) => job.site_address || job.city;
 export function jobLabel(job: Pick<JobSummary, 'id' | 'title' | 'site_address' | 'city'>): string {
   return job.title || PLACE(job) || `Zakázka č. ${job.id}`;
+}
+
+export function jobPlace(job: Pick<JobSummary, 'site_address' | 'city'>): string {
+  const { site_address: address, city } = job;
+  if (address && city && !searchKey(address).includes(searchKey(city))) return `${address}, ${city}`;
+  return address || city || '';
+}
+
+const ZONE = 'Europe/Prague';
+const dayKey = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: ZONE });
+
+/** „dnes 8:10“, „včera 14:20“, „14. 12.“, starší rok i s rokem. */
+export function fmtWhen(iso: string | null | undefined, now: Date): string {
+  const d = new Date(iso ?? '');
+  if (isNaN(d.getTime())) return '';
+  const time = () => d.toLocaleTimeString('cs-CZ', { hour: 'numeric', minute: '2-digit', timeZone: ZONE });
+  if (dayKey(d) === dayKey(now)) return `dnes ${time()}`;
+  if (dayKey(d) === dayKey(new Date(now.getTime() - 86_400_000))) return `včera ${time()}`;
+  return fmtDay(iso, now);
+}
+
+export function fmtDay(iso: string | null | undefined, now: Date): string {
+  const d = new Date(iso ?? '');
+  if (isNaN(d.getTime())) return '';
+  const sameYear = dayKey(d).slice(0, 4) === dayKey(now).slice(0, 4);
+  return d.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', ...(sameYear ? {} : { year: 'numeric' as const }), timeZone: ZONE });
+}
+
+export function daysText(n: number): string {
+  return `${n} ${n === 1 ? 'den' : n >= 2 && n <= 4 ? 'dny' : 'dní'}`;
+}
+
+/** Jedna věta, proč je zakázka tam, kde je. */
+export function jobNote(job: JobSummary, now: Date): string {
+  if (has(ACTIVE_STAGES, job.stage) && job.maybe_job_id) return 'Založeno z e-mailu, možná patří k jiné zakázce';
+  if (job.waiting === 1) return job.last_direction === 'in' && job.stage !== 'poptavka' ? 'Klient napsal, čeká na odpověď' : 'Nová poptávka, zatím bez odpovědi';
+  if (job.stage === 'odmitnuto') return `Důvod: ${(lostReasonLabel(job.lost_reason) ?? 'neuveden').toLowerCase()}`;
+  if (job.stage === 'hotovo') return job.customer_email ? 'Čeká na poděkování' : 'Chybí e-mail, poděkování nejde poslat';
+  if (job.stage === 'hodnoceni') return 'Poděkování odesláno';
+  if (job.stage === 'uzavreno') return job.realized_at ? `Realizováno ${fmtDay(job.realized_at, now)}` : 'Uzavřeno';
+  if (job.stage === 'realizace' && job.next_step_at) return `Realizace ${fmtDay(job.next_step_at, now)}`;
+  if (job.next_step && job.next_step !== REALIZATION) return `${job.next_step}${job.next_step_at ? `, ${fmtDay(job.next_step_at, now)}` : ''}`;
+  if (job.stage === 'prijato' || job.stage === 'realizace') return 'Přijato, chybí termín realizace';
+  if ((job.stage === 'odeslano' || job.stage === 'jednani') && job.last_direction === 'out' && job.last_message_at) {
+    const days = Math.floor((now.getTime() - Date.parse(job.last_message_at)) / 86_400_000);
+    return days > 0 ? `Bez reakce ${daysText(days)}` : 'Čeká na reakci klienta';
+  }
+  if (job.stage === 'odeslano' || job.stage === 'jednani') return 'Čeká na reakci klienta';
+  if (job.stage === 'podklady') return 'Čeká na podklady od klienta';
+  if (job.stage === 'dotaz') return 'Jen dotaz';
+  return job.quote_id ? 'Nabídka se připravuje' : 'Zatím bez nabídky';
 }

@@ -6,17 +6,19 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { MAX_MESSAGE_CHARS } from '@/lib/quotes/conversation';
-import { jobActions, type JobActionKey } from '@/lib/quotes/jobActions';
+import { jobActions, type JobAction, type JobActionKey } from '@/lib/quotes/jobActions';
 import { jobLabel, type JobSummary } from '@/lib/quotes/jobList';
+import type { FollowUpKind } from '@/lib/quotes/followup';
 import { LOST_REASONS } from '@/lib/quotes/pipeline';
-import Dialog, { confirmBtn, dangerBtn } from '../Dialog';
+import { DEFAULT_SALUTATION, normalizeSalutation, reviewEmail } from '@/lib/quotes/reviews';
+import Dialog, { DialogFoot, confirmBtn, dangerBtn, optCls } from '../Dialog';
 import { toast } from '../toast';
-import { followUpDraftAction, followUpSendAction, reviewSendAction, reviewStatusAction, acceptJobAction, changeStageAction } from '../nabidky/actions';
-import { fmtDateTime, ghostBtn, inputCls, primarySmall } from '../nabidky/ui';
+import { followUpDraftAction, followUpSendAction, reviewStatusAction, acceptJobAction, changeStageAction, setNextStepAction } from '../nabidky/actions';
+import { fmtDateTime, ghostBtn, inputCls, mutedCls, primarySmall } from '../nabidky/ui';
 import { submitWithoutReset, useToastAction, type Action } from '../nabidky/useToastAction';
 import { createQuoteFromConversation, replyAction } from './actions';
 import {
-  finishJobAction, handledAction, lostAction, mailContextAction, mergeJobsAction, newMailAction, noteAction, reopenAction, siblingJobsAction, snoozeAction,
+  finishJobAction, handledAction, lostAction, mailContextAction, mergeJobsAction, newMailAction, noteAction, reopenAction, siblingJobsAction, snoozeAction, thanksAction,
   type MailContext,
 } from './crmActions';
 
@@ -28,22 +30,41 @@ const DIRECT: Partial<Record<JobActionKey, { action: Action; fields?: Record<str
   otevrit: { action: reopenAction },
   uzavrit: { action: changeStageAction, fields: { stage: 'uzavreno' } },
   hodnotil: { action: reviewStatusAction, fields: { review_status: 'napsano' } },
+  reklamace: { action: reviewStatusAction, fields: { review_status: 'reklamace' } },
+  splneno: { action: setNextStepAction, fields: { next_step: '' } },
   nabidka_nova: { action: createQuoteFromConversation },
 };
 
-export default function JobActions({ job, stay = false, onDetail = false, skip = [] }: {
+/** Popisky akcí, které jako hlavní nabízí jen Dnes. */
+const FIRST_LABELS: Partial<Record<JobActionKey, string>> = {
+  splneno: 'Splněno', podekovat: 'Připomenout hodnocení', pripomenout: 'Připomenout nabídku', ztraceno: 'Ztraceno…', poznamka: 'Zapsat hovor',
+};
+
+function ordered(job: JobSummary, first?: JobActionKey, followUp?: FollowUpKind): JobAction[] {
+  const actions = jobActions(job);
+  if (!first) return actions;
+  const known = actions.find((a) => a.key === first);
+  const label = followUp === 'podklady' && first === 'pripomenout' ? 'Vyžádat podklady' : known?.label ?? FIRST_LABELS[first];
+  return label ? [{ ...known, key: first, label }, ...actions.filter((a) => a.key !== first)] : actions;
+}
+
+export default function JobActions({ job, stay = false, onDetail = false, skip = [], first, followUp, quoteId }: {
   job: JobSummary;
   /** Po sloučení přejít na zakázku, která zůstala (detail). */
   stay?: boolean;
   onDetail?: boolean;
   skip?: JobActionKey[];
+  /** Hlavní akce, když ji určuje důvod v Dnes, a ne stav zakázky. */
+  first?: JobActionKey;
+  followUp?: FollowUpKind;
+  quoteId?: number | null;
 }) {
   const [open, setOpen] = useState<JobActionKey | null>(null);
   const [menu, setMenu] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuId = useId();
-  const actions = jobActions(job).filter((a) => !skip.includes(a.key));
+  const actions = ordered(job, first, followUp).filter((a) => !skip.includes(a.key));
   const [main, ...rest] = actions;
 
   useEffect(() => {
@@ -73,20 +94,20 @@ export default function JobActions({ job, stay = false, onDetail = false, skip =
 
   return (
     <div ref={root} className="relative flex flex-wrap items-center gap-2">
-      {main && item(main, `${primarySmall} min-h-11 sm:min-h-0 text-left`)}
+      {main && item(main, `${primarySmall} text-left`)}
       {rest.length > 0 && (
-        <button ref={menuButton} type="button" aria-expanded={menu} aria-controls={menuId} onClick={() => setMenu((v) => !v)} className={`${ghostBtn} min-h-11 sm:min-h-0`}>
+        <button ref={menuButton} type="button" aria-expanded={menu} aria-controls={menuId} onClick={() => setMenu((v) => !v)} aria-label={`Další akce: ${job.customer_name ?? jobLabel(job)}`} className={ghostBtn}>
           Další ▾
         </button>
       )}
       {menu && (
-        <ul id={menuId} className={`absolute top-full z-40 mt-1 w-72 max-w-[calc(100vw-3rem)] rounded-2xl border border-neutral-dark/10 bg-white p-2 shadow-xl ${onDetail ? 'left-0' : 'left-0 sm:left-auto sm:right-0'}`}>
+        <ul id={menuId} className={`absolute top-full z-40 mt-1.5 w-[270px] max-w-[calc(100vw-3rem)] rounded-[14px] border border-neutral-dark/10 bg-white p-1.5 shadow-xl ${onDetail ? 'left-0 sm:left-auto sm:right-0' : 'left-0 lg:left-auto lg:right-0'}`}>
           {rest.map((action) => (
-            <li key={action.key + action.label}>{item(action, `w-full min-h-11 rounded-lg px-3 py-2 text-left text-sm font-bold hover:bg-neutral-light ${action.danger ? 'text-red-800' : 'text-neutral-dark'}`)}</li>
+            <li key={action.key + action.label}>{item(action, `w-full min-h-11 rounded-lg px-3 py-2.5 text-left text-[15px] font-medium hover:bg-neutral-light ${action.danger ? 'text-red-800' : 'text-neutral-dark'}`)}</li>
           ))}
         </ul>
       )}
-      {open && <JobDialog kind={open} job={job} stay={stay} onClose={() => setOpen(null)} />}
+      {open && <JobDialog kind={open} job={job} stay={stay} followUp={followUp} quoteId={quoteId ?? job.quote_id} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -102,41 +123,34 @@ function DirectAction({ jobId, label, cls, action, fields = {}, onDone }: { jobI
   );
 }
 
-function JobDialog({ kind, job, stay, onClose }: { kind: JobActionKey; job: JobSummary; stay: boolean; onClose: () => void }) {
+function JobDialog({ kind, job, stay, followUp, quoteId, onClose }: { kind: JobActionKey; job: JobSummary; stay: boolean; followUp?: FollowUpKind; quoteId: number | null; onClose: () => void }) {
   const who = <p className="text-neutral-dark/70">{job.customer_name ?? 'Bez klienta'} · {jobLabel(job)}</p>;
   switch (kind) {
     case 'odpovedet':
     case 'email':
       return <JobMailDialog job={job} reply={kind === 'odpovedet'} onClose={onClose} />;
     case 'pripomenout':
-      return <ReminderDialog job={job} onClose={onClose} />;
+      return quoteId ? <ReminderDialog job={job} quoteId={quoteId} kind={followUp === 'podklady' || followUp === 'pripominka2' ? followUp : 'pripominka1'} onClose={onClose} /> : null;
     case 'termin':
       return (
-        <FormDialog title="Termín realizace" action={acceptJobAction} submit="Naplánovat" job={job} onClose={onClose}>
+        <FormDialog title="Naplánovat realizaci" action={acceptJobAction} submit="Naplánovat" job={job} onClose={onClose}>
           {who}
-          <Field label="Kdy se bude realizovat"><input type="date" name="planned_at" required defaultValue={job.next_step_at?.slice(0, 10) ?? ''} className={inputCls} /></Field>
-          <p className="text-neutral-dark/60">Zakázka bude Naplánovaná a v den termínu se připomene v Dnes.</p>
+          <Field label="Termín realizace"><input type="date" name="planned_at" required defaultValue={job.next_step_at?.slice(0, 10) ?? ''} className={inputCls} /></Field>
+          <p className="text-neutral-dark/70">Zakázka bude Naplánovaná a v den termínu se připomene v Dnes.</p>
         </FormDialog>
       );
     case 'realizace':
       return <FinishDialog job={job} onClose={onClose} />;
     case 'podekovat':
-      return (
-        <FormDialog title="Poděkovat a požádat o hodnocení" action={reviewSendAction} submit="Odeslat poděkování" job={job} onClose={onClose} disabled={!job.customer_email}>
-          {who}
-          {job.customer_email
-            ? <p>Na <strong>{job.customer_email}</strong> odejde poděkování s odkazem na hodnocení. Oslovení se doplní samo.</p>
-            : <p className="text-red-800">Zákazník nemá e-mail. Doplňte ho v jeho údajích, nebo zakázku uzavřete bez poděkování.</p>}
-        </FormDialog>
-      );
+      return <ThanksDialog job={job} onClose={onClose} />;
     case 'poznamka':
       return <NoteDialog jobId={job.id} onClose={onClose}>{who}</NoteDialog>;
     case 'ztraceno':
       return (
-        <FormDialog title="Ztracená zakázka" action={lostAction} submit="Označit jako ztracené" danger job={job} onClose={onClose}>
+        <FormDialog title="Označit jako ztracené" action={lostAction} submit="Potvrdit" danger job={job} onClose={onClose}>
           {who}
           <ReasonField />
-          <p className="text-neutral-dark/60">Uzavřou se i její otevřené nabídky. Klientovi nic neodejde a zakázku jde znovu otevřít.</p>
+          <p className="text-neutral-dark/70">Uzavřou se i její otevřené nabídky. Klientovi nic neodejde a zakázku jde znovu otevřít.</p>
         </FormDialog>
       );
     case 'sloucit':
@@ -147,12 +161,12 @@ function JobDialog({ kind, job, stay, onClose }: { kind: JobActionKey; job: JobS
 }
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="block"><span className="mb-2 block font-bold">{label}</span>{children}</label>;
+  return <label className="block"><span className="mb-1.5 block text-sm font-bold">{label}</span>{children}</label>;
 }
 
 export function ReasonField() {
   return (
-    <Field label="Důvod">
+    <Field label="Důvod ztráty">
       <select name="reason" required defaultValue="" className={inputCls}>
         <option value="">Vyberte důvod…</option>
         {Object.entries(LOST_REASONS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
@@ -170,7 +184,67 @@ function FormDialog({ title, action, submit, danger = false, disabled = false, j
       <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
         <input type="hidden" name="job_id" value={job.id} />
         {children}
-        <button type="submit" disabled={pending || disabled} className={danger ? dangerBtn : confirmBtn}>{pending ? 'Ukládám…' : submit}</button>
+        <DialogFoot><button type="submit" disabled={pending || disabled} className={danger ? dangerBtn : confirmBtn}>{pending ? 'Ukládám…' : submit}</button></DialogFoot>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Co s poděkováním: poslat, nechat na později, nebo zakázku uzavřít. U poslání jde upravit oslovení a prohlédnout text. */
+function ThanksChoice({ job, later = true }: { job: JobSummary; later?: boolean }) {
+  const [thanks, setThanks] = useState('hned');
+  const [salutation, setSalutation] = useState(job.customer_salutation ?? DEFAULT_SALUTATION);
+  const valid = normalizeSalutation(salutation) !== null;
+  if (!job.customer_email) {
+    return (
+      <>
+        <p className="rounded-[14px] border border-neutral-dark/10 px-3.5 py-3">Klient nemá e-mail, poděkování nejde poslat. Doplnit ho můžete v údajích zákazníka.</p>
+        {later ? <input type="hidden" name="thanks" value="dnes" /> : <input type="hidden" name="thanks" value="ne" />}
+      </>
+    );
+  }
+  const preview = reviewEmail(salutation, job.stage === 'hodnoceni' ? 2 : 1);
+  const choices = [
+    ['hned', 'Poslat hned', `Na ${job.customer_email}`],
+    ['dnes', 'Připomenout v Dnes', 'Zakázka zůstane jako realizovaná'],
+    ['ne', 'Neposílat a uzavřít', 'Klient už hodnotil, nechce, nebo jde o reklamaci'],
+  ];
+  return (
+    <>
+      <fieldset className="space-y-2">
+        <legend className="sr-only">Poděkování s prosbou o hodnocení</legend>
+        {choices.map(([value, label, hint]) => (
+          <label key={value} className={optCls}>
+            <input type="radio" name="thanks" value={value} checked={thanks === value} onChange={() => setThanks(value)} className="mt-1 shrink-0" />
+            <span className="min-w-0 [overflow-wrap:anywhere]"><strong className="block">{label}</strong><span className={mutedCls}>{hint}</span></span>
+          </label>
+        ))}
+      </fieldset>
+      {thanks === 'hned' && (
+        <details>
+          <summary className="cursor-pointer text-sm font-bold text-primary-ink">Zobrazit text a oslovení</summary>
+          <div className="mt-3 space-y-3">
+            <Field label="Oslovení"><input name="salutation" value={salutation} onChange={(e) => setSalutation(e.target.value)} maxLength={80} aria-invalid={!valid} className={inputCls} /></Field>
+            {!valid && <p className="text-sm text-red-800">Oslovení musí začínat „Dobrý den“.</p>}
+            <p className={mutedCls}>Předmět: {preview.subject}</p>
+            <iframe title={`Náhled: ${preview.subject}`} srcDoc={`<base target="_blank">${preview.html}`} sandbox="allow-popups allow-popups-to-escape-sandbox" className="h-[420px] w-full rounded-[14px] border border-neutral-dark/10 bg-white" />
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
+function ThanksDialog({ job, onClose }: { job: JobSummary; onClose: () => void }) {
+  const [formAction, pending] = useToastAction(thanksAction, onClose);
+  const email = Boolean(job.customer_email);
+  return (
+    <Dialog title="Poděkování a hodnocení" onClose={onClose}>
+      <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
+        <input type="hidden" name="job_id" value={job.id} />
+        <p className={mutedCls}>{job.customer_name ?? 'Bez klienta'} · {jobLabel(job)}</p>
+        <ThanksChoice job={job} later={false} />
+        <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : email ? 'Potvrdit' : 'Uzavřít bez poděkování'}</button></DialogFoot>
       </form>
     </Dialog>
   );
@@ -179,29 +253,15 @@ function FormDialog({ title, action, submit, danger = false, disabled = false, j
 function FinishDialog({ job, onClose }: { job: JobSummary; onClose: () => void }) {
   const [formAction, pending] = useToastAction(finishJobAction, onClose);
   const planned = job.stage === 'realizace' ? job.next_step_at?.slice(0, 10) : null;
-  const email = Boolean(job.customer_email);
-  const choices: [string, string, string, boolean][] = [
-    ['dnes', 'Připomenout v Dnes', 'Poděkování připravíme, odešlete ho až po kontrole.', email],
-    ['hned', 'Poděkovat hned', `E-mail s prosbou o hodnocení odejde na ${job.customer_email}.`, email],
-    ['ne', 'Neposílat a uzavřít', 'Pro staré zakázky nebo když jste poděkovali jinak.', true],
-  ];
   return (
-    <Dialog title="Zakázka je hotová" onClose={onClose}>
+    <Dialog title="Uzavřít realizaci" onClose={onClose}>
       <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
         <input type="hidden" name="job_id" value={job.id} />
-        <p className="text-neutral-dark/70">{job.customer_name ?? 'Bez klienta'} · {jobLabel(job)}</p>
+        <p className={mutedCls}>{job.customer_name ?? 'Bez klienta'} · {jobLabel(job)}</p>
         <Field label="Kdy práce proběhly"><input type="date" name="realized_at" required max={today()} defaultValue={planned && planned <= today() ? planned : ''} className={inputCls} /></Field>
-        <fieldset className="space-y-2">
-          <legend className="mb-2 font-bold">Poděkování s prosbou o hodnocení</legend>
-          {choices.map(([value, label, hint, enabled]) => (
-            <label key={value} className={`flex gap-3 rounded-xl border-2 border-neutral-light p-3 ${enabled ? 'cursor-pointer has-[:checked]:border-primary' : 'opacity-50'}`}>
-              <input type="radio" name="thanks" value={value} required disabled={!enabled} defaultChecked={value === (email ? 'dnes' : 'ne')} className="mt-0.5 h-5 w-5 shrink-0" />
-              <span><strong className="block">{label}</strong>{enabled && <span className="text-neutral-dark/70">{hint}</span>}</span>
-            </label>
-          ))}
-          {!email && <p className="text-amber-900">Zákazník nemá e-mail, poděkování proto nejde poslat. Doplnit ho můžete v údajích zákazníka.</p>}
-        </fieldset>
-        <button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Potvrdit'}</button>
+        <h3 className="font-bold">Poděkování s prosbou o hodnocení</h3>
+        <ThanksChoice job={job} />
+        <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Potvrdit'}</button></DialogFoot>
       </form>
     </Dialog>
   );
@@ -220,9 +280,9 @@ export function NoteDialog({ jobId, customerId, onClose, children }: { jobId?: n
             <label key={value} className="flex min-h-11 items-center gap-2 font-bold"><input type="radio" name="kind" value={value} defaultChecked={i === 0} className="h-5 w-5" />{label}</label>
           ))}
         </div>
-        <Field label="Co zaznělo"><textarea name="text" rows={5} required maxLength={5000} className={inputCls} /></Field>
-        <p className="text-neutral-dark/60">Uvidí to jen správci, klientovi nic neodejde.</p>
-        <button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Uložit'}</button>
+        <Field label="Co se domluvilo"><textarea name="text" rows={5} required maxLength={5000} className={inputCls} /></Field>
+        <p className="text-neutral-dark/70">Uvidí to jen správci, klientovi nic neodejde.</p>
+        <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Uložit'}</button></DialogFoot>
       </form>
     </Dialog>
   );
@@ -238,7 +298,7 @@ export function NewMailForm({ jobId, customerId, to, subject = '', onDone }: { j
       <p className="break-words">Komu: <strong>{to}</strong></p>
       <Field label="Předmět"><input name="subject" required maxLength={200} defaultValue={subject} className={inputCls} /></Field>
       <Field label="Text"><textarea name="body" rows={8} required maxLength={MAX_MESSAGE_CHARS} defaultValue={'Dobrý den,\n\n'} className={inputCls} /></Field>
-      <button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Odesílám…' : 'Odeslat'}</button>
+      <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Odesílám…' : 'Odeslat'}</button></DialogFoot>
     </form>
   );
 }
@@ -252,7 +312,7 @@ function JobMailDialog({ job, reply, onClose }: { job: JobSummary; reply: boolea
     return () => { live = false; };
   }, [job.id, reply]);
   return (
-    <Dialog title={reply ? 'Odpovědět' : 'Napsat e-mail'} onClose={onClose} wide>
+    <Dialog title="E-mail klientovi" onClose={onClose} wide>
       {!context && <p role="status">Načítám…</p>}
       {context && !context.ok && <p className="text-red-800">{context.message}</p>}
       {context?.ok && !context.incoming && <NewMailForm jobId={job.id} to={context.to} subject={context.subject} onDone={onClose} />}
@@ -260,44 +320,46 @@ function JobMailDialog({ job, reply, onClose }: { job: JobSummary; reply: boolea
         <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
           <input type="hidden" name="job_id" value={job.id} />
           <input type="hidden" name="incoming_id" value={context.incoming.id} />
-          <blockquote className="max-h-60 overflow-y-auto rounded-2xl bg-neutral-light p-4">
+          <blockquote className="max-h-60 overflow-y-auto rounded-[14px] border border-amber-200 bg-amber-50/60 px-3.5 py-3">
             <p className="mb-2 text-xs text-neutral-dark/70">{context.incoming.from} · {fmtDateTime(context.incoming.at)}</p>
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{context.incoming.text || 'Zpráva bez textu.'}</p>
           </blockquote>
           <p className="break-words">Komu: <strong>{context.to}</strong> · {context.subject}</p>
           <Field label="Odpověď"><textarea name="body" rows={8} required maxLength={MAX_MESSAGE_CHARS} defaultValue={'Dobrý den,\n\n'} className={inputCls} /></Field>
-          <button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Odesílám…' : 'Odeslat odpověď'}</button>
+          <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Odesílám…' : 'Odeslat odpověď'}</button></DialogFoot>
         </form>
       )}
     </Dialog>
   );
 }
 
-function ReminderDialog({ job, onClose }: { job: JobSummary; onClose: () => void }) {
+function ReminderDialog({ job, quoteId, kind, onClose }: { job: JobSummary; quoteId: number; kind: 'podklady' | 'pripominka1' | 'pripominka2'; onClose: () => void }) {
   const [draft, setDraft] = useState<{ subject: string; body: string } | null>(null);
   const [drafting, start] = useTransition();
   const [formAction, sending] = useToastAction(followUpSendAction, onClose);
   const write = () => start(async () => {
-    const res = await followUpDraftAction(job.quote_id!, 'pripominka1');
+    const res = await followUpDraftAction(quoteId, kind);
     if (res.ok) setDraft({ subject: res.subject, body: res.body });
     else toast(res.message, 'error');
   });
   return (
-    <Dialog title="Připomenout nabídku" onClose={onClose} wide>
+    <Dialog title={kind === 'podklady' ? 'Vyžádat podklady' : 'Připomenout nabídku'} onClose={onClose} wide>
       <p className="text-neutral-dark/70">{job.customer_name ?? 'Bez klienta'} · {jobLabel(job)}</p>
       {!draft ? (
         <>
-          <p>AI připraví krátkou připomínku. Odejde, až ji zkontrolujete a odešlete.</p>
-          <button type="button" onClick={write} disabled={drafting} className={confirmBtn}>{drafting ? 'Píšu…' : 'Připravit text'}</button>
+          <p>AI připraví krátký e-mail. Odejde, až ji zkontrolujete a odešlete.</p>
+          <DialogFoot><button type="button" onClick={write} disabled={drafting} className={confirmBtn}>{drafting ? 'Píšu…' : 'Připravit text'}</button></DialogFoot>
         </>
       ) : (
         <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
-          <input type="hidden" name="id" value={job.quote_id!} />
-          <input type="hidden" name="kind" value="pripominka1" />
-          <input type="hidden" name="mode" value="send" />
+          <input type="hidden" name="id" value={quoteId} />
+          <input type="hidden" name="kind" value={kind} />
           <Field label="Předmět"><input name="subject" required maxLength={200} defaultValue={draft.subject} className={inputCls} /></Field>
           <Field label="Text"><textarea name="body" rows={10} required defaultValue={draft.body} className={inputCls} /></Field>
-          <button type="submit" disabled={sending} className={confirmBtn}>{sending ? 'Odesílám…' : 'Odeslat připomínku'}</button>
+          <DialogFoot>
+            <button type="submit" name="mode" value="draft" disabled={sending} className={ghostBtn}>Uložit jako koncept</button>
+            <button type="submit" name="mode" value="send" disabled={sending} className={confirmBtn}>{sending ? 'Odesílám…' : 'Odeslat'}</button>
+          </DialogFoot>
         </form>
       )}
     </Dialog>
@@ -340,8 +402,8 @@ export function MergeJobsDialog({ job, otherId, stay, onClose }: { job: JobSumma
               ))}
             </fieldset>
           )}
-          <p className="text-neutral-dark/60">Zprávy, nabídky i soubory budou pohromadě a zůstane stav, který je dál. Vrátit to jde v historii zakázky.</p>
-          <button type="submit" disabled={pending || !other} className={confirmBtn}>{pending ? 'Slučuji…' : 'Sloučit'}</button>
+          <p className="text-neutral-dark/70">Zprávy, nabídky i soubory budou pohromadě a zůstane stav, který je dál. Vrátit to jde v historii zakázky.</p>
+          <DialogFoot><button type="submit" disabled={pending || !other} className={confirmBtn}>{pending ? 'Slučuji…' : 'Sloučit'}</button></DialogFoot>
         </form>
       )}
     </Dialog>

@@ -15,7 +15,7 @@ type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
 function CreateQuoteButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
-  return <button type="submit" disabled={disabled || pending} className="btn-primary min-h-11 px-6 py-3 uppercase tracking-widest disabled:opacity-50">{pending ? 'Zakládám…' : 'Založit'}</button>;
+  return <button type="submit" disabled={disabled || pending} className="btn-primary min-h-11 px-6 py-3 disabled:opacity-50">{pending ? 'Zakládám…' : 'Založit'}</button>;
 }
 
 function QuoteDialog({ customers, action, onClose }: { customers: SuggestedContact[]; action: Action; onClose: () => void }) {
@@ -74,7 +74,7 @@ function QuoteDialog({ customers, action, onClose }: { customers: SuggestedConta
       onCancel={(event) => { event.preventDefault(); if (pending) cancelSelection(); else onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose(); } }}>
       <div className="mb-5 flex items-center justify-between gap-2">
-        <h2 id="new-quote-title" className="text-lg font-black uppercase italic">Nová cenová nabídka</h2>
+        <h2 id="new-quote-title" className="text-[17px] font-bold">Nová cenová nabídka</h2>
         <button type="button" onClick={onClose} aria-label="Zavřít" className="flex min-h-11 min-w-11 items-center justify-center rounded-xl hover:bg-neutral-light">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
@@ -141,7 +141,7 @@ function QuoteDialog({ customers, action, onClose }: { customers: SuggestedConta
           </section>
         )}
         <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onClose} className="min-h-11 px-4 text-xs font-black uppercase tracking-widest text-neutral-dark/70">Zrušit</button>
+          <button type="button" onClick={onClose} className="min-h-11 px-4 text-sm font-bold text-neutral-dark/70">Zrušit</button>
           <CreateQuoteButton disabled={!!pending} />
         </div>
       </ActionForm>
@@ -154,7 +154,7 @@ export default function NewQuoteModal({ customers, action, mobileFloating = fals
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={mobileFloating ? 'Nová nabídka' : undefined}
-        className={`btn-primary py-3 px-8 uppercase tracking-widest ${mobileFloating ? 'max-sm:fixed max-sm:right-4 max-sm:bottom-[calc(80px+env(safe-area-inset-bottom))] max-sm:z-40 max-sm:h-14 max-sm:w-14 max-sm:rounded-2xl max-sm:p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink' : ''}`}>
+        className={`btn-primary py-3 px-8 ${mobileFloating ? 'max-sm:fixed max-sm:right-4 max-sm:bottom-[calc(80px+env(safe-area-inset-bottom))] max-sm:z-40 max-sm:h-14 max-sm:w-14 max-sm:rounded-2xl max-sm:p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink' : ''}`}>
         {mobileFloating && <svg className="h-6 w-6 sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
         <span className={mobileFloating ? 'hidden sm:inline' : undefined}>+ Nová nabídka</span>
       </button>

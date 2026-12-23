@@ -14,6 +14,7 @@ import {
   materialLabel,
   parseJsonArray,
   technologyLabel,
+  QUOTE_STATUSES,
   versionFilename,
   vykazFilename,
   type Quote,
@@ -47,6 +48,8 @@ import RepliesPanel from './RepliesPanel';
 import NextStepCard from './NextStepCard';
 import Breadcrumb from '../zakazky/Breadcrumb';
 import JobActions from '../zakazky/JobActions';
+import Pills from '../zakazky/Pills';
+import { jobLabel } from '@/lib/quotes/jobList';
 import { getJobSummary } from '@/lib/quotes/timeline';
 import ReviewLinkCard from './ReviewLinkCard';
 import OutputPanel from './OutputPanel';
@@ -55,7 +58,7 @@ import QuoteEditor from './QuoteEditor';
 import QuoteWizard, { NextStepButton, type Step } from './QuoteWizard';
 import QuotesTable from './QuotesTable';
 import VersionsPanel from './VersionsPanel';
-import { StatusBadge, cardCls, fmtDateTime, headingCls } from './ui';
+import { StatusBadge, cardCls, fmtDateTime, headingCls, linkCls, mutedCls, titleCls } from './ui';
 
 export const metadata: Metadata = {
   title: 'Nabídky',
@@ -73,7 +76,7 @@ export default async function NabidkyPage({ searchParams }: { searchParams: Prom
   return (
     <main className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakazky" email={session.user.email} />
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-5 py-6 space-y-5">
         {!isDbAvailable() && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-900">
             <strong>Databáze není připojená.</strong> Chybí binding <code>DB</code> (Cloudflare D1).
@@ -95,8 +98,8 @@ async function QuoteList() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link href="/sprava/zakazky" className="text-[11px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-neutral-dark">← Zakázky</Link>
-          <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight mt-1">Všechny nabídky</h1>
+          <Link href="/sprava/zakazky" className="text-[13px] font-bold text-neutral-dark/70 hover:text-neutral-dark">← Zakázky</Link>
+          <h1 className="text-[26px] font-black uppercase italic leading-tight mt-1">Všechny nabídky</h1>
         </div>
       </div>
       <QuotesTable quotes={quotes} />
@@ -152,29 +155,26 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap gap-4 text-[11px] font-black uppercase tracking-widest text-neutral-dark/70">
-            <Link href="/sprava/nabidky" className="rounded hover:text-neutral-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">← Všechny nabídky</Link>
-          </div>
-          <div className="mt-2">
-            <Breadcrumb
-              customer={summary?.customer_id ? { id: summary.customer_id, name: summary.customer_name ?? quote.client_name } : quote.customer_id ? { id: quote.customer_id, name: quote.client_name } : null}
-              job={summary ? { id: summary.id, label: summary.title ?? `Zakázka #${summary.id}` } : null}
-              quotes={[{ id: quote.id, number: quote.number }]}
-              current={quote.id}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3 mt-1">
-            <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">{quote.number ?? `Nabídka #${quote.id}`}</h1>
-            <StatusBadge status={quote.status} />
-          </div>
-          <p className="text-xs text-neutral-dark/40 mt-1">
-            {quote.client_name} · založeno {fmtDateTime(quote.created_at)} {quote.created_by === 'system' ? 'automaticky z e-mailu' : quote.created_by ? `· ${quote.created_by}` : ''}
+      <Link href={summary ? `/sprava/zakazky/${summary.id}` : '/sprava/nabidky'} prefetch={false} className={`${linkCls} inline-flex min-h-10 items-center text-sm`}>← {summary ? `Zakázka: ${jobLabel(summary)}` : 'Všechny nabídky'}</Link>
+      <Breadcrumb
+        customer={summary?.customer_id ? { id: summary.customer_id, name: summary.customer_name ?? quote.client_name } : quote.customer_id ? { id: quote.customer_id, name: quote.client_name } : null}
+        job={summary ? { id: summary.id, label: jobLabel(summary) } : null}
+        quotes={[{ id: quote.id, number: quote.number }]}
+        current={quote.id}
+      />
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className={titleCls}>{quote.number ?? `Nabídka č. ${quote.id}`}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-1">{summary ? <Pills job={summary} onGray /> : <StatusBadge status={quote.status} />}</div>
+          <p className={`${mutedCls} mt-1.5`}>
+            Nabídka: {(QUOTE_STATUSES[quote.status] ?? quote.status).toLowerCase()} · založeno {fmtDateTime(quote.created_at)} {quote.created_by === 'system' ? 'automaticky z e-mailu' : quote.created_by ? `· ${quote.created_by}` : ''}
           </p>
         </div>
-        <QuoteActions id={quote.id} deleteAction={deleteQuoteAction} />
-      </div>
+        <div className="flex items-center gap-2">
+          {summary && <JobActions job={summary} onDetail skip={['nabidka']} />}
+          <QuoteActions id={quote.id} deleteAction={deleteQuoteAction} />
+        </div>
+      </header>
 
       {latest?.note && !latest.sent_at ? (
         <div role="status" className="bg-violet-50 border border-violet-200 rounded-2xl p-4 text-sm text-violet-900 break-words">
@@ -192,7 +192,10 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
       )}
 
       {quote.job_id && (
-        <NextStepCard
+        <details className={cardCls} open={Boolean(job?.next_step)}>
+        <summary className={`${headingCls} cursor-pointer`}>Připomenutí a ruční změna stavu</summary>
+        <div className="mt-3.5"><NextStepCard
+          bare
           jobId={quote.job_id}
           nextStep={job?.next_step ?? null}
           nextStepAt={job?.next_step_at ?? null}
@@ -204,8 +207,8 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
           acceptAction={acceptJobAction}
           stageAction={changeStageAction}
           realizeAction={realizeJobAction}
-          actions={summary && <JobActions job={summary} onDetail skip={['nabidka']} />}
-        />
+        /></div>
+        </details>
       )}
 
       {quote.job_id && REALIZED_STAGES.some((stage) => stage === job?.stage) && <ReviewLinkCard jobId={quote.job_id} />}
@@ -274,7 +277,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
                   <ul className="space-y-3 text-sm">
                     {messages.map((m) => (
                       <li key={m.id}>
-                        <div className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40">
+                        <div className="text-[13px] font-bold text-neutral-dark/70">
                           {fmtDateTime(m.created_at)} · {m.kind === 'draft' ? 'koncept do schránky' : m.kind === 'sent' ? 'odesláno' : m.kind === 'pripominka' ? 'připomínka' : 'odpověď klienta'}
                         </div>
                         <div className={m.status === 'error' ? 'text-red-700' : ''}>

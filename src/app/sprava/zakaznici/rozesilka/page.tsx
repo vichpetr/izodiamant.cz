@@ -30,9 +30,9 @@ export default async function RozesilkaPage({ searchParams }: { searchParams: Pr
   return (
     <main className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakaznici" email={admin} />
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-10 space-y-6">
         <Link href="/sprava/zakaznici" className="text-sm text-primary-ink hover:underline">← Zákazníci</Link>
-        <h1 className="text-2xl font-black uppercase italic">Rozesílka</h1>
+        <h1 className="text-[26px] font-black uppercase italic leading-tight">Rozesílka</h1>
         {recipients.length === 0 ? (
           <p className="rounded-2xl bg-white p-6">Nejdřív v seznamu <Link href="/sprava/zakaznici" className="underline">Zákazníci</Link> vyberte příjemce.</p>
         ) : (

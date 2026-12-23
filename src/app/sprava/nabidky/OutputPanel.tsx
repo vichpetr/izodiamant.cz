@@ -122,7 +122,7 @@ export default function OutputPanel({
                   })}
                 >
                   <input type="hidden" name="id" value={quote.id} />
-                  <button type="submit" disabled={!canMail || sending} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-neutral-dark text-white hover:bg-neutral-dark/80 disabled:opacity-50">
+                  <button type="submit" disabled={!canMail || sending} className="text-[13px] font-bold px-3 py-2 rounded-lg bg-neutral-dark text-white hover:bg-neutral-dark/80 disabled:opacity-50">
                     {sending ? 'Odesílám…' : 'Odeslat klientovi'}
                   </button>
                 </form>

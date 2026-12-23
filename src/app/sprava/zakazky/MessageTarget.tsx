@@ -7,8 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { matchesText } from '@/lib/quotes/jobList';
 import type { UnassignedMessage } from '@/lib/quotes/communication';
 import type { UndoRow } from '@/lib/quotes/undo';
-import Dialog, { confirmBtn } from '../Dialog';
-import { fmtDateTime, ghostBtn, inputCls, primarySmall } from '../nabidky/ui';
+import Dialog, { DialogFoot, confirmBtn } from '../Dialog';
+import { fmtDateTime, ghostBtn, inputCls, linkCls, primarySmall } from '../nabidky/ui';
 import { submitWithoutReset, useToastAction } from '../nabidky/useToastAction';
 import { attachMessagesAction, moveMessageAction, targetOptionsAction, unassignedAction, undoAction, type TargetOption } from './crmActions';
 import { Field } from './JobActions';
@@ -26,13 +26,13 @@ function JobSelect({ jobs, value, onChange }: { jobs: TargetOption['jobs']; valu
 }
 
 /** Tlačítko a okno pro jednu zprávu: `messageId` = přesun, `inboxKey` = přiřazení nepřiřazené. */
-export function MessageTargetButton({ messageId, inboxKey, customerId, jobId, label, title, primary = false }: {
-  messageId?: number; inboxKey?: string; customerId?: number | null; jobId?: number | null; label: string; title: string; primary?: boolean;
+export function MessageTargetButton({ messageId, inboxKey, customerId, jobId, label, title, primary = false, link = false }: {
+  messageId?: number; inboxKey?: string; customerId?: number | null; jobId?: number | null; label: string; title: string; primary?: boolean; link?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`${primary ? primarySmall : ghostBtn} min-h-11 sm:min-h-0`}>{label}</button>
+      <button type="button" onClick={() => setOpen(true)} className={link ? `${linkCls} max-sm:min-h-11` : primary ? primarySmall : ghostBtn}>{label}</button>
       {open && <TargetDialog messageId={messageId} inboxKey={inboxKey} customerId={customerId} jobId={jobId} title={title} onClose={() => setOpen(false)} />}
     </>
   );
@@ -76,7 +76,7 @@ function TargetDialog({ messageId, inboxKey, customerId, jobId, title, onClose }
           <input type="hidden" name="target_customer" value={picked.id} />
           <p className="flex flex-wrap items-center gap-3"><strong>{picked.name}</strong><button type="button" onClick={() => setCustomer(null)} className="min-h-11 font-bold text-primary-ink underline">Jiný zákazník</button></p>
           <JobSelect jobs={picked.jobs.filter((j) => j.id !== jobId)} value={job} onChange={setJob} />
-          <button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Potvrdit'}</button>
+          <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Potvrdit'}</button></DialogFoot>
         </form>
       )}
     </Dialog>
@@ -126,7 +126,7 @@ export function AttachDialog({ customerId, customerName, jobs, onClose }: { cust
             {shown.length === 0 && <li className="py-3">Hledání nic nenašlo.</li>}
           </ul>
           <JobSelect jobs={jobs} value={job} onChange={setJob} />
-          <button type="submit" disabled={pending || selected.size === 0} className={confirmBtn}>{pending ? 'Přidávám…' : selected.size > 1 ? `Přidat zprávy (${selected.size})` : 'Přidat zprávu'}</button>
+          <DialogFoot><button type="submit" disabled={pending || selected.size === 0} className={confirmBtn}>{pending ? 'Přidávám…' : selected.size > 1 ? `Přidat zprávy (${selected.size})` : 'Přidat zprávu'}</button></DialogFoot>
         </form>
       )}
     </Dialog>
@@ -140,11 +140,11 @@ export function UndoList({ items }: { items: UndoRow[] }) {
   return (
     <ul className="space-y-2" aria-label="Úpravy, které jdou vrátit">
       {items.map((item) => (
-        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-neutral-light px-4 py-2 text-sm">
+        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-neutral-dark/10 px-3.5 py-2 text-sm">
           <span className="min-w-0 [overflow-wrap:anywhere]">{item.label} <span className="text-neutral-dark/70">· {fmtDateTime(item.created_at)}</span></span>
           <form onSubmit={submitWithoutReset(formAction)}>
             <input type="hidden" name="undo_id" value={item.id} />
-            <button type="submit" disabled={pending} className={`${ghostBtn} min-h-11 !bg-white sm:min-h-0`}>Vrátit</button>
+            <button type="submit" disabled={pending} className={linkCls}>Vrátit</button>
           </form>
         </li>
       ))}

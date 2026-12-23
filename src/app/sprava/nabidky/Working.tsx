@@ -52,7 +52,7 @@ export default function Working({
   return (
     <div className={`rounded-xl bg-neutral-light/70 px-3 py-2 ${className ?? ''}`} role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-3 text-xs">
-        <span className="font-black uppercase tracking-widest text-neutral-dark/60">{label}</span>
+        <span className="font-bold text-neutral-dark/60">{label}</span>
         <span className="tabular-nums text-neutral-dark/50">{formatElapsed(seconds)}</span>
       </div>
       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-neutral-dark/10">

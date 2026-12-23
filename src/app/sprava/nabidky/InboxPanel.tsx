@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import type { InboxRow } from '@/lib/quotesDb';
 import type { WorkerStatus } from '@/lib/quotesWorker';
-import { cardCls, fmtDateTime, ghostBtn, headingCls } from './ui';
+import { cardCls, fmtDateTime, ghostBtn, headingCls, mutedCls } from './ui';
 import Working from './Working';
 import { MessageTargetButton } from '../zakazky/MessageTarget';
 import { useToastAction, type Action } from './useToastAction';
@@ -44,7 +44,7 @@ export default function InboxPanel({
   const last = status.lastPoll;
   const isFree = (m: InboxRow) => !m.quote_id && !m.job_id && !m.customer_id && m.status !== 'chyba';
   const unassigned = inbox.filter((m) => m.status === 'dotaz' && isFree(m));
-  const linkCls = 'text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline';
+  const linkCls = 'text-[13px] font-bold text-primary-ink hover:underline';
   const place = (m: InboxRow) => {
     if (m.job_id) return <Link prefetch={false} href={`/sprava/zakazky/${m.job_id}`} className={linkCls}>Zakázka</Link>;
     if (m.customer_id) return <Link prefetch={false} href={`/sprava/zakaznici/${m.customer_id}`} className={linkCls}>Zákazník</Link>;
@@ -52,54 +52,37 @@ export default function InboxPanel({
     return isFree(m) ? <MessageTargetButton inboxKey={`schranka-${m.id}`} label="Přiřadit zákazníkovi…" title="Přiřadit zprávu" /> : null;
   };
   return (
-    <section id="schranka" className={`${cardCls} scroll-mt-24`}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className={headingCls}>Schránka {status.mailbox ?? '(nenastavena)'}</h2>
-          <p className="text-sm text-neutral-dark/50 mt-1">
-            {status.environment !== 'production' && <span className="font-black text-amber-700 uppercase mr-2">{status.environment}</span>}
-            Automatické čtení: <strong>{status.inboxEnabled ? 'zapnuto (každých 15 min)' : 'vypnuto'}</strong>
-            {' · '}Přímé odesílání: <strong>{status.sendEnabled ? 'zapnuto' : 'vypnuto (jen koncepty)'}</strong>
-            {last && (
-              <>
-                {' · '}Poslední kontrola {fmtDateTime(last.at)}
-                {last.skipped
-                  ? ` – ${last.skipped}`
-                  : ` – ${last.checked} nových, ${last.created} poptávek${last.questions ? `, ${last.questions} dotazů` : ''}${last.errors ? `, ${last.errors} chyb` : ''}`}
-              </>
-            )}
-          </p>
-        </div>
+    <section id="schranka" className={`${cardCls} scroll-mt-24 space-y-3.5`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className={headingCls}>Příchozí pošta</h2>
         <form action={pollFormAction}>
-          <button type="submit" disabled={polling || !status.mailboxConfigured} className={ghostBtn}>
-            {polling ? 'Kontroluji…' : 'Zkontrolovat schránku'}
-          </button>
+          <button type="submit" disabled={polling || !status.mailboxConfigured} className={ghostBtn}>{polling ? 'Kontroluji…' : 'Zkontrolovat schránku'}</button>
         </form>
       </div>
-
-      {polling && <Working label="Kontroluji schránku…" hint="Ruční kontrola bere až 3 nové zprávy; přílohy se čtou na pozadí." className="mt-4" />}
-
+      <p className={mutedCls}>{unassigned.length ? 'Tyto zprávy zatím nepatří k žádnému zákazníkovi.' : 'Nic nečeká na zařazení.'}</p>
+      {polling && <Working label="Kontroluji schránku…" hint="Ruční kontrola bere až 3 nové zprávy; přílohy se čtou na pozadí." />}
       {unassigned.length > 0 && (
-        <div className="mt-5">
-          <h3 className="font-bold">Čeká na přiřazení ({unassigned.length})</h3>
-          <ul className="mt-2 divide-y divide-neutral-light text-sm">
-            {unassigned.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
-                  <strong>{m.subject || 'Bez předmětu'}</strong>
-                  <p className="text-neutral-dark/70">{m.from_name || m.from_email || 'Neznámý odesílatel'} · {fmtDateTime(m.received_at ?? m.processed_at)}</p>
-                  {m.summary && <p className="text-neutral-dark/70">{m.summary}</p>}
-                </div>
-                <MessageTargetButton inboxKey={`schranka-${m.id}`} label="Přiřadit zákazníkovi…" title="Přiřadit zprávu" primary />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul>
+          {unassigned.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 border-t border-neutral-dark/10 px-1 py-[13px]">
+              <div className="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
+                <strong>{m.subject || 'Bez předmětu'}</strong>
+                <p className={mutedCls}>{[m.from_name, m.from_email].filter(Boolean).join(', ') || 'Neznámý odesílatel'} · {fmtDateTime(m.received_at ?? m.processed_at)}</p>
+                {m.summary && <p className={mutedCls}>{m.summary}</p>}
+              </div>
+              <MessageTargetButton inboxKey={`schranka-${m.id}`} label="Přiřadit zákazníkovi…" title="Přiřadit zákazníkovi" />
+            </li>
+          ))}
+        </ul>
       )}
 
-      {inbox.length > 0 && (
-        <details className="mt-4">
-          <summary className="cursor-pointer text-[11px] font-black uppercase tracking-widest text-neutral-dark/50">Zpracované e-maily ({inbox.length})</summary>
+      {(inbox.length > 0 || last) && (
+        <details className="border-t border-neutral-dark/10 pt-3">
+          <summary className="cursor-pointer text-sm font-bold text-neutral-dark/70">Zpracované e-maily ({inbox.length})</summary>
+          <p className={`${mutedCls} mt-2`}>
+            Schránka {status.mailbox ?? 'není nastavená'}{status.environment !== 'production' && ` (${status.environment})`}. Čtení {status.inboxEnabled ? 'každých 15 minut' : 'vypnuté'}, odesílání {status.sendEnabled ? 'zapnuté' : 'vypnuté, ukládají se jen koncepty'}.
+            {last && ` Poslední kontrola ${fmtDateTime(last.at)}: ${last.skipped ?? `nových ${last.checked}, poptávek ${last.created}${last.questions ? `, dotazů ${last.questions}` : ''}${last.errors ? `, chyb ${last.errors}` : ''}`}.`}
+          </p>
           <ul className="mt-3 divide-y divide-neutral-light text-sm">
             {inbox.map((m) => (
               <li key={m.id} className="py-2 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -109,7 +92,7 @@ export default function InboxPanel({
                   {m.subject}
                   {m.status === 'dotaz' && m.summary && <span className="block text-xs text-neutral-dark/40 truncate">{m.summary}</span>}
                 </span>
-                <span className={`text-[10px] font-black uppercase tracking-widest ${m.status === 'chyba' ? 'text-red-700' : 'text-neutral-dark/40'}`}>
+                <span className={`text-[13px] font-bold ${m.status === 'chyba' ? 'text-red-700' : 'text-neutral-dark/40'}`}>
                   {STATUS_LABEL[m.status] ?? m.status}
                 </span>
                 {place(m)}
@@ -117,7 +100,7 @@ export default function InboxPanel({
                   <form action={retryFormAction} className="flex items-center gap-2">
                     <input type="hidden" name="inbox_id" value={m.id} />
                     <span className="text-xs text-red-700" title={m.error ?? ''}>{m.error?.slice(0, 60)}</span>
-                    <button type="submit" className="text-[11px] font-black uppercase tracking-widest text-neutral-dark/60 hover:text-neutral-dark">Zkusit znovu</button>
+                    <button type="submit" className="text-[13px] font-bold text-neutral-dark/60 hover:text-neutral-dark">Zkusit znovu</button>
                   </form>
                 )}
               </li>

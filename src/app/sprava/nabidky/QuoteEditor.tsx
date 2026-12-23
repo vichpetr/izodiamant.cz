@@ -467,7 +467,7 @@ export default function QuoteEditor({
                 setTriedGenerate(true);
               }}
               title="Uloží změny a vytvoří PDF nabídky, případně i vyplněný výkaz výměr"
-              className="btn-primary text-[11px] py-2 px-4 uppercase tracking-widest disabled:opacity-60"
+              className="btn-primary text-[11px] py-2 px-4 disabled:opacity-60"
             >
               {pending ? 'Generuji…' : 'Vygenerovat přílohy'}
             </button>
@@ -563,7 +563,7 @@ export default function QuoteEditor({
                       : (
                         <>
                           Podle adresy: {regionName(detectedRegion)}.{' '}
-                          <button type="button" onClick={() => changeRegion(detectedRegion)} className="font-black uppercase tracking-widest text-[11px] text-primary-ink hover:underline">
+                          <button type="button" onClick={() => changeRegion(detectedRegion)} className="font-bold text-primary-ink hover:underline">
                             Použít
                           </button>
                         </>
@@ -615,7 +615,7 @@ export default function QuoteEditor({
                         })),
                       );
                     }}
-                    className="ml-3 text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline"
+                    className="ml-3 text-[13px] font-bold text-primary-ink hover:underline"
                   >
                     {mode === 'kombinace' && items.length > 1 ? 'Tloušťku do všech položek' : 'Rozměry do všech položek'}
                   </button>
@@ -633,7 +633,7 @@ export default function QuoteEditor({
                     {src('items') && <SourceBadge source={src('items')!} prefix="plocha" />}
                   </p>
                 </div>
-                <div className="flex rounded-xl border-2 border-neutral-light overflow-hidden text-[11px] font-black uppercase tracking-widest">
+                <div className="flex rounded-xl border-2 border-neutral-light overflow-hidden text-[13px] font-bold">
                   {(['kombinace', 'varianty'] as const).map((m) => (
                     <button
                       key={m}
@@ -726,7 +726,7 @@ export default function QuoteEditor({
                       {toNum(item.price) !== suggested && suggested > 0 && (
                         <p className="col-span-12 -mt-1 text-[11px] text-neutral-dark/50">
                           Ceník ({f.region ? regionName(f.region) : DEFAULT_REGION_LABEL.toLowerCase()}): {formatCzk(suggested)}/m²{' '}
-                          <button type="button" onClick={() => updateItem(item.key, { price: String(suggested) })} className="font-black uppercase tracking-widest text-primary-ink hover:underline">
+                          <button type="button" onClick={() => updateItem(item.key, { price: String(suggested) })} className="font-bold text-primary-ink hover:underline">
                             Použít
                           </button>
                         </p>
@@ -745,7 +745,7 @@ export default function QuoteEditor({
                 onClick={addItem}
                 disabled={!canAddItem}
                 title={canAddItem ? undefined : 'U variant je každá technologie jen jednou – všechny už v nabídce jsou.'}
-                className="mt-3 text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25 disabled:opacity-50"
+                className="mt-3 text-[13px] font-bold px-3 py-2 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25 disabled:opacity-50"
               >
                 + Přidat technologii
               </button>
@@ -753,8 +753,8 @@ export default function QuoteEditor({
               </EditorSection>
               <EditorSection {...sectionProps('transport', 'Doprava', `${calc ? `Podle km · ${f.distance_km || '—'} km` : 'Pevná částka'} · ${mode === 'varianty' ? [...new Set(totals.variantTransports)].map(formatCzk).join(' / ') : formatCzk(totals.transport)}`)} className="mt-6 rounded-2xl border-2 border-neutral-light p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                  <h3 className={`text-[11px] font-black uppercase tracking-widest text-neutral-dark ${desktopHeading}`}>Doprava</h3>
-                  <div className="flex rounded-xl border-2 border-neutral-light overflow-hidden text-[11px] font-black uppercase tracking-widest">
+                  <h3 className={`text-[13px] font-bold text-neutral-dark ${desktopHeading}`}>Doprava</h3>
+                  <div className="flex rounded-xl border-2 border-neutral-light overflow-hidden text-[13px] font-bold">
                     {([true, false] as const).map((auto) => (
                       <button
                         key={String(auto)}
@@ -803,7 +803,7 @@ export default function QuoteEditor({
                         <>
                           {' '}
                           <span className="text-amber-800">Sazby se od výpočtu v ceníku změnily.</span>{' '}
-                          <button type="button" onClick={() => setCalc(currentCalc)} className="font-black uppercase tracking-widest text-primary-ink hover:underline">
+                          <button type="button" onClick={() => setCalc(currentCalc)} className="font-bold text-primary-ink hover:underline">
                             Použít aktuální
                           </button>
                         </>
@@ -873,7 +873,7 @@ export default function QuoteEditor({
                         setConditionsAuto(true);
                         setF((prev) => ({ ...prev, conditions: autoConditions }));
                       }}
-                      className="font-black uppercase tracking-widest text-primary-ink hover:underline"
+                      className="font-bold text-primary-ink hover:underline"
                     >
                       Podmínky podle technologií
                     </button>
@@ -910,7 +910,7 @@ export default function QuoteEditor({
         <div className="flex shrink-0 flex-col items-center gap-1">
           <SaveStatus saving={autoSaving} dirty={dirty} state={autoState} failedHere={failedHere} />
           <button type="submit" form="quote-form" name="intent" value="save" disabled={autoSaving || pending}
-            className="btn-primary min-h-[44px] px-5 py-3 text-xs uppercase tracking-widest disabled:opacity-60">Uložit</button>
+            className="btn-primary min-h-[44px] px-5 py-3 text-xs disabled:opacity-60">Uložit</button>
         </div>
       </div>
     </div>

@@ -46,7 +46,7 @@ export default async function LoginPage({
 
         {message && (
           <div className="mb-6 rounded-2xl bg-red-50 border border-red-100 px-4 py-3 text-left">
-            <p className="text-[11px] font-black uppercase tracking-widest text-red-500 mb-1">
+            <p className="text-[13px] font-bold text-red-500 mb-1">
               Přístup odmítnut
             </p>
             <p className="text-xs text-red-700/80 font-medium leading-relaxed">{message}</p>

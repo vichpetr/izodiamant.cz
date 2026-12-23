@@ -11,7 +11,7 @@ import { latestIncoming, replyHeaders, sendNewMessage } from '@/lib/quotes/conve
 import { SNOOZE_DAYS, markHandled, setNextStep, snoozeJob } from '@/lib/quotes/followup';
 import { createJob, logEvent } from '@/lib/quotes/jobs';
 import { mergeCustomers, mergeJobs } from '@/lib/quotes/merge';
-import { ACTIVE_STAGES, jobStage, stageLabel, transitionStage, type JobStage } from '@/lib/quotes/pipeline';
+import { ACTIVE_STAGES, REALIZED_STAGES, jobStage, stageLabel, transitionStage, type JobStage } from '@/lib/quotes/pipeline';
 import { confirmRealization } from '@/lib/quotes/reviews';
 import { getJobSummary, listJobs } from '@/lib/quotes/timeline';
 import { jobLabel, type JobSummary } from '@/lib/quotes/jobList';
@@ -64,7 +64,7 @@ export async function noteAction(_prev: ActionState, fd: FormData): Promise<Acti
 async function postpone(db: Db, jobId: number, admin: string) {
   const job = await getJobSummary(db, jobId);
   if (!job) throw new Error('Zakázka nebyla nalezena.');
-  if (job.next_step || job.quote_status === 'odeslano' || job.quote_status === 'ceka_na_udaje') await snoozeJob(db, jobId, admin);
+  if (job.next_step || (REALIZED_STAGES as readonly string[]).includes(job.stage) || job.quote_status === 'odeslano' || job.quote_status === 'ceka_na_udaje') await snoozeJob(db, jobId, admin);
   else await setNextStep(db, jobId, 'Ozvat se klientovi', new Date(Date.now() + SNOOZE_DAYS * 86_400_000).toISOString(), admin);
 }
 
@@ -129,6 +129,17 @@ export async function finishJobAction(_prev: ActionState, fd: FormData): Promise
   if (!res.ok || thanks !== 'hned') return res;
   const sent = await reviewSendAction(null, fd);
   return sent?.ok ? { ok: true, message: `Realizace potvrzena. ${sent.message}` } : { ok: false, message: `Realizace je potvrzená, ale poděkování neodešlo: ${sent?.message ?? 'neznámá chyba'}` };
+}
+
+/** Poděkování u realizované zakázky: poslat, nechat v Dnes, nebo uzavřít bez něj. */
+export async function thanksAction(prev: ActionState, fd: FormData): Promise<ActionState> {
+  const thanks = str(fd, 'thanks', 10);
+  if (thanks === 'hned') return reviewSendAction(prev, fd);
+  return run(async (db, admin) => {
+    if (thanks !== 'ne') return 'Zakázka zůstává v Dnes.';
+    await transitionStage(db, id(fd.get('job_id')), 'uzavreno', { actor: admin });
+    return 'Zakázka uzavřená bez poděkování.';
+  });
 }
 
 /** Název a místo zakázky. */

@@ -6,17 +6,17 @@ import { isMailerAvailable } from '@/lib/mailer';
 import { latestIncoming, replyHeaders } from '@/lib/quotes/conversation';
 import { getJobDetail } from '@/lib/quotes/jobDetail';
 import { conversationPreview, messageCountLabel } from '@/lib/quotes/mobileDetail';
-import { stageLabel } from '@/lib/quotes/pipeline';
+import { REALIZED_STAGES } from '@/lib/quotes/pipeline';
 import { REALIZATION_STEP, REVIEW_STATUS_LABELS, type ReviewStatus } from '@/lib/quotes/reviews';
 import { getJobSummary, listJobs } from '@/lib/quotes/timeline';
-import { jobLabel } from '@/lib/quotes/jobList';
+import { fmtDay, jobLabel, jobNote, jobPlace } from '@/lib/quotes/jobList';
 import { listUndo, mergedJobTarget } from '@/lib/quotes/undo';
 import { reviewUrls } from '@/lib/thankYouEmail';
 import { isQuotesWorkerAvailable } from '@/lib/quotesWorker';
 import SpravaNav from '../../SpravaNav';
 import NextStepCard from '../../nabidky/NextStepCard';
 import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
-import { cardCls, fileUrl, fmtDateTime, headingCls } from '../../nabidky/ui';
+import { cardCls, fileUrl, fmtDateTime, ghostBtn, headingCls, linkCls, mutedCls, titleCls } from '../../nabidky/ui';
 import { acceptJob, changeStage, createQuoteFromConversation, realizeJob, replyAction, saveNextStep } from '../actions';
 import { requireAdmin } from '../auth';
 import ReplyForm from '../ReplyForm';
@@ -24,6 +24,9 @@ import QuoteFromConversation from '../QuoteFromConversation';
 import MobileJobDetail from '../MobileJobDetail';
 import Breadcrumb from '../Breadcrumb';
 import JobActions from '../JobActions';
+import Pills from '../Pills';
+import { loadCustomerForm } from '../../zakaznici/customerForm';
+import { EditCustomerButton } from '../../zakaznici/CustomerActions';
 import JobPager from '../JobPager';
 import { EditJobButton, EditRealizedButton, MaybeBanner } from '../JobPanels';
 import { UndoList } from '../MessageTarget';
@@ -54,28 +57,45 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
   ]);
   const others = siblings.filter((other) => other.id !== jobId);
   const maybe = others.find((other) => other.id === job.maybe_job_id);
-  const waiting = summary?.waiting === 1;
+  const now = new Date();
+  const newestFirst = [...timeline].reverse();
+  const customerRow = job.customer_id ? await loadCustomerForm(db, job.customer_id) : null;
 
   const preview = conversationPreview(timeline);
   const canReply = Boolean(incoming?.from_email && isMailerAvailable());
   const nextStepCard = <NextStepCard jobId={job.id} nextStep={job.next_step} nextStepAt={job.next_step_at} lostReason={job.lost_reason} stage={job.stage} realizedAt={job.realized_at} reviewStatus={job.review_status} action={saveNextStep} acceptAction={acceptJob} realizeAction={realizeJob} stageAction={changeStage} actions={summary && <JobActions job={summary} stay onDetail />} />;
+  const reminder = <NextStepCard bare jobId={job.id} nextStep={job.next_step} nextStepAt={job.next_step_at} lostReason={job.lost_reason} stage={job.stage} realizedAt={job.realized_at} reviewStatus={job.review_status} action={saveNextStep} acceptAction={acceptJob} realizeAction={realizeJob} stageAction={changeStage} />;
   const reply = incoming?.from_email && isMailerAvailable() ? <ReplyForm key={incoming.id} jobId={job.id} incomingId={incoming.id} to={incoming.from_email} subject={replyHeaders(incoming).subject} action={replyAction} /> : <p className="text-sm text-neutral-dark/60">{!incoming?.from_email ? 'Pro odpověď je potřeba příchozí zpráva s e-mailem odesílatele.' : 'E-mailová služba nyní není dostupná.'}</p>;
   const offers = <>
+    {quotes.length === 0 && <p className={mutedCls}>Zatím není.</p>}
+    {quotes.map((quote) => <div key={quote.id}>
+      <Link prefetch={false} className={`${ghostBtn} flex items-center justify-center text-center`} href={`/sprava/nabidky?id=${quote.id}`}>Otevřít {quote.number ?? `nabídku č. ${quote.id}`}</Link>
+      <p className={`${mutedCls} mt-1`}>{QUOTE_STATUSES[quote.status as QuoteStatus] ?? quote.status} · {fmtDateTime(quote.created_at)}</p>
+    </div>)}
     {isQuotesWorkerAvailable() && <QuoteFromConversation jobId={job.id} hasQuotes={quotes.length > 0} action={createQuoteFromConversation} />}
-    {quotes.length === 0 ? <p className="text-sm">Zakázka zatím nemá nabídku.</p> : <ul className="space-y-2 text-sm">{quotes.map((quote) => <li key={quote.id}><Link prefetch={false} className="text-primary-ink font-bold hover:underline" href={`/sprava/nabidky?id=${quote.id}&krok=1`}>{quote.number ?? `Nabídka #${quote.id}`}</Link><p>{QUOTE_STATUSES[quote.status as QuoteStatus] ?? quote.status} · {fmtDateTime(quote.created_at)}</p></li>)}</ul>}
   </>;
   const documents = <>
     {files.length === 0 ? <p className="text-sm">Bez podkladů.</p> : <ul className="space-y-2 text-sm">{files.map((file) => <li key={file.r2_key}><a className="text-primary-ink hover:underline break-words" href={fileUrl(file.r2_key)}>{file.filename}</a><p className="text-xs text-neutral-dark/60">{file.source === 'mail' ? 'Příloha e-mailu' : 'Podklad nabídky'} · {Math.ceil(file.size / 1024)} kB</p></li>)}</ul>}
   </>;
-  const crumbs = <Breadcrumb customer={job.customer_id ? { id: job.customer_id, name: job.customer_name ?? 'Zákazník' } : null} job={{ id: job.id, label: job.title ?? `Zakázka #${job.id}` }} quotes={quotes} current="zakazka" />;
+  const crumbs = <Breadcrumb customer={job.customer_id ? { id: job.customer_id, name: job.customer_name ?? 'Zákazník' } : null} job={{ id: job.id, label: jobLabel(job) }} quotes={quotes} current="zakazka" />;
   const maybeBanner = maybe && summary ? <MaybeBanner job={summary} other={{ id: maybe.id, label: jobLabel(maybe) }} stay /> : null;
   const customer = <>
-    {job.customer_id ? <Link prefetch={false} className="font-bold text-primary-ink hover:underline" href={`/sprava/zakaznici/${job.customer_id}`}>{job.customer_name ?? 'Detail zákazníka'}</Link> : <p>Bez přiřazeného zákazníka.</p>}
-    <p>{job.customer_email ?? 'Bez e-mailu'}</p><p>{job.customer_phone ? <a className="text-primary-ink hover:underline" href={`tel:${job.customer_phone}`}>{job.customer_phone}</a> : 'Bez telefonu'}</p>
-    {job.customer_project && <p className="whitespace-pre-wrap text-neutral-dark/70 line-clamp-6">{job.customer_project}</p>}
-    {others.length > 0 && <div className="border-t border-neutral-light pt-3">
-      <p className="mb-2 font-bold">Další zakázky zákazníka</p>
-      <ul className="space-y-2">{others.map((other) => <li key={other.id}><Link prefetch={false} className="text-primary-ink hover:underline" href={`/sprava/zakazky/${other.id}`}>{jobLabel(other)}</Link> <span className="text-neutral-dark/70">· {stageLabel(other.stage)}</span></li>)}</ul>
+    {job.customer_id ? <div>
+      <Link prefetch={false} className={linkCls} href={`/sprava/zakaznici/${job.customer_id}`}>{job.customer_name ?? 'Detail zákazníka'}</Link>
+      <p>{job.customer_email ?? <span className="rounded-full bg-amber-100 px-[11px] py-[3px] text-[13px] font-bold text-amber-900">Chybí e-mail</span>}</p>
+      <p>{job.customer_phone ? <a className="hover:underline" href={`tel:${job.customer_phone}`}>{job.customer_phone}</a> : 'Bez telefonu'}</p>
+    </div> : <p>Bez přiřazeného zákazníka.</p>}
+    {job.customer_project && <p className={`${mutedCls} whitespace-pre-wrap line-clamp-6`}>{job.customer_project}</p>}
+    {customerRow && <EditCustomerButton customer={customerRow} wide />}
+    {job.customer_id && <div>
+      <h3 className="text-[15px] font-bold">Jiné zakázky zákazníka</h3>
+      <p className={mutedCls}>{others.length ? 'Každá má vlastní stav a nabídku.' : 'Žádné další nemá.'}</p>
+      {others.map((other) => <div key={other.id} className="mt-2.5 border-t border-neutral-dark/10 pt-2.5">
+        <Link prefetch={false} className={linkCls} href={`/sprava/zakazky/${other.id}`}>{jobLabel(other)}</Link>
+        <p className={mutedCls}>{[jobPlace(other), jobNote(other, now)].filter(Boolean).join(' · ')}</p>
+        <p className={mutedCls}>Nabídka: {other.quote_id ? <Link prefetch={false} className={linkCls} href={`/sprava/nabidky?id=${other.quote_id}`}>{other.quote_number ?? `č. ${other.quote_id}`}</Link> : 'zatím není'}</p>
+        <div className="mt-1"><Pills job={other} /></div>
+      </div>)}
     </div>}
   </>;
   const realization = <>
@@ -89,51 +109,58 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
     <ul>{Object.entries(reviewUrls).map(([site, url]) => <li key={site}><a className="text-primary-ink hover:underline" href={url} target="_blank" rel="noopener noreferrer">{site === 'google' ? 'Google' : site === 'firmy' ? 'Firmy.cz' : 'Facebook'}</a></li>)}</ul>
   </>;
   const reviewLabel = REVIEW_STATUS_LABELS[(job.review_status ?? 'nevyzadano') as ReviewStatus] ?? job.review_status;
+  const place = jobPlace(job);
+  const thanked = job.review_status && job.review_status !== 'nevyzadano';
+  const thanks = <>
+    <p className={mutedCls}>{!REALIZED_STAGES.some((stage) => stage === job.stage) ? 'Nabídne se po realizaci.'
+      : thanked || job.stage !== 'hotovo' ? `Hodnocení: ${reviewLabel}`
+        : job.customer_email ? 'Připraveno k odeslání.' : 'Nejde odeslat: klient nemá e-mail.'}</p>
+    {job.realized_at && <p className={mutedCls}>Realizováno {fmtDay(job.realized_at, now)} · <EditRealizedButton jobId={job.id} date={job.realized_at} /></p>}
+  </>;
   const quickActionCls = 'min-h-16 rounded-2xl bg-white border border-neutral-dark/10 flex items-center justify-center gap-2 text-sm font-bold text-primary-ink';
 
   return (
     <main data-hide-bottom-nav={true} className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakazky" email={email} />
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-6 hidden sm:block">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-5 py-6 space-y-5 hidden sm:block">
         <JobPager jobId={job.id} />
         {crumbs}
-        <header className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-black uppercase italic">{job.title ?? `Zakázka #${job.id}`}</h1>
-          <span className="rounded-full bg-white px-3 py-1 text-sm font-bold">{stageLabel(job.stage)}</span>
-          {waiting && <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-900">Čeká na nás</span>}
-          <EditJobButton job={job} />
-          <p className="w-full text-sm">{[job.site_address, job.city].filter(Boolean).join(' · ')}</p>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className={titleCls}>{job.title ?? `Zakázka #${job.id}`}</h1>
+            <p className={`${mutedCls} mt-1.5`}>{place && <>{place} · </>}<EditJobButton job={job} /></p>
+            <div className="mt-2"><Pills job={{ stage: job.stage, waiting: summary?.waiting }} onGray /></div>
+          </div>
+          {summary && <JobActions job={summary} stay onDetail />}
         </header>
         {maybeBanner}
-        {nextStepCard}
-        <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6 items-start">
-          <section className={`${cardCls} min-w-0 space-y-5`}>
-            <h2 className={headingCls}>Časová osa konverzace</h2>
+        <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-5 items-start">
+          <section className={`${cardCls} min-w-0 space-y-3.5`}>
+            <h2 className={headingCls}>Časová osa</h2>
             <UndoList items={undos} />
-            <Timeline items={timeline} customerId={job.customer_id} />
-            {reply}
+            <Timeline items={newestFirst} customerId={job.customer_id} />
           </section>
-          <aside className="space-y-6 min-w-0">
-            <section className={`${cardCls} space-y-3`}>
-              <h2 className={headingCls}>Nabídky</h2>
+          <aside className="space-y-3.5 min-w-0">
+            <section className={`${cardCls} space-y-3.5`}>
+              <h2 className={headingCls}>{quotes.length > 1 ? 'Nabídky' : 'Nabídka'}</h2>
               {offers}
             </section>
-            <section className={`${cardCls} space-y-3`}>
+            {files.length > 0 && <section className={`${cardCls} space-y-3.5`}>
               <h2 className={headingCls}>Podklady</h2>
               {documents}
+            </section>}
+            <section className={`${cardCls} space-y-3.5 text-[15px]`}>
+              <h2 className={headingCls}>Poděkování a hodnocení</h2>
+              {thanks}
             </section>
-            <section className={`${cardCls} space-y-3 text-sm break-words`}>
-              <h2 className={headingCls}>Klient</h2>
+            <section className={`${cardCls} space-y-3.5 text-[15px] break-words`}>
+              <h2 className={headingCls}>Zákazník</h2>
               {customer}
             </section>
-            <section className={`${cardCls} space-y-3 text-sm`}>
-              <h2 className={headingCls}>Realizace</h2>
-              {realization}
-            </section>
-            <section className={`${cardCls} space-y-3 text-sm`}>
-              <h2 className={headingCls}>Hodnocení</h2>
-              {reviews}
-            </section>
+            <details className={cardCls} open={Boolean(job.next_step)}>
+              <summary className={`${headingCls} cursor-pointer`}>Připomenutí a ruční změna stavu</summary>
+              <div className="mt-3.5">{reminder}</div>
+            </details>
           </aside>
         </div>
       </div>
@@ -141,11 +168,10 @@ export default async function ZakazkaPage({ params }: { params: Promise<{ id: st
         <div className="mb-4 space-y-3"><JobPager jobId={job.id} />{crumbs}{maybeBanner}</div>
         <MobileJobDetail
           header={<header className="space-y-2">
-            <h1 className="text-2xl font-black uppercase italic break-words">{job.customer_name || job.title || `Zakázka #${job.id}`}</h1>
+            <h1 className="text-[26px] font-black uppercase italic leading-tight break-words">{job.customer_name || job.title || `Zakázka #${job.id}`}</h1>
             <p className="text-sm text-neutral-dark/70 break-words">{[job.site_address, job.city].filter(Boolean).join(' · ') || 'Místo neuvedeno'}</p>
             <div className="flex flex-wrap gap-2">
-              <span className="rounded-full bg-white px-3 py-1 text-sm font-bold">{stageLabel(job.stage)}</span>
-              {waiting && <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-900">Čeká na nás</span>}
+              <Pills job={{ stage: job.stage, waiting: summary?.waiting }} onGray />
               <EditJobButton job={job} />
             </div>
             {summary && <JobActions job={summary} stay onDetail />}

@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import type { JobSummary } from '@/lib/quotes/jobList';
-import Dialog, { confirmBtn } from '../Dialog';
-import { ghostBtn, inputCls, primarySmall } from '../nabidky/ui';
+import Dialog, { DialogFoot, confirmBtn } from '../Dialog';
+import { darkBtn, ghostBtn, headingCls, inputCls, linkCls } from '../nabidky/ui';
 import { submitWithoutReset, useToastAction } from '../nabidky/useToastAction';
 import { editJobAction, editRealizedAction, keepSeparateAction } from './crmActions';
 import { Field, MergeJobsDialog } from './JobActions';
@@ -13,12 +13,15 @@ export function MaybeBanner({ job, other, stay }: { job: JobSummary; other: { id
   const [merge, setMerge] = useState(false);
   const [formAction, pending] = useToastAction(keepSeparateAction);
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-      <p className="mr-auto min-w-0 [overflow-wrap:anywhere]">E-mail možná patří k zakázce <a href={`/sprava/zakazky/${other.id}`} className="font-bold underline">{other.label}</a>.</p>
-      <button type="button" onClick={() => setMerge(true)} className={`${primarySmall} min-h-11 sm:min-h-0`}>Sloučit…</button>
-      <form onSubmit={submitWithoutReset(formAction)}><input type="hidden" name="job_id" value={job.id} /><button type="submit" disabled={pending} className={`${ghostBtn} min-h-11 sm:min-h-0`}>Nechat zvlášť</button></form>
+    <section className="space-y-3.5 rounded-[22px] border border-amber-200 bg-amber-50/70 p-4 sm:p-5">
+      <h2 className={headingCls}>Možná patří k zakázce <a href={`/sprava/zakazky/${other.id}`} className="underline decoration-1 underline-offset-4">{other.label}</a></h2>
+      <p className="text-[15px]">AI si není jistá, proto z e-mailu založila novou zakázku. Zákazník je stejný.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setMerge(true)} className={darkBtn}>Sloučit…</button>
+        <form onSubmit={submitWithoutReset(formAction)}><input type="hidden" name="job_id" value={job.id} /><button type="submit" disabled={pending} className={`${ghostBtn} !bg-white`}>Nechat zvlášť</button></form>
+      </div>
       {merge && <MergeJobsDialog job={job} otherId={other.id} stay={stay} onClose={() => setMerge(false)} />}
-    </div>
+    </section>
   );
 }
 
@@ -27,15 +30,15 @@ export function EditJobButton({ job }: { job: Pick<JobSummary, 'id' | 'title' | 
   const [formAction, pending] = useToastAction(editJobAction, () => setOpen(false));
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`${ghostBtn} min-h-11 sm:min-h-0`}>Upravit zakázku</button>
+      <button type="button" onClick={() => setOpen(true)} className={`${linkCls} text-sm max-sm:min-h-11`}>Upravit zakázku</button>
       {open && (
         <Dialog title="Upravit zakázku" onClose={() => setOpen(false)}>
           <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
             <input type="hidden" name="job_id" value={job.id} />
-            <Field label="Název"><input name="title" defaultValue={job.title ?? ''} maxLength={200} className={inputCls} /></Field>
-            <Field label="Adresa"><input name="site_address" defaultValue={job.site_address ?? ''} maxLength={200} className={inputCls} /></Field>
+            <Field label="Zakázka"><input name="title" defaultValue={job.title ?? ''} maxLength={200} className={inputCls} /></Field>
+            <Field label="Místo realizace"><input name="site_address" defaultValue={job.site_address ?? ''} maxLength={200} className={inputCls} /></Field>
             <Field label="Obec"><input name="city" defaultValue={job.city ?? ''} maxLength={100} className={inputCls} /></Field>
-            <button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Uložit'}</button>
+            <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Uložit'}</button></DialogFoot>
           </form>
         </Dialog>
       )}
@@ -48,13 +51,13 @@ export function EditRealizedButton({ jobId, date }: { jobId: number; date: strin
   const [formAction, pending] = useToastAction(editRealizedAction, () => setOpen(false));
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`${ghostBtn} min-h-11 sm:min-h-0`}>Opravit datum</button>
+      <button type="button" onClick={() => setOpen(true)} className={`${linkCls} text-sm max-sm:min-h-11`}>Opravit datum</button>
       {open && (
         <Dialog title="Datum realizace" onClose={() => setOpen(false)}>
           <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
             <input type="hidden" name="job_id" value={jobId} />
             <Field label="Kdy práce proběhly"><input type="date" name="realized_at" required defaultValue={date.slice(0, 10)} className={inputCls} /></Field>
-            <button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Uložit'}</button>
+            <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Uložit'}</button></DialogFoot>
           </form>
         </Dialog>
       )}

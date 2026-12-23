@@ -141,7 +141,8 @@ test('akce zakázky: každý stav má další krok, kódy se neopakují víc ne�
   assert.equal(labels({ stage: 'odeslano' })[0], 'Připomenout nabídku');
   assert.equal(labels({ stage: 'odeslano', waiting: 1 })[0], 'Odpovědět');
   assert.equal(labels({ stage: 'hotovo' })[0], 'Poděkovat a požádat o hodnocení');
-  assert.equal(labels({ stage: 'odmitnuto' })[0], 'Znovu otevřít');
+  assert.equal(labels({ stage: 'odmitnuto' })[0], 'Napsat e-mail');
+  assert.ok(labels({ stage: 'odmitnuto' }).includes('Znovu otevřít'));
   assert.equal(labels({ stage: 'realizace', next_step_at: at })[0], 'Potvrdit realizaci');
   assert.equal(labels({ stage: 'poptavka', quote_id: null, quote_status: null })[0], 'Vytvořit nabídku');
   for (const stage of ACTIVE_STAGES) assert.ok(labels({ stage }).includes('Ztraceno…'), stage);

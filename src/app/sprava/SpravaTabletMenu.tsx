@@ -51,16 +51,16 @@ export default function SpravaTabletMenu({ active, label, links, email, children
 
   return (
     <div ref={container} className="hidden min-w-0 flex-1 items-center justify-between gap-4 sm:flex xl:hidden">
-      <span className="truncate text-xs font-black uppercase tracking-widest text-primary">{label}</span>
-      <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)} className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-white/10 px-3 text-xs font-black uppercase tracking-widest hover:bg-white/20 ${focusCls}`}>
+      <span className="truncate text-sm font-bold text-primary">{label}</span>
+      <button ref={button} type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)} className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-white/10 px-3 text-sm font-bold hover:bg-white/20 ${focusCls}`}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         Menu
       </button>
       <div id={panelId} hidden={!open} className="absolute inset-x-0 top-full z-30 border-t border-white/10 bg-neutral-dark shadow-xl">
-        <div className="mx-auto max-w-screen-2xl px-6 py-4">
+        <div className="mx-auto max-w-[1240px] px-6 py-4">
           <nav aria-label="Hlavní navigace správy" className="space-y-1 border-b border-white/10 pb-3">
             {links.map((link) => (
-              <Link key={link.href} href={link.href} prefetch={false} aria-current={active === link.href ? 'page' : undefined} onClick={() => setOpen(false)} className={`flex min-h-11 items-center rounded-lg px-3 text-xs font-black uppercase tracking-widest transition-colors ${focusCls} ${active === link.href ? 'bg-white/10 text-primary' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
+              <Link key={link.href} href={link.href} prefetch={false} aria-current={active === link.href ? 'page' : undefined} onClick={() => setOpen(false)} className={`flex min-h-11 items-center rounded-lg px-3 text-sm font-bold transition-colors ${focusCls} ${active === link.href ? 'bg-white/10 text-primary' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
                 {link.label}
               </Link>
             ))}

@@ -6,12 +6,11 @@ import { listCustomerOptions } from '@/lib/quotesDb';
 import SpravaNav from '../SpravaNav';
 import { createQuoteAction } from '../nabidky/actions';
 import NewQuoteModal from '../nabidky/NewQuoteModal';
+import { ghostBtn, titleCls } from '../nabidky/ui';
 import JobList from './JobList';
 import { requireAdmin } from './auth';
 
 export const metadata: Metadata = { title: 'Zakázky', robots: { index: false, follow: false } };
-
-const focusCls = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink';
 
 export default async function ZakazkyPage({ searchParams }: { searchParams: Promise<{ filtr?: string; q?: string }> }) {
   const email = await requireAdmin(true);
@@ -21,21 +20,21 @@ export default async function ZakazkyPage({ searchParams }: { searchParams: Prom
   return (
     <main className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakazky" email={email} />
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-6 max-sm:pb-[calc(160px+env(safe-area-inset-bottom))]">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-5 py-6 space-y-5 max-sm:pb-[calc(160px+env(safe-area-inset-bottom))]">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-2xl font-black uppercase italic">Zakázky</h1>
+          <h1 className={titleCls}>Zakázky</h1>
           <div className="flex items-center gap-3">
             <Link
               href="/sprava/nabidky"
               prefetch={false}
-              className={`text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark/70 hover:text-neutral-dark max-sm:min-h-11 max-sm:inline-flex max-sm:items-center ${focusCls}`}
+              className={`${ghostBtn} inline-flex items-center !bg-white`}
             >
               Všechny nabídky
             </Link>
             <NewQuoteModal customers={customers} action={createQuoteAction} mobileFloating />
           </div>
         </div>
-        {db ? <JobList jobs={jobs} initialFilter={params.filtr ?? ''} initialQuery={params.q ?? ''} /> : <p role="status">Databáze není připojená. Zakázky nyní nelze načíst.</p>}
+        {db ? <JobList jobs={jobs} now={new Date().toISOString()} initialFilter={params.filtr ?? ''} initialQuery={params.q ?? ''} /> : <p role="status">Databáze není připojená. Zakázky nyní nelze načíst.</p>}
       </div>
     </main>
   );

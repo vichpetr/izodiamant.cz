@@ -6,7 +6,7 @@ import { ACTIVE_STAGES } from './pipeline';
 
 export type JobActionKey =
   | 'odpovedet' | 'pripomenout' | 'termin' | 'realizace' | 'podekovat' | 'nabidka' | 'nabidka_nova' | 'email' | 'vyrizeno'
-  | 'poznamka' | 'odlozit' | 'ztraceno' | 'uzavrit' | 'hodnotil' | 'sloucit' | 'otevrit';
+  | 'poznamka' | 'odlozit' | 'ztraceno' | 'uzavrit' | 'hodnotil' | 'sloucit' | 'otevrit' | 'splneno' | 'reklamace';
 
 export interface JobAction {
   key: JobActionKey;
@@ -39,15 +39,16 @@ export function jobActions(job: JobActionInput): JobAction[] {
   add(planned && hasDate, 'termin', 'Změnit termín');
   add((active && !planned) || (planned && !hasDate), 'realizace', 'Už je hotovo');
   add(!waiting, 'email', 'Napsat e-mail');
+  add(active && !!job.next_step && job.next_step !== 'Realizace', 'splneno', 'Připomínka splněná');
   add(waiting, 'vyrizeno', 'Vyřízeno, odpověď není potřeba');
   add(true, 'poznamka', 'Zapsat hovor nebo poznámku');
-  add(active, 'odlozit', 'Odložit o týden');
-  add(job.stage === 'hodnoceni', 'hodnotil', 'Už hodnotil');
+  add(active || job.stage === 'hotovo' || job.stage === 'hodnoceni', 'odlozit', 'Odložit o týden');
+  add(job.stage === 'hotovo' || job.stage === 'hodnoceni', 'hodnotil', 'Už hodnotil');
+  add(job.stage === 'hotovo' || job.stage === 'hodnoceni', 'reklamace', 'Reklamace, neposílat prosbu');
   add(job.stage === 'hotovo', 'uzavrit', 'Uzavřít bez poděkování');
   add(job.stage === 'hodnoceni' || job.stage === 'dotaz', 'uzavrit', 'Uzavřít');
   add(job.customer_id !== null && job.customer_jobs > 1, 'sloucit', 'Sloučit s jinou zakázkou…');
   add(job.stage === 'odmitnuto', 'otevrit', 'Znovu otevřít');
   add(active, 'ztraceno', 'Ztraceno…', true);
-  if (job.stage === 'odmitnuto') out.sort((a, b) => Number(b.key === 'otevrit') - Number(a.key === 'otevrit'));
   return out;
 }

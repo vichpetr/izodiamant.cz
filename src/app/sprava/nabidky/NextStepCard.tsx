@@ -43,7 +43,10 @@ export default function NextStepCard({
   realizeAction,
   stageAction,
   actions,
+  bare = false,
 }: {
+  /** Jen připomenutí a ruční změna stavu, akce zakázky jsou jinde na stránce. */
+  bare?: boolean;
   /** Společné akce zakázky (JobActions); ostatní změny stavu se pak schovají pod „Změnit stav ručně“. */
   actions?: ReactNode;
   jobId: number;
@@ -70,7 +73,7 @@ export default function NextStepCard({
   const done = REALIZED_STAGES.some((s) => s === stage);
   const targets = allowedTargets(stage);
   if (stage === 'realizace') targets.push('realizace');
-  const manual = actions ? targets.filter((t) => t === 'prijato' ? stage === 'realizace' : !IN_ACTIONS.includes(t)) : targets;
+  const manual = actions || bare ? targets.filter((t) => t === 'prijato' ? stage === 'realizace' : !IN_ACTIONS.includes(t)) : targets;
 
   const options = (target: JobStage): ConfirmOptions => {
     const title = stage === 'realizace' && target === 'realizace' ? 'Přeplánovat'
@@ -128,11 +131,11 @@ export default function NextStepCard({
   );
 
   return (
-    <section className={`${cardCls} !py-4 space-y-3`}>
+    <section className={bare ? 'space-y-3' : `${cardCls} space-y-3`}>
       {dialog}
-      <div className="flex flex-wrap items-center gap-3">
+      {!bare && (      <div className="flex flex-wrap items-center gap-3">
         <h2 className={`${headingCls} shrink-0`}>Zakázka</h2>
-        <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full bg-neutral-light text-neutral-dark/70">
+        <span className="text-[13px] font-bold px-2.5 py-1 rounded-full bg-neutral-light text-neutral-dark/70">
           {stageLabel(stage)}
         </span>
         {done && realizedAt && (
@@ -142,8 +145,9 @@ export default function NextStepCard({
         )}
         {lostReason && stage === LOST_STAGE && <span className="text-xs text-red-800">důvod: {lostReasonLabel(lostReason)}</span>}
       </div>
+      )}
       {actions}
-      {manual.length > 0 && (actions ? (
+      {manual.length > 0 && !bare && (actions ? (
         <details className="text-sm">
           <summary className={`w-fit cursor-pointer py-1 font-bold text-neutral-dark/70 ${focusCls}`}>Změnit stav ručně</summary>
           <div className="mt-2">{stageButtons}</div>
@@ -182,6 +186,7 @@ export default function NextStepCard({
         )}
       </form>
       <p id={reminderHelpId} className="text-xs text-neutral-dark/70">V ten den se zakázka ukáže v Dnes udělat.</p>
+      {bare && manual.length > 0 && <><h3 className="pt-2 text-sm font-bold">Změnit stav ručně</h3>{stageButtons}</>}
     </section>
   );
 }

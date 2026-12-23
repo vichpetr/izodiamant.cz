@@ -143,7 +143,7 @@ export default function PromptEditor({ def, override, model, fingerprint }: Prop
       )}
 
       <details className="text-xs">
-        <summary className="cursor-pointer font-black uppercase tracking-widest text-[10px] text-neutral-dark/50">
+        <summary className="cursor-pointer font-bold text-neutral-dark/50">
           Pevná část: formát odpovědi (nelze upravit)
         </summary>
         <p className="mt-2 text-neutral-dark/50 font-medium">

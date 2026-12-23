@@ -35,35 +35,6 @@ body {
     body:has([data-hide-bottom-nav]) .sprava-bottom-nav {
       display: none;
     }
-
-    .sprava-today-queue :is(button, a, summary, input:not([type="hidden"]), select) {
-      min-height: 44px;
-      min-width: 44px;
-    }
-
-    .sprava-today-queue a {
-      display: inline-flex;
-      align-items: center;
-    }
-
-    .sprava-today-queue :is(input, select, textarea) {
-      max-width: 100%;
-      min-width: 0;
-      font-size: 16px;
-    }
-
-    .sprava-today-queue li {
-      overflow-wrap: anywhere;
-    }
-
-    .sprava-today-queue :is([class~="text-neutral-dark/40"], [class~="text-neutral-dark/50"]) {
-      @apply text-neutral-dark/70;
-    }
-
-    .sprava-today-queue :focus-visible {
-      outline: 2px solid theme('colors.primary.ink');
-      outline-offset: 2px;
-    }
   }
 
   .btn-primary {

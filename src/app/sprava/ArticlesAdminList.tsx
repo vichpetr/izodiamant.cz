@@ -51,7 +51,7 @@ export default function ArticlesAdminList({ articles }: { articles: AdminArticle
             type="button"
             onClick={() => selectFilter(t.key)}
             className={cn(
-              'inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest px-4 py-2 rounded-full transition-colors',
+              'inline-flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-full transition-colors',
               filter === t.key
                 ? 'bg-neutral-dark text-white'
                 : 'bg-white text-neutral-dark/60 border border-neutral-dark/10 hover:text-neutral-dark',
@@ -83,7 +83,7 @@ export default function ArticlesAdminList({ articles }: { articles: AdminArticle
               </div>
               <span
                 className={cn(
-                  'shrink-0 text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full',
+                  'shrink-0 text-[13px] font-bold px-3 py-1.5 rounded-full',
                   a.published ? 'bg-primary/15 text-primary-ink' : 'bg-amber-100 text-amber-800',
                 )}
               >
@@ -96,7 +96,7 @@ export default function ArticlesAdminList({ articles }: { articles: AdminArticle
                 href={`/clanky/${a.slug}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-primary-ink hover:underline"
+                className="inline-flex items-center gap-2 text-sm font-bold text-primary-ink hover:underline"
               >
                 Náhled článku ↗
               </a>
@@ -113,18 +113,18 @@ export default function ArticlesAdminList({ articles }: { articles: AdminArticle
             type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={currentPage <= 1}
-            className="text-xs font-black uppercase tracking-widest px-4 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark disabled:opacity-40 disabled:cursor-not-allowed hover:enabled:border-primary/40 transition-colors"
+            className="text-sm font-bold px-4 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark disabled:opacity-40 disabled:cursor-not-allowed hover:enabled:border-primary/40 transition-colors"
           >
             ← Předchozí
           </button>
-          <span className="text-xs font-black uppercase tracking-widest text-neutral-dark/50">
+          <span className="text-sm font-bold text-neutral-dark/50">
             Strana {currentPage} z {totalPages}
           </span>
           <button
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage >= totalPages}
-            className="text-xs font-black uppercase tracking-widest px-4 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark disabled:opacity-40 disabled:cursor-not-allowed hover:enabled:border-primary/40 transition-colors"
+            className="text-sm font-bold px-4 py-2 rounded-lg bg-white border border-neutral-dark/10 text-neutral-dark disabled:opacity-40 disabled:cursor-not-allowed hover:enabled:border-primary/40 transition-colors"
           >
             Další →
           </button>

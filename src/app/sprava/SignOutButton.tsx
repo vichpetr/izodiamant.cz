@@ -10,7 +10,7 @@ export default function SignOutButton({ className = '' }: { className?: string }
     <button
       type="button"
       onClick={() => signOut({ callbackUrl: '/sprava/prihlaseni' })}
-      className={`text-xs font-black uppercase tracking-widest text-white/60 hover:text-white transition-colors ${className}`}
+      className={`text-sm font-bold text-white/60 hover:text-white transition-colors ${className}`}
     >
       Odhlásit
     </button>

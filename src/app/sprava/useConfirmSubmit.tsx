@@ -84,21 +84,21 @@ export function useConfirmSubmit() {
       className="w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-0 shadow-2xl backdrop:bg-black/50"
     >
       <form ref={fieldsRef} onSubmit={(e) => { e.preventDefault(); close(true); }} className="p-6 sm:p-8">
-        <h2 id={titleId} className="text-lg font-black uppercase italic text-neutral-dark">{pending.opts.title}</h2>
+        <h2 id={titleId} className="text-[17px] font-bold text-neutral-dark">{pending.opts.title}</h2>
         <div id={messageId} className="mt-3 text-sm leading-relaxed text-neutral-dark/80">{pending.opts.message}</div>
         {pending.opts.formContent && <div className="mt-4">{pending.opts.formContent}</div>}
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={() => close(false)}
-            className="rounded-lg px-4 py-2.5 text-[11px] font-black uppercase tracking-widest text-neutral-dark/60 hover:bg-neutral-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
+            className="rounded-lg px-4 py-2.5 text-[13px] font-bold text-neutral-dark/60 hover:bg-neutral-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
           >
             Zrušit
           </button>
           <button
             ref={confirmRef}
             type="submit"
-            className={`rounded-lg px-4 py-2.5 text-[11px] font-black uppercase tracking-widest text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink ${pending.opts.danger ? 'bg-red-700 hover:bg-red-800' : 'bg-neutral-dark hover:bg-neutral-dark/80'}`}
+            className={`rounded-lg px-4 py-2.5 text-[13px] font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink ${pending.opts.danger ? 'bg-red-700 hover:bg-red-800' : 'bg-neutral-dark hover:bg-neutral-dark/80'}`}
           >
             {pending.opts.confirmLabel}
           </button>

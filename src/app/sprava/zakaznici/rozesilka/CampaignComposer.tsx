@@ -214,7 +214,7 @@ export default function CampaignComposer({
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={sendTest} disabled={busy || !subject.trim() || !body.trim()} className={ghostBtn}>Poslat zkušebně mně</button>
           <button type="button" onClick={sendAll} disabled={busy || !recipients.length || !subject.trim() || !body.trim()}
-            className="rounded-xl bg-neutral-dark px-5 py-3 text-[11px] font-black uppercase tracking-widest text-primary hover:opacity-90 disabled:opacity-50">
+            className="rounded-xl bg-neutral-dark px-5 py-3 text-[13px] font-bold text-primary hover:opacity-90 disabled:opacity-50">
             {busy ? 'Odesílám…' : locked ? 'Zkusit znovu neodeslané' : `Odeslat ${recipients.length} příjemcům`}
           </button>
           {locked && <span className="text-sm font-bold text-neutral-dark/70">Odesláno {done} z {recipients.length}{failed ? `, chyby ${failed}` : ''}</span>}
