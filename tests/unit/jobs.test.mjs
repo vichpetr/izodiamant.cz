@@ -17,9 +17,10 @@ function load(path, modules = {}) {
 }
 
 const contact = load('src/lib/quotes/contact.ts');
-const { findDuplicateGroups, markCustomersDistinct } = load('src/lib/quotes/merge.ts', { './contact': contact });
-
 const pipeline = load('src/lib/quotes/pipeline.ts');
+const undo = load('src/lib/quotes/undo.ts', { './pipeline': pipeline });
+const { findDuplicateGroups, markCustomersDistinct } = load('src/lib/quotes/merge.ts', { './contact': contact, './pipeline': pipeline, './undo': undo });
+
 const { bestEffort, createJob, ensureQuoteJob, openJobOf, recordMessage, referenceIds, subjectNorm } = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 
 function freshDb() {

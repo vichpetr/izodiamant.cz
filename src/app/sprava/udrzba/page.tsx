@@ -29,7 +29,7 @@ export default async function UdrzbaPage() {
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
         <section className="bg-white rounded-3xl shadow-sm border border-neutral-dark/5 p-6 sm:p-8 space-y-6">
           <div>
-            <h1 className="text-lg font-black uppercase italic text-neutral-dark mb-2">Přenos historie do zakázek</h1>
+            <h1 className="text-[17px] font-bold text-neutral-dark mb-2">Přenos historie do zakázek</h1>
             <p className="text-sm text-neutral-dark/60">
               Založí zakázky ke stávajícím nabídkám a kontaktům a přenese do nich přijaté i odeslané e-maily. Původní
               tabulky se nemění, jen se k nim doplní vazba na zakázku. Jde pustit znovu, co už přeneseno je, přeskočí.

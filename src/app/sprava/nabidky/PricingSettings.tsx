@@ -298,7 +298,7 @@ export default function PricingSettings({
             ? `Naposledy uloženo ${new Date(updated.updated_at).toLocaleString('cs-CZ', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Prague' })}${updated.updated_by ? ` · ${updated.updated_by}` : ''}`
             : 'Ceník zatím není uložený – zobrazené hodnoty jsou záloha z pricing.json. Uložením se přenesou do databáze.'}
         </span>
-        <button type="submit" disabled={pending} className="btn-primary text-[11px] py-2.5 px-5 uppercase tracking-widest disabled:opacity-60">
+        <button type="submit" disabled={pending} className="btn-primary text-[11px] py-2.5 px-5 disabled:opacity-60">
           {pending ? 'Ukládám…' : 'Uložit ceník'}
         </button>
       </div>

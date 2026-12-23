@@ -9,13 +9,15 @@ function load(path, modules = {}) {
   const source = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Error };
+  const context = { exports: {}, require: (m) => modules[m], console: { warn() {} }, Error, Date, JSON, Number, Set, Map, Object, crypto };
   vm.runInNewContext(source, context);
   return context.exports;
 }
 const contact = load('src/lib/quotes/contact.ts');
 const suggest = load('src/lib/quotes/contactSuggest.ts', { './contact': contact });
-const merge = load('src/lib/quotes/merge.ts', { './contact': contact });
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const undo = load('src/lib/quotes/undo.ts', { './pipeline': pipeline });
+const merge = load('src/lib/quotes/merge.ts', { './contact': contact, './pipeline': pipeline, './undo': undo });
 const validators = load('src/lib/validators.ts');
 
 function setup() {

@@ -158,7 +158,7 @@ export default function AttachmentsPanel({
       {relevant.length > 0 && <ul className="space-y-3 mb-5">{relevant.map(card)}</ul>}
       {irrelevant.length > 0 && (
         <details className="mb-5 rounded-2xl bg-neutral-light/50 px-4 py-3">
-          <summary className="cursor-pointer text-[11px] font-black uppercase tracking-widest text-neutral-dark/50">
+          <summary className="cursor-pointer text-[13px] font-bold text-neutral-dark/70">
             Nerelevantní přílohy ({irrelevant.length}) – AI je nečetla
           </summary>
           <ul className="space-y-3 mt-3">{irrelevant.map(card)}</ul>
@@ -183,7 +183,7 @@ export default function AttachmentsPanel({
           <span className={labelCls}>Pokyn pro AI (volitelné)</span>
           <input name="hint" placeholder="např. započítej i vnitřní nosné zdi" className={inputCls} />
         </label>
-        <button type="submit" disabled={uploading || preparing} className="btn-primary py-2.5 px-6 uppercase tracking-widest text-xs disabled:opacity-60">
+        <button type="submit" disabled={uploading || preparing} className="btn-primary py-2.5 px-6 text-xs disabled:opacity-60">
           {preparing ? 'Připravuji soubor…' : uploading ? 'Nahrávám…' : 'Nahrát a přečíst'}
         </button>
       </form>
@@ -201,7 +201,7 @@ export default function AttachmentsPanel({
             <div className="flex items-center justify-between gap-4 mb-2">
               <span className="text-sm font-bold break-all">{zoom.filename}</span>
               <div className="flex items-center gap-3">
-                <a href={fileUrl(zoom.r2_key)} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline">Stáhnout originál</a>
+                <a href={fileUrl(zoom.r2_key)} className="text-[13px] font-bold text-primary-ink hover:underline">Stáhnout originál</a>
                 <button type="button" onClick={() => setZoom(null)} aria-label="Zavřít" className="text-neutral-dark/40 hover:text-neutral-dark text-2xl leading-none px-2">×</button>
               </div>
             </div>
@@ -250,10 +250,10 @@ function FileCard({
             {file.filename}
           </a>
           {file.doc_kind && (
-            <span className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/50">{DOC_KIND_LABELS[file.doc_kind] ?? file.doc_kind}</span>
+            <span className="text-[13px] font-bold text-neutral-dark/70">{DOC_KIND_LABELS[file.doc_kind] ?? file.doc_kind}</span>
           )}
           {relevance && (
-            <span className={cn('text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full', RELEVANCE_STYLE[relevance])}>
+            <span className={cn('text-[13px] font-bold px-2 py-0.5 rounded-full', RELEVANCE_STYLE[relevance])}>
               {RELEVANCE_LABELS[relevance]}
               {file.relevance_override && ' · ručně'}
             </span>
@@ -285,7 +285,7 @@ function FileCard({
             title="Stáhnout tabulku"
           >
             <span className="text-2xl font-black">XLS</span>
-            <span className="text-[10px] font-black uppercase tracking-widest">tabulka</span>
+            <span className="text-[13px] font-bold">tabulka</span>
           </a>
         ) : (
           <button
@@ -369,7 +369,7 @@ function ApplyButton({ dims }: { dims: Parameters<NonNullable<ReturnType<typeof 
     <button
       type="button"
       onClick={() => wizard.applyDims(dims)}
-      className="mt-3 text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25"
+      className="mt-3 text-[13px] font-bold px-3 py-2 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25"
       title="Propíše rozměry do formuláře v kroku 2 (před uložením je můžete upravit)"
     >
       Použít v nabídce →
@@ -453,7 +453,7 @@ export function VykazRows({ rows }: { rows: VykazAnalysis['rows'] }) {
     <div className="mt-3 overflow-x-auto">
       <table className="w-full text-xs">
         <thead>
-          <tr className="text-left text-[10px] font-black uppercase tracking-widest text-neutral-dark/40">
+          <tr className="text-left text-[13px] font-bold text-neutral-dark/70">
             <th className="pr-3 py-1">Řádek</th>
             <th className="pr-3 py-1">Položka výkazu</th>
             <th className="pr-3 py-1 text-right">Množství</th>

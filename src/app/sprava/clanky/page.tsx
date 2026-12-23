@@ -38,7 +38,7 @@ export default async function SpravaClankyPage() {
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
         <div>
-          <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Články</h1>
+          <h1 className="text-[26px] font-black uppercase italic leading-tight">Články</h1>
           <p className="text-sm text-neutral-dark/60 mt-2 max-w-2xl">
             Přehled článků a termínů zveřejnění. Článek se na webu zveřejní sám v den svého data; náhled
             funguje i před zveřejněním (naplánované jsou <code className="text-xs">noindex</code> a nejsou v sitemapě).

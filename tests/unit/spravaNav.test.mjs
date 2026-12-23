@@ -34,6 +34,7 @@ const nav = load('src/app/sprava/SpravaNav.tsx', {
   './actions': { setUiFlagAction: async () => null },
   './SignOutButton': { default: ({ className }) => react.createElement('button', { className }, 'Odhlásit') },
   './toast': { Toaster: () => null },
+  './ActivityTracker': () => null,
   './UiFlagsMenu': { default: () => null },
   './SpravaMobileNav': { default: () => null },
   './SpravaTabletMenu': { default: (props) => {
@@ -42,17 +43,17 @@ const nav = load('src/app/sprava/SpravaNav.tsx', {
   } },
 }).default;
 
-test('tablet ukazuje aktivní sekci ze společných záložek včetně Zakázek na /sprava/dnes', async () => {
+test('tablet ukazuje aktivní sekci ze společných záložek včetně Dnes', async () => {
   renderToStaticMarkup(await nav({ active: '/sprava/zakazky' }));
   const tabs = tabletProps.links;
-  for (const { href, label } of [...tabs, { href: '/sprava/dnes', label: 'Zakázky' }]) {
+  assert.equal(tabs[0].href, '/sprava/dnes');
+  for (const { href, label } of tabs) {
     links.length = 0;
     const html = renderToStaticMarkup(await nav({ active: href, email: 'admin@example.cz' }));
-    const expected = href === '/sprava/dnes' ? '/sprava/zakazky' : href;
     assert.equal(tabletProps.label, label);
-    assert.equal(tabletProps.active, expected);
+    assert.equal(tabletProps.active, href);
     assert.equal(tabletProps.links, tabs);
-    assert.match(html, new RegExp(`href="${expected}" aria-current="page"`));
+    assert.match(html, new RegExp(`href="${href}" aria-current="page"`));
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
     assert.match(html, /admin@example.cz/);
     assert.ok(links.every((item) => item.prefetch === false));

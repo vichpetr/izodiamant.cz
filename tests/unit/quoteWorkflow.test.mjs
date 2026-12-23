@@ -68,7 +68,7 @@ test('modaly mají popisky, správné názvy a povinnost polí; běžné změny 
     } else if (opts.title === 'Realizováno') {
       assert.match(fields, /name="realized_at"/);
       assert.match(fields, /required=""/);
-      assert.ok(fields.includes(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' })));
+      assert.doesNotMatch(fields, /value="20/, 'dnešek se nepředvyplňuje');
     } else if (opts.title === 'Ztraceno') {
       assert.match(fields, /name="lost_reason" required/);
       assert.equal(opts.danger, true);
@@ -155,30 +155,4 @@ test('potvrzovací dialog odešle hodnoty až po potvrzení, zachová původní 
   assert.equal(submissions, 2);
   assert.equal(inputs.size, 1);
   assert.equal(inputs.get('planned_at').value, '2026-12-21');
-});
-
-test('seznam zakázek: GET hledání zachová filtr a záložky zachovají hledaný text', async () => {
-  const timeline = load('src/lib/quotes/timeline.ts', { './pipeline': pipeline, './replies': {}, './reviews': {} });
-  const calls = [];
-  const page = load('src/app/sprava/zakazky/page.tsx', {
-    'react/jsx-runtime': jsxRuntime, 'next/link': (props) => react.createElement('a', props),
-    '@/lib/db': { getDB: () => ({}) }, '@/lib/quotes/pipeline': pipeline,
-    '@/lib/quotes/timeline': { ...timeline,
-      listJobs: async (_db, opts) => { calls.push(opts); return []; },
-      countJobs: async (_db, q) => { assert.equal(q, 'Anna & Dům'); return { aktivni: 12, ceka: 2, odeslane: 3, realizovane: 4, ztracene: 5, vse: 21 }; },
-    },
-    '@/lib/quotesDb': { listCustomerOptions: async () => [] }, '@/lib/quotesWorker': { getWorkerStatus: async () => null }, '../SpravaNav': () => null,
-    '../nabidky/actions': {}, '../nabidky/DailyWork': () => null, '../nabidky/NewQuoteModal': () => null,
-    '../nabidky/ui': ui,
-    './auth': { requireAdmin: async () => 'admin@example.cz' },
-  });
-  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({ filtr: 'realizovane', q: '  Anna & Dům  ' }) }));
-  assert.deepEqual({ ...calls[0] }, { filter: 'realizovane', q: 'Anna & Dům' });
-  assert.match(html, /<form[^>]*action="\/sprava\/zakazky" method="get"/);
-  assert.match(html, /name="filtr" value="realizovane"/);
-  assert.match(html, /name="q" value="Anna &amp; Dům"/);
-  assert.match(html, /aria-current="page"[^>]*>Realizované <span[^>]*>\(4\)/);
-  for (const key of Object.keys(timeline.JOB_FILTERS)) {
-    assert.ok(html.includes(`filtr=${key}&amp;q=Anna+%26+D%C5%AFm`));
-  }
 });

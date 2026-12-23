@@ -26,7 +26,7 @@ function Group({ group, mergeAction, distinctAction }: { group: DuplicateGroup; 
   const [keepId, setKeepId] = useState(group.primaryId);
   return (
     <div className="border-2 border-neutral-light rounded-2xl p-4 space-y-3">
-      <p className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40">{group.reasons.map((r) => REASON[r]).join(' · ')}</p>
+      <p className="text-[13px] font-bold text-neutral-dark/70">{group.reasons.map((r) => REASON[r]).join(' · ')}</p>
       <ul className="space-y-2">
         {group.members.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -41,12 +41,12 @@ function Group({ group, mergeAction, distinctAction }: { group: DuplicateGroup; 
               {m.realized_at ? ` · realizace ${fmt(m.realized_at)}` : ''}
             </span>
             {m.id === keepId ? (
-              <span className="ml-auto text-[10px] font-black uppercase tracking-widest text-primary">Hlavní</span>
+              <span className="ml-auto text-[13px] font-bold text-primary">Hlavní</span>
             ) : (
               <ActionForm action={mergeAction} className="ml-auto">
                 <input type="hidden" name="keep_id" value={keepId} />
                 <input type="hidden" name="dup_id" value={m.id} />
-                <button type="submit" className="text-xs font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-neutral-dark text-white hover:bg-neutral-dark/80">
+                <button type="submit" className="text-sm font-bold px-3 py-2 rounded-lg bg-neutral-dark text-white hover:bg-neutral-dark/80">
                   Sloučit do hlavního
                 </button>
               </ActionForm>
@@ -66,12 +66,12 @@ export default function DuplicatesPanel({ groups, mergeAction, distinctAction }:
   const [open, setOpen] = useState(false);
   if (groups.length === 0) return null;
   return (
-    <section className="bg-white rounded-3xl shadow-sm border border-neutral-dark/5 p-6 space-y-4">
+    <section className="space-y-4 rounded-[22px] border border-neutral-dark/10 bg-white p-4 sm:p-5">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between text-left">
-        <h2 className="text-sm font-black uppercase italic text-neutral-dark">
-          Možné duplicity <span className="text-neutral-dark/30">({groups.length})</span>
+        <h2 className="text-[17px] font-bold text-neutral-dark">
+          Možné duplicity <span className="text-neutral-dark/70">({groups.length})</span>
         </h2>
-        <span className="text-xs font-bold text-neutral-dark/50">{open ? 'Skrýt' : 'Zobrazit'}</span>
+        <span className="text-xs font-bold text-neutral-dark/70">{open ? 'Skrýt' : 'Zobrazit'}</span>
       </button>
       {open && (
         <>

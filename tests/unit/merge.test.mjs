@@ -10,13 +10,15 @@ function load(path, modules = {}) {
   const source = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const context = { exports: {}, require: (m) => modules[m], Date, JSON, Number, Set, Map, Object, Error };
+  const context = { exports: {}, require: (m) => modules[m], Date, JSON, Number, Set, Map, Object, Error, crypto };
   vm.runInNewContext(source, context);
   return context.exports;
 }
 
 const contact = load('src/lib/quotes/contact.ts');
-const { findDuplicateGroups, mergeCustomers } = load('src/lib/quotes/merge.ts', { './contact': contact });
+const pipeline = load('src/lib/quotes/pipeline.ts');
+const undo = load('src/lib/quotes/undo.ts', { './pipeline': pipeline });
+const { findDuplicateGroups, mergeCustomers } = load('src/lib/quotes/merge.ts', { './contact': contact, './pipeline': pipeline, './undo': undo });
 
 function freshDb() {
   const raw = new DatabaseSync(':memory:');

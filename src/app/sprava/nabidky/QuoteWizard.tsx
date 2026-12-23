@@ -110,7 +110,7 @@ export default function QuoteWizard({
               step === s ? 'border-primary bg-white' : 'border-transparent bg-white/60 hover:bg-white'
             }`}
           >
-            <span className={`text-[10px] font-black uppercase tracking-widest ${step === s ? 'text-primary-ink' : 'text-neutral-dark/40'}`}><span className="sm:hidden">{s}</span><span className="hidden sm:inline">Krok {s}</span></span>
+            <span className={`text-[13px] font-bold ${step === s ? 'text-primary-ink' : 'text-neutral-dark/40'}`}><span className="sm:hidden">{s}</span><span className="hidden sm:inline">Krok {s}</span></span>
             <span className="block font-black uppercase italic text-neutral-dark leading-tight max-sm:text-[11px] max-sm:normal-case max-sm:not-italic">{label}</span>
             {hints[s] && <span className="block text-[11px] text-neutral-dark/50 mt-0.5 truncate max-sm:hidden">{hints[s]}</span>}
           </button>
@@ -128,7 +128,7 @@ export function NextStepButton({ to, children }: { to: Step; children: React.Rea
   const wizard = useWizard();
   return (
     <div className="flex justify-end">
-      <button type="button" onClick={() => wizard?.goTo(to)} className="btn-primary py-3 px-6 uppercase tracking-widest text-xs">
+      <button type="button" onClick={() => wizard?.goTo(to)} className="btn-primary py-3 px-6 text-xs">
         {children}
       </button>
     </div>

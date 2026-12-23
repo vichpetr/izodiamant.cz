@@ -72,22 +72,22 @@ export default function VersionsPanel({
                   />
                   <span>
                     <strong>Verze {v.version}</strong>
-                    {i === 0 && <span className="ml-2 text-[10px] font-black uppercase tracking-widest text-primary-ink">poslední</span>}
+                    {i === 0 && <span className="ml-2 text-[13px] font-bold text-primary-ink">poslední</span>}
                   </span>
                 </label>
                 <span className="text-neutral-dark/50 text-xs">{fmtDateTime(v.created_at)}</span>
                 {v.total_label && <span className="font-bold">{v.total_label}</span>}
-                {v.sent_at && <span className="text-[10px] font-black uppercase tracking-widest text-sky-800">odesláno {fmtDateTime(v.sent_at)}</span>}
+                {v.sent_at && <span className="text-[13px] font-bold text-sky-800">odesláno {fmtDateTime(v.sent_at)}</span>}
                 {v.note && <p className="w-full text-neutral-dark break-words">{v.note}</p>}
                 <span className="ml-auto flex items-center gap-3">
-                  <a href={fileUrl(v.pdf_key)} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline">
+                  <a href={fileUrl(v.pdf_key)} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-[13px] font-bold text-primary-ink hover:underline">
                     <Icons.FileText className="w-3.5 h-3.5" /> {versionFilename(number, v.version)}
                   </a>
                   {versionVykazFiles(v).map((f) => (
                     <a
                       key={f.key}
                       href={fileUrl(f.key)}
-                      className="text-[11px] font-black uppercase tracking-widest text-emerald-800 hover:underline"
+                      className="text-[13px] font-bold text-emerald-800 hover:underline"
                       title="Vyplněný výkaz výměr – návrh ke kontrole"
                     >
                       Výkaz{f.technology ? ` – ${technologyLabel(f.technology)}` : ''} XLSX

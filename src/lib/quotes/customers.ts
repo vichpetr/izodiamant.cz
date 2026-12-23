@@ -43,6 +43,7 @@ const WON_SQL = WON_STAGES.map((s) => `'${s}'`).join(', ');
 const TALK_SQL = `SELECT m.created_at AS at FROM messages m JOIN jobs j ON j.id = m.job_id
    WHERE j.customer_id = c.id AND m.status = 'ok' AND m.kind NOT IN ('koncept', 'interni')
      AND NOT (m.direction = 'in' AND m.kind = 'poptavka' AND coalesce(m.match_rule, '') = 'web')
+  UNION ALL SELECT m.created_at FROM messages m WHERE m.customer_id = c.id AND m.status = 'ok' AND m.kind NOT IN ('koncept', 'interni')
   UNION ALL SELECT e.sent_at FROM email_log e WHERE e.customer_id = c.id AND e.status = 'sent'
   UNION ALL SELECT q.updated_at FROM quotes q WHERE q.customer_id = c.id AND q.status IN ('odeslano', 'prijato', 'odmitnuto')`;
 

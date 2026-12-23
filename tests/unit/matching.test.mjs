@@ -18,7 +18,7 @@ function load(path, modules = {}) {
 const contact = load('src/lib/quotes/contact.ts');
 const pipeline = load('src/lib/quotes/pipeline.ts');
 const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
-const { assignInboxMessage, isReplySubject, matchInbound, quoteNumberCandidates } = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs });
+const { isReplySubject, matchInbound, quoteNumberCandidates } = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs, './pipeline': pipeline });
 
 function freshDb() {
   const raw = new DatabaseSync(':memory:');
@@ -129,28 +129,4 @@ test('neznámý odesílatel bez vlákna → nic', async () => {
   const { raw, db } = freshDb();
   seed(raw);
   assert.equal(await matchInbound(db, { fromEmail: 'novy@z.cz', subject: 'Poptávka', inReplyTo: '<nikdo@x>' }), null);
-});
-
-test('ruční přiřazení z fronty K zařazení', async () => {
-  const { raw, db } = freshDb();
-  const { q, job } = seed(raw);
-  // Zpráva ve frontě: vlákno bez zakázky.
-  const msgId = await jobs.recordMessage(db, { jobId: null, direction: 'in', kind: 'dotaz', messageId: '<d@x>', subject: 'Re: ?', createdBy: 'system' });
-  const inbox = ins(
-    raw,
-    `INSERT INTO inbox_messages (mailbox, message_id, from_email, subject, status, msg_id, processed_at) VALUES ('m', '<d@x>', 'anna@x.cz', 'Re: ?', 'dotaz', ?, ?)`,
-    msgId,
-    now(),
-  );
-  await assignInboxMessage(db, inbox, q, 'admin');
-  const row = raw.prepare('SELECT status, quote_id FROM inbox_messages WHERE id = ?').get(inbox);
-  assert.equal(row.status, 'odpoved');
-  assert.equal(row.quote_id, q);
-  const msg = raw.prepare('SELECT job_id, kind, match_rule FROM messages WHERE id = ?').get(msgId);
-  assert.deepEqual({ ...msg }, { job_id: job, kind: 'odpoved', match_rule: 'rucne' });
-  assert.equal(raw.prepare('SELECT job_id FROM threads').get().job_id, job);
-  assert.equal(raw.prepare(`SELECT count(*) n FROM quote_messages WHERE kind = 'reply'`).get().n, 1);
-  // Opakované přiřazení nic nezdvojí.
-  await assignInboxMessage(db, inbox, q, 'admin');
-  assert.equal(raw.prepare(`SELECT count(*) n FROM quote_messages WHERE kind = 'reply'`).get().n, 1);
 });

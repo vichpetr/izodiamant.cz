@@ -25,7 +25,7 @@ export default function EmailPanel({ source }: { source: InboxRow }) {
       <p className="text-neutral-dark/60">{source.subject || 'Bez předmětu'}</p>
       {source.summary && (
         <p className="mt-3 rounded-xl bg-primary/10 px-3 py-2 text-neutral-dark/80">
-          <span className="text-[10px] font-black uppercase tracking-widest text-primary-ink mr-2">Shrnutí AI</span>
+          <span className="text-[13px] font-bold text-primary-ink mr-2">Shrnutí AI</span>
           {source.summary}
         </p>
       )}

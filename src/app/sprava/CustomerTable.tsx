@@ -10,6 +10,9 @@ import { useMemo, useState } from 'react';
 import type { CustomerOverview, Segment } from '@/lib/quotes/customers';
 import ActionForm, { type ActionState } from './ActionForm';
 import { Icons } from '@/components/Icons';
+import { matchesText } from '@/lib/quotes/jobList';
+import { cardCls, ghostBtn, inputCls, linkCls } from './nabidky/ui';
+import { MergeCustomersDialog } from './zakaznici/CustomerActions';
 
 type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 export type CustomerRow = CustomerOverview & { segment: Segment | null };
@@ -24,7 +27,8 @@ function fmt(iso?: string | null): string {
 
 const selectCls = 'border-2 border-neutral-light rounded-xl px-3 py-2 text-sm font-medium outline-none focus:border-primary bg-white';
 const dateCls = 'border-2 border-neutral-light rounded-xl px-3 py-2 text-sm outline-none focus:border-primary';
-const labelCls = 'text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 ml-1';
+const labelCls = 'text-sm font-bold';
+const barBtn = `${ghostBtn} !bg-white/10 !text-white hover:!bg-white/20`;
 const mobileControlCls = 'max-sm:min-h-11 max-sm:min-w-0 max-sm:w-full max-sm:text-base';
 
 type Group = 'all' | Segment | 'review' | 'optout';
@@ -39,22 +43,14 @@ export const canMail = (c: CustomerRow) => !!c.email && c.email.includes('@') &&
 
 function Badges({ c }: { c: CustomerRow }) {
   return (
-    <span className="flex flex-wrap gap-1">
+    <span className="mt-1 flex flex-wrap gap-1 empty:hidden">
       {c.segment && (
-        <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${c.segment === 'A' ? 'bg-primary/20 text-primary-ink' : 'bg-neutral-light text-neutral-dark/70'}`}>
+        <span className={`rounded-full px-2 py-0.5 text-[13px] font-bold ${c.segment === 'A' ? 'bg-primary/20 text-primary-ink' : 'bg-neutral-light text-neutral-dark/70'}`}>
           {SEGMENT_SHORT[c.segment]}
         </span>
       )}
-      {c.review_requested_at && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-sky-800">Žádost o hodnocení</span>}
-      {c.opted_out && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-red-700">Odhlášen</span>}
-    </span>
-  );
-}
-
-function Jobs({ c }: { c: CustomerRow }) {
-  return (
-    <span title="Poptané / vyhrané zakázky" className="whitespace-nowrap font-bold text-neutral-dark">
-      {c.jobs_total} <span className="text-neutral-dark/30">/</span> <span className={c.jobs_won ? 'text-primary-ink' : 'text-neutral-dark/40'}>{c.jobs_won}</span>
+      {c.review_requested_at && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[13px] font-bold text-sky-800">Žádost o hodnocení</span>}
+      {c.opted_out && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[13px] font-bold text-red-700">Odhlášen</span>}
     </span>
   );
 }
@@ -74,10 +70,11 @@ export default function CustomerTable({
   const [lastTo, setLastTo] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
+  const [merging, setMerging] = useState(false);
+
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return customers.filter((c) => {
-      if (q && ![c.name, c.email, c.phone, c.project].some((v) => (v ?? '').toLowerCase().includes(q))) return false;
+      if (!matchesText(query, [c.name, c.email, c.phone, c.project], c.phone)) return false;
       if (!inGroup(c, segment)) return false;
       if (won === 'yes' && !c.jobs_won && !c.realized_at) return false;
       if (won === 'no' && (c.jobs_won || c.realized_at)) return false;
@@ -134,43 +131,30 @@ export default function CustomerTable({
     <input
       type="checkbox"
       checked={selected.has(c.id)}
-      disabled={!canMail(c)}
       onChange={() => toggle(c.id)}
-      aria-label={`Vybrat ${c.name} do rozesílky`}
-      title={canMail(c) ? 'Vybrat do rozesílky' : c.opted_out ? 'Odhlášen z rozesílek' : 'Bez e-mailu'}
-      className="h-5 w-5 accent-[#5c6a00] disabled:opacity-30"
+      aria-label={`Vybrat: ${c.name}`}
+      title={canMail(c) ? undefined : c.opted_out ? 'Odhlášen z rozesílek, jde jen sloučit' : 'Bez e-mailu, jde jen sloučit'}
+      className="h-5 w-5 shrink-0 accent-[#5c6a00]"
     />
   );
 
   return (
-    <section className="bg-white rounded-3xl shadow-sm border border-neutral-dark/5 p-6 sm:p-8 max-sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <h2 className="text-lg font-black uppercase italic text-neutral-dark">
-          Zákazníci <span className="text-neutral-dark/30 text-sm">({filtered.length}{anyFilter ? ` z ${customers.length}` : ''})</span>
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => selectGroup('A')} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25 max-sm:min-h-11">
-            Vybrat zákazníky za rok ({groupCount('A')})
-          </button>
-          <button type="button" onClick={() => selectGroup('B')} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-neutral-light text-neutral-dark/70 hover:text-neutral-dark max-sm:min-h-11">
-            Vybrat poptávky letos ({groupCount('B')})
-          </button>
-          <button type="button" onClick={() => selectGroup('review')} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg bg-sky-50 text-sky-800 hover:bg-sky-100 max-sm:min-h-11">
-            Vybrat se žádostí o hodnocení ({groupCount('review')})
-          </button>
-          {anyFilter && (
-            <button type="button" onClick={resetFilters} className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 hover:text-primary-ink px-2 max-sm:min-h-11">
-              Zrušit filtry
-            </button>
-          )}
-        </div>
+    <section className={cardCls}>
+      <div className="mb-3">
+        <label htmlFor="f-query" className="mb-1.5 block text-sm font-bold">Hledat zákazníka</label>
+        <input id="f-query" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Jméno, e-mail, telefon" className={inputCls} />
       </div>
-
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 bg-neutral-light/50 rounded-2xl p-4">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="f-query" className={labelCls}>Hledat</label>
-          <input id="f-query" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Jméno, e-mail, telefon…" className={`${dateCls} ${mobileControlCls}`} />
-        </div>
+      <details className="mb-3" open={segment !== 'all' || won !== 'all' || !!lastFrom || !!lastTo || undefined}>
+        <summary className="cursor-pointer py-1 text-sm font-bold text-neutral-dark/70">Filtry a výběr pro rozesílku</summary>
+        <div className="mt-3 space-y-4 rounded-[14px] border border-neutral-dark/10 p-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => selectGroup('A')} className={ghostBtn}>Vybrat zákazníky za rok ({groupCount('A')})</button>
+            <button type="button" onClick={() => selectGroup('B')} className={ghostBtn}>Vybrat poptávky letos ({groupCount('B')})</button>
+            <button type="button" onClick={() => selectGroup('review')} className={ghostBtn}>Vybrat se žádostí o hodnocení ({groupCount('review')})</button>
+            <button type="button" onClick={toggleAllFiltered} disabled={mailable.length === 0} className={ghostBtn}>{allFilteredSelected ? 'Zrušit výběr vyfiltrovaných' : `Vybrat vyfiltrované (${mailable.length})`}</button>
+            {anyFilter && <button type="button" onClick={resetFilters} className={ghostBtn}>Zrušit filtry</button>}
+          </div>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="flex flex-col gap-1">
           <label htmlFor="f-segment" className={labelCls}>Skupina</label>
           <select id="f-segment" value={segment} onChange={(e) => setSegment(e.target.value as typeof segment)} className={`${selectCls} ${mobileControlCls}`}>
@@ -198,91 +182,49 @@ export default function CustomerTable({
           </div>
         </div>
       </div>
+        </div>
+      </details>
+      <p className="mb-3 text-sm text-neutral-dark/70">Zaškrtněte dva nebo více zákazníků, které chcete sloučit.</p>
 
       {selected.size > 0 && (
-        <div className="sticky top-2 z-20 mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-neutral-dark px-4 py-3 text-white shadow-lg">
-          <span className="text-sm font-bold">Vybráno {selected.size} {selected.size === 1 ? 'kontakt' : selected.size < 5 ? 'kontakty' : 'kontaktů'}</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => setSelected(new Set())} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-white/60 hover:text-white max-sm:min-h-11">Zrušit výběr</button>
-            <button type="button" onClick={openComposer} className="text-[11px] font-black uppercase tracking-widest px-4 py-2 rounded-lg bg-primary text-neutral-dark hover:opacity-90 max-sm:min-h-11">
-              Připravit e-mail →
-            </button>
-          </div>
+        <div className="sticky top-2.5 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-2xl bg-neutral-dark px-3.5 py-2.5 text-white">
+          <strong className="mr-auto">Vybráno: {selected.size}</strong>
+          {selectedRows.length < 2 && <span className="text-sm">Ke sloučení vyberte ještě jednoho</span>}
+          {selectedRows.length >= 2 && selectedRows.length <= 11 && <button type="button" onClick={() => setMerging(true)} className={`${ghostBtn} !bg-primary hover:brightness-105`}>Sloučit…</button>}
+          <button type="button" onClick={openComposer} disabled={!selectedRows.some(canMail)} className={barBtn}>Připravit e-mail</button>
+          <button type="button" onClick={() => setSelected(new Set())} className={barBtn}>Zrušit výběr</button>
         </div>
+      )}
+
+      {merging && (
+        <MergeCustomersDialog
+          people={selectedRows.map((c) => ({ id: c.id, name: c.name, contact: [c.email, c.phone].filter(Boolean).join(' · '), jobs: c.jobs_total }))}
+          onClose={() => setMerging(false)}
+          onDone={() => { setMerging(false); setSelected(new Set()); }}
+        />
       )}
 
       {filtered.length === 0 ? (
         <p className="text-neutral-dark/50 font-medium">{customers.length === 0 ? 'Zatím žádní zákazníci.' : 'Žádný zákazník neodpovídá filtru.'}</p>
       ) : (
         <>
-          <ul className="space-y-3 sm:hidden" aria-label="Zákazníci">
+          <ul aria-label="Zákazníci">
             {pageItems.map((c) => (
-              <li key={c.id} className="flex min-w-0 items-start gap-3 rounded-2xl border border-neutral-dark/10 bg-white p-4 text-sm [overflow-wrap:anywhere]">
-                <div className="pt-1">{checkbox(c)}</div>
-                <Link prefetch={false} href={`/sprava/zakaznici/${c.id}`} className="min-w-0 flex-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-ink">
-                  <h3 className="text-base font-bold">{c.name}</h3>
-                  <div className="mt-1 space-y-0.5 text-neutral-dark/70">
-                    {c.email && <p>{c.email}</p>}
-                    {c.phone && <p>{c.phone}</p>}
-                  </div>
-                  <p className="mt-2 text-neutral-dark/70">Zakázky <Jobs c={c} /> · komunikace {fmt(c.last_activity_at)}</p>
-                  <div className="mt-2"><Badges c={c} /></div>
-                </Link>
+              <li key={c.id} className="flex items-center gap-3.5 border-t border-neutral-dark/10 px-1 py-[13px]">
+                {checkbox(c)}
+                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <Link prefetch={false} href={`/sprava/zakaznici/${c.id}`} className={linkCls}>{c.name}</Link>
+                  <p className="text-sm text-neutral-dark/70">{c.email || 'bez e-mailu'}{c.phone && ` · ${c.phone}`}</p>
+                  <Badges c={c} />
+                </div>
+                <span className="shrink-0 text-right text-sm text-neutral-dark/70">Zakázek: {c.jobs_total}<span className="hidden sm:block">{fmt(c.last_activity_at)}</span></span>
+                <ActionForm action={deleteCustomerAction}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <button type="submit" title="Smazat" aria-label={`Smazat zákazníka ${c.name}`} className="flex h-11 w-9 items-center justify-center rounded-lg text-neutral-dark/40 hover:bg-red-50 hover:text-red-600"><Icons.Trash className="h-5 w-5" /></button>
+                </ActionForm>
               </li>
             ))}
           </ul>
-          <div className="overflow-x-auto hidden sm:block">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 border-b border-neutral-light">
-                  <th className="py-3 pr-3 w-8">
-                    <input type="checkbox" checked={allFilteredSelected} onChange={toggleAllFiltered} disabled={mailable.length === 0}
-                      aria-label="Vybrat všechny vyfiltrované" className="h-5 w-5 accent-[#5c6a00]" />
-                  </th>
-                  <th className="py-3 pr-4">Zákazník</th>
-                  <th className="py-3 pr-4">Kontakt</th>
-                  <th className="py-3 pr-4" title="Poptané / vyhrané">Zakázky</th>
-                  <th className="py-3 pr-4">Poslední komunikace</th>
-                  <th className="py-3 pr-4">Skupina</th>
-                  <th className="py-3 pl-2 sticky right-0 bg-white"><span className="sr-only">Akce</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageItems.map((c) => (
-                  <tr key={c.id} className="border-b border-neutral-light/60 align-top">
-                    <td className="py-4 pr-3">{checkbox(c)}</td>
-                    <td className="py-4 pr-4">
-                      <Link prefetch={false} href={`/sprava/zakaznici/${c.id}`} className="font-bold text-neutral-dark hover:text-primary-ink hover:underline">{c.name}</Link>
-                      <div className="text-xs text-neutral-dark/40">zadáno {fmt(c.created_at)}</div>
-                    </td>
-                    <td className="py-4 pr-4 text-neutral-dark/70">
-                      {c.email && <div>{c.email}</div>}
-                      {c.phone && <div>{c.phone}</div>}
-                      {!c.email && !c.phone && '—'}
-                    </td>
-                    <td className="py-4 pr-4"><Jobs c={c} /></td>
-                    <td className="py-4 pr-4 text-neutral-dark/70 whitespace-nowrap">
-                      {fmt(c.last_activity_at)}
-                      {c.last_talk_at !== c.last_activity_at && c.last_talk_at && <div className="text-xs text-neutral-dark/40">psali jsme si {fmt(c.last_talk_at)}</div>}
-                    </td>
-                    <td className="py-4 pr-4"><Badges c={c} /></td>
-                    <td className="py-4 pl-2 sticky right-0 bg-white">
-                      <div className="flex items-center gap-1 justify-end">
-                        <Link prefetch={false} href={`/sprava/zakaznici/${c.id}`} title="Detail" aria-label={`Detail zákazníka ${c.name}`}
-                          className="p-2 rounded-lg text-neutral-dark/40 hover:text-primary-ink hover:bg-neutral-light transition-colors">
-                          <Icons.Info className="w-5 h-5" />
-                        </Link>
-                        <ActionForm action={deleteCustomerAction}>
-                          <input type="hidden" name="id" value={c.id} />
-                          <button type="submit" title="Smazat" aria-label={`Smazat zákazníka ${c.name}`} className="p-2 rounded-lg text-neutral-dark/30 hover:text-red-500 hover:bg-red-50 transition-colors"><Icons.Trash className="w-5 h-5" /></button>
-                        </ActionForm>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </>
       )}
 
@@ -293,12 +235,12 @@ export default function CustomerTable({
           </span>
           <div className="flex items-center gap-3 max-sm:flex-wrap">
             <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}
-              className="text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-neutral-dark/60 hover:text-neutral-dark disabled:opacity-30 disabled:pointer-events-none max-sm:min-h-11">
+              className="text-[13px] font-bold px-3 py-2 rounded-lg text-neutral-dark/60 hover:text-neutral-dark disabled:opacity-30 disabled:pointer-events-none max-sm:min-h-11">
               ← Předchozí
             </button>
             <span className="text-xs font-bold text-neutral-dark/60 whitespace-nowrap">Strana {currentPage} / {totalPages}</span>
             <button type="button" disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}
-              className="text-[10px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-neutral-dark/60 hover:text-neutral-dark disabled:opacity-30 disabled:pointer-events-none max-sm:min-h-11">
+              className="text-[13px] font-bold px-3 py-2 rounded-lg text-neutral-dark/60 hover:text-neutral-dark disabled:opacity-30 disabled:pointer-events-none max-sm:min-h-11">
               Další →
             </button>
           </div>

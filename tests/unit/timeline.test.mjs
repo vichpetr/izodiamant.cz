@@ -19,6 +19,7 @@ const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const replies = load('src/lib/quotes/replies.ts', { './pipeline': pipeline });
 const reviews = load('src/lib/quotes/reviews.ts', { './jobs': jobs, './pipeline': pipeline, './model': {} });
 const timeline = load('src/lib/quotes/timeline.ts', { './pipeline': pipeline, './replies': replies, './reviews': reviews });
+const jobList = load('src/lib/quotes/jobList.ts', { './pipeline': pipeline });
 const conversation = load('src/lib/quotes/conversation.ts', { './jobs': jobs });
 const detail = load('src/lib/quotes/jobDetail.ts', { './timeline': timeline });
 
@@ -115,69 +116,63 @@ test('Čeká na nás: koncept, chyba ani interní zpráva nenahradí poslední s
 
 test('seznam nejdřív řadí čekající zakázky a teprve poté uplatní limit', async (t) => {
   const { db, raw } = freshDb(t);
-  const insert = raw.prepare(`INSERT INTO jobs (created_at, updated_at) VALUES ('2026-12-07', '2026-12-07')`);
+  const insert = raw.prepare(`INSERT INTO jobs (stage, created_at, updated_at) VALUES ('nabidka', '2026-12-07', '2026-12-07')`);
   for (let i = 0; i < timeline.JOB_LIST_LIMIT + 10; i++) insert.run();
+  raw.exec("UPDATE jobs SET stage = 'nabidka' WHERE id = 2");
   await jobs.recordMessage(db, incoming({ at: '2026-01-01' }));
   const list = await timeline.listJobs(db);
   assert.equal(list.length, timeline.JOB_LIST_LIMIT);
   assert.equal(list[0].id, 1);
 });
 
-test('filtry zakázek: všechny stavy, čekání podle poslední skutečné zprávy a počty', async (t) => {
+test('filtry zakázek: čeká na nás jen živá zakázka, u uzavřené zpráva až po uzavření', async (t) => {
   const { db, raw } = freshDb(t);
   raw.exec('DELETE FROM jobs');
   const insert = raw.prepare("INSERT INTO jobs (id, customer_id, title, stage, created_at, updated_at) VALUES (?, 1, ?, ?, '2026-12-01', '2026-12-07')");
   pipeline.STAGES.forEach((stage, i) => insert.run(i + 1, stage, stage));
   const idFor = (stage) => pipeline.STAGES.indexOf(stage) + 1;
-  for (const stage of ['poptavka', 'hotovo', 'odmitnuto']) {
-    await jobs.recordMessage(db, incoming({ jobId: idFor(stage), messageId: `<${stage}@test.cz>` }));
-  }
-  await jobs.recordMessage(db, incoming({ direction: 'out', status: 'error', at: '2026-12-08', messageId: '<failed@test.cz>' }));
-  await jobs.recordMessage(db, incoming({ direction: 'out', kind: 'koncept', at: '2026-12-08', messageId: '<draft@test.cz>' }));
+  const add = (stage, at, aiLabel) => jobs.recordMessage(db, incoming({ jobId: idFor(stage), messageId: `<${stage}-${at}@test.cz>`, aiLabel, at }));
+  for (const stage of ['poptavka', 'hotovo', 'odmitnuto']) await add(stage, '2026-12-07T10:00:00Z', 'dotaz');
+  await jobs.logEvent(db, idFor('hotovo'), 'stage', { to: 'hotovo' }, 'admin', '2026-12-08T10:00:00Z');
+  await jobs.logEvent(db, idFor('odmitnuto'), 'stage', { to: 'odmitnuto' }, 'admin', '2026-12-08T10:00:00Z');
+  const waiting = async () => Array.from(await timeline.listJobs(db)).filter((job) => job.waiting).map((job) => job.stage).sort();
+  assert.deepEqual(await waiting(), ['poptavka']);
+  await add('odmitnuto', '2026-12-09T10:00:00Z', 'souhlas');
+  await add('hotovo', '2026-12-09T10:00:00Z', 'jine');
+  assert.deepEqual(await waiting(), ['odmitnuto', 'poptavka']);
+  await add('hotovo', '2026-12-10T10:00:00Z', 'reklamace');
+  assert.deepEqual(await waiting(), ['hotovo', 'odmitnuto', 'poptavka']);
+  raw.exec("UPDATE jobs SET handled_at = '2026-12-11T10:00:00Z'");
+  assert.deepEqual(await waiting(), []);
+
+  const list = Array.from(await timeline.listJobs(db));
+  const stagesOf = (filter) => list.filter((job) => jobList.matchesFilter(job, filter)).map((job) => job.stage).sort();
   const expected = {
-    aktivni: pipeline.ACTIVE_STAGES, ceka: ['poptavka', 'hotovo', 'odmitnuto'],
-    odeslane: ['odeslano', 'jednani'], realizovane: pipeline.REALIZED_STAGES,
-    ztracene: ['odmitnuto'], vse: pipeline.STAGES,
+    aktivni: pipeline.ACTIVE_STAGES, ceka: [], odeslane: ['odeslano', 'jednani'], naplanovane: ['prijato', 'realizace'],
+    realizovane: pipeline.REALIZED_STAGES, ztracene: ['odmitnuto'], vse: pipeline.STAGES,
   };
-  const before = raw.prepare('SELECT total_changes() AS n').get().n;
-  const counts = await timeline.countJobs(db);
+  assert.deepEqual(Object.keys(jobList.JOB_FILTERS), Object.keys(expected));
+  const counts = jobList.countJobs(list);
   for (const [filter, stages] of Object.entries(expected)) {
-    const list = await timeline.listJobs(db, { filter });
-    assert.deepEqual(Array.from(list, (job) => job.stage).sort(), Array.from(stages).sort());
+    assert.deepEqual(stagesOf(filter), Array.from(stages).sort());
     assert.equal(counts[filter], stages.length);
   }
-  assert.equal((await timeline.listJobs(db)).length, pipeline.ACTIVE_STAGES.length);
-  for (const invalid of ['neexistuje', '__proto__', 'constructor', "' OR 1=1 --"]) {
-    assert.equal(timeline.jobFilter(invalid), 'aktivni');
-    assert.equal((await timeline.listJobs(db, { filter: invalid })).length, pipeline.ACTIVE_STAGES.length);
-  }
-  assert.equal(raw.prepare('SELECT total_changes() AS n').get().n, before);
+  for (const invalid of ['neexistuje', '__proto__', 'constructor', "' OR 1=1 --"]) assert.equal(jobList.jobFilter(invalid), 'aktivni');
 });
 
-test('hledání zakázek: klient, název, adresa, kombinace s filtrem a doslovné SQL znaky', async (t) => {
+test('hledání zakázek: jméno, e-mail, telefon, místo realizace i údaje z nabídky, bez diakritiky', async (t) => {
   const { db, raw } = freshDb(t);
-  raw.exec("UPDATE jobs SET site_address = 'Brno, Hlavní 10' WHERE id = 1; UPDATE jobs SET stage = 'odmitnuto' WHERE id = 2;");
-  const ids = async (q, filter = 'vse') => Array.from(await timeline.listJobs(db, { filter, q }), (job) => job.id);
-  assert.deepEqual(await ids('  aNNa  '), [2, 1]);
-  assert.deepEqual(await ids('Dům'), [1]);
-  assert.deepEqual(await ids('Brno'), [1]);
-  assert.deepEqual(await ids('Chata', 'aktivni'), []);
-  assert.deepEqual(await ids('Chata', 'ztracene'), [2]);
-  for (const q of ["' OR 1=1 --", '%', '_']) assert.deepEqual(await ids(q), []);
-  raw.prepare('UPDATE jobs SET title = ? WHERE id = 1').run("100%_ ' OR 1=1 --");
-  for (const q of ["' OR 1=1 --", '%', '_']) assert.deepEqual(await ids(q), [1]);
-  const counts = await timeline.countJobs(db, '  Chata  ');
-  assert.deepEqual({ ...counts }, { aktivni: 0, ceka: 0, odeslane: 0, realizovane: 0, ztracene: 1, vse: 1 });
-});
-
-test('počty nejsou omezené limitem seznamu; filtr a hledání se uplatní před limitem', async (t) => {
-  const { db, raw } = freshDb(t);
-  const insert = raw.prepare("INSERT INTO jobs (title, stage, created_at, updated_at) VALUES ('Archiv', 'hotovo', '2026-12-08', '2026-12-08')");
-  for (let i = 0; i < timeline.JOB_LIST_LIMIT + 10; i++) insert.run();
-  assert.equal((await timeline.listJobs(db, { filter: 'vse' })).length, timeline.JOB_LIST_LIMIT);
-  assert.equal((await timeline.countJobs(db)).vse, timeline.JOB_LIST_LIMIT + 12);
-  assert.deepEqual(Array.from(await timeline.listJobs(db), (job) => job.id), [2, 1]);
-  assert.deepEqual(Array.from(await timeline.listJobs(db, { filter: 'vse', q: 'Dům' }), (job) => job.id), [1]);
+  raw.exec(`UPDATE customers SET name = 'Žaneta Říhová', phone = '+420 777 123 456';
+    UPDATE jobs SET site_address = 'Hlavní 10', city = 'Kroměříž' WHERE id = 1;
+    INSERT INTO quotes (customer_id, job_id, number, client_name, site_address, city, status, created_at, updated_at) VALUES (1, 2, 'NAB-1', 'SVJ Lípa', 'Polní 3', 'Žďár', 'koncept', '2026-12-01', '2026-12-01')`);
+  const list = Array.from(await timeline.listJobs(db));
+  const ids = (q) => list.filter((job) => jobList.matchesSearch(job, q)).map((job) => job.id).sort();
+  for (const q of ['', 'rihova', 'ŽANETA', 'anna@example', '777123456', '777 123']) assert.deepEqual(ids(q), [1, 2], q);
+  assert.deepEqual(ids('kromeriz'), [1]);
+  assert.deepEqual(ids('zdar'), [2]);
+  assert.deepEqual(ids('svj lipa'), [2]);
+  assert.deepEqual(ids('nab-1'), [2]);
+  assert.deepEqual(ids('%'), []);
 });
 
 test('hlavičky: Re předmět, In-Reply-To poslední příchozí zprávy a celý řetězec References', () => {

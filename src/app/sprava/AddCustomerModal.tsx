@@ -21,11 +21,11 @@ export default function AddCustomerModal({
   }, [open]);
 
   const inputCls = 'border-2 border-neutral-light rounded-xl px-4 py-3 font-medium outline-none focus:border-primary';
-  const labelCls = 'text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 ml-1';
+  const labelCls = 'text-[13px] font-bold text-neutral-dark/70 ml-1';
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="btn-primary py-3 px-8 uppercase tracking-widest">
+      <button type="button" onClick={() => setOpen(true)} className="btn-primary shrink-0 !px-4 py-3 text-sm sm:!px-8 sm:text-base">
         + Přidat zákazníka
       </button>
 
@@ -39,7 +39,7 @@ export default function AddCustomerModal({
             aria-label="Přidat zákazníka"
           >
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-lg font-black uppercase italic text-neutral-dark">Přidat zákazníka</h2>
+              <h2 className="text-[17px] font-bold text-neutral-dark">Přidat zákazníka</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label="Zavřít" className="text-neutral-dark/40 hover:text-neutral-dark text-2xl leading-none px-2">×</button>
             </div>
 
@@ -79,7 +79,7 @@ export default function AddCustomerModal({
               </div>
               <div className="sm:col-span-2 flex justify-end gap-3">
                 <button type="button" onClick={() => setOpen(false)} className="py-3 px-6 uppercase tracking-widest text-xs font-black text-neutral-dark/50 hover:text-neutral-dark">Zrušit</button>
-                <button type="submit" className="btn-primary py-3 px-8 uppercase tracking-widest">Uložit</button>
+                <button type="submit" className="btn-primary shrink-0 !px-4 py-3 text-sm sm:!px-8 sm:text-base">Uložit</button>
               </div>
             </ActionForm>
           </div>

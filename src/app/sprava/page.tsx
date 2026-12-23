@@ -1,10 +1,8 @@
-import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requireAdmin } from './zakazky/auth';
-import SpravaLanding from './SpravaLanding';
 
-export const metadata: Metadata = { title: 'Správa zakázek', robots: { index: false, follow: false } };
-
+/** Správa začíná přehledem práce na dnešek. */
 export default async function SpravaPage() {
   await requireAdmin(true);
-  return <SpravaLanding />;
+  redirect('/sprava/dnes');
 }

@@ -95,7 +95,7 @@ export default function SuggestionsPanel({ files, onApply }: { files: QuoteFile[
                 <button
                   type="button"
                   onClick={() => apply(file, a)}
-                  className="text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25"
+                  className="text-[13px] font-bold px-3 py-1.5 rounded-lg bg-primary/15 text-primary-ink hover:bg-primary/25"
                 >
                   Použít
                 </button>
@@ -110,12 +110,12 @@ export default function SuggestionsPanel({ files, onApply }: { files: QuoteFile[
 
       {others.length > 0 && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-[11px] font-black uppercase tracking-widest text-neutral-dark/50">Ostatní přílohy ({others.length})</summary>
+          <summary className="cursor-pointer text-[13px] font-bold text-neutral-dark/70">Ostatní přílohy ({others.length})</summary>
           <ul className="mt-2 space-y-1 text-sm">
             {others.map((f) => (
               <li key={f.id} className="flex items-center justify-between gap-2">
                 <span className="truncate" title={f.filename}>{f.filename}</span>
-                <button type="button" onClick={() => setOpen(f)} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline shrink-0">
+                <button type="button" onClick={() => setOpen(f)} className="text-[13px] font-bold text-primary-ink hover:underline shrink-0">
                   Náhled
                 </button>
               </li>
@@ -139,7 +139,7 @@ export default function SuggestionsPanel({ files, onApply }: { files: QuoteFile[
                 {open.relevance_reason && <p className="text-xs text-neutral-dark/50 mt-0.5">{open.relevance_reason}</p>}
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <a href={fileUrl(open.r2_key)} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline">
+                <a href={fileUrl(open.r2_key)} className="text-[13px] font-bold text-primary-ink hover:underline">
                   Stáhnout originál
                 </a>
                 <button type="button" onClick={() => setOpen(null)} aria-label="Zavřít" className="text-neutral-dark/40 hover:text-neutral-dark text-2xl leading-none px-2">
@@ -188,7 +188,7 @@ export default function SuggestionsPanel({ files, onApply }: { files: QuoteFile[
                     <button
                       type="button"
                       onClick={() => apply(open, openAnalysis)}
-                      className="mt-4 btn-primary py-2.5 px-5 uppercase tracking-widest text-xs"
+                      className="mt-4 btn-primary py-2.5 px-5 text-xs"
                     >
                       Použít v nabídce
                     </button>

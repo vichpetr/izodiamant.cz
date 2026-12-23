@@ -265,7 +265,7 @@ async function steps(db: BackfillDb, actor: string, out: BackfillCounts, checkpo
     out.realizovaneZakazky++;
   }
 
-  // 5) Přijaté e-maily (bez reklam a chyb). Bez nabídky skončí ve frontě „K zařazení“.
+  // 5) Přijaté e-maily (bez reklam a chyb). Bez nabídky skončí ve frontě „Čeká na přiřazení“.
   const inbox = await all<{
     id: number;
     message_id: string;

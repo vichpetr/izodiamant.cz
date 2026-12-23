@@ -229,3 +229,9 @@ export async function markLost(db: JobsDb, quoteId: number, reason: string, acto
   if (other) return;
   await transitionStage(db, q.job_id, LOST_STAGE, { actor, reason, at, onlyFrom: ACTIVE_STAGES, event: { quoteId } });
 }
+
+/** „Vyřízeno, odpověď není potřeba“: zakázka přestane čekat na nás, dokud klient znovu nenapíše. */
+export async function markHandled(db: JobsDb, jobId: number, actor: string | null, now = new Date()): Promise<void> {
+  await db.prepare('UPDATE jobs SET handled_at = ? WHERE id = ?').bind(now.toISOString(), jobId).run();
+  await logEvent(db, jobId, 'handled', {}, actor);
+}

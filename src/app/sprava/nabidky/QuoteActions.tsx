@@ -29,7 +29,7 @@ export default function QuoteActions({
           })}
         >
           <input type="hidden" name="id" value={id} />
-          <button type="submit" disabled={deleting} className="w-full text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
+          <button type="submit" disabled={deleting} className="w-full text-[13px] font-bold px-3 py-2 rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
             {deleting ? 'Mažu…' : 'Smazat'}
           </button>
         </form>

@@ -16,7 +16,7 @@ export interface JobsDb {
   };
 }
 
-export type MessageKind = 'poptavka' | 'odpoved' | 'dotaz' | 'nabidka' | 'koncept' | 'podekovani' | 'pripominka';
+export type MessageKind = 'poptavka' | 'odpoved' | 'dotaz' | 'nabidka' | 'koncept' | 'podekovani' | 'pripominka' | 'zprava';
 export type MatchRule = 'web' | 'nova_poptavka' | 'hlavicky' | 'odesilatel' | 'nabidka' | 'rucne';
 
 /** Nová poptávka téhož člověka se připojí k zakázce, která ještě „žije“. */
@@ -111,7 +111,13 @@ export async function openJobOf(db: JobsDb, customerId: number, opts: { withoutQ
  * Zakázka k nabídce: už přiřazená, jinak živá poptávka téhož zákazníka bez nabídky
  * (typicky lead z webu), jinak nová. Nabídce nastaví quotes.job_id.
  */
-export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: string | null): Promise<number> {
+export async function ensureQuoteJob(
+  db: JobsDb,
+  quoteId: number,
+  createdBy: string | null,
+  /** Rozhodnutí o e-mailu: konkrétní zakázka, nebo vždy nová (maybeJobId = možná patří k jiné). */
+  target?: { jobId: number | null; maybeJobId?: number | null },
+): Promise<number> {
   const quote = await db
     .prepare('SELECT job_id, customer_id, site_name, site_address, city, region, source FROM quotes WHERE id = ?')
     .bind(quoteId)
@@ -122,8 +128,9 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
     return quote.job_id;
   }
 
-  let jobId = quote.customer_id ? await openJobOf(db, quote.customer_id, { withoutQuote: true }) : null;
+  let jobId = target ? target.jobId : quote.customer_id ? await openJobOf(db, quote.customer_id, { withoutQuote: true }) : null;
   if (jobId) {
+    await transitionStage(db, jobId, 'poptavka', { actor: createdBy, onlyFrom: ['dotaz'] });
     await transitionStage(db, jobId, 'nabidka', { actor: createdBy, onlyFrom: ['poptavka'], event: { quoteId } });
   } else {
     jobId = await createJob(db, {
@@ -136,6 +143,7 @@ export async function ensureQuoteJob(db: JobsDb, quoteId: number, createdBy: str
       source: quote.source === 'email' ? 'email' : 'manual',
       createdBy,
     });
+    if (target?.maybeJobId) await db.prepare('UPDATE jobs SET maybe_job_id = ? WHERE id = ?').bind(target.maybeJobId, jobId).run();
   }
   await db.prepare('UPDATE quotes SET job_id = ? WHERE id = ? AND job_id IS NULL').bind(jobId, quoteId).run();
   await adoptJobMailAttachments(db, quoteId, jobId);
@@ -214,13 +222,15 @@ export async function markQuoteSent(db: JobsDb, quoteId: number, jobId: number, 
 /**
  * Zapíše zprávu do vlákna. Vlákno hledá podle In-Reply-To/References mezi už uloženými
  * zprávami, jinak vezme otevřené vlákno zakázky, jinak založí nové. Zpráva bez zakázky
- * (jobId null) a bez známého vlákna skončí ve vlákně bez zakázky = fronta „K zařazení“.
+ * (jobId null) a bez známého vlákna skončí ve vlákně bez zakázky = fronta „Čeká na přiřazení“.
  * Stejné Message-ID se uloží jen jednou.
  */
 export async function recordMessage(
   db: JobsDb,
   input: {
     jobId: number | null;
+    /** Jen u zprávy bez zakázky: zákazník, kterému patří. */
+    customerId?: number | null;
     direction: 'in' | 'out';
     kind: MessageKind;
     messageId?: string | null;
@@ -305,6 +315,7 @@ export async function recordMessage(
       input.createdBy,
     ],
   );
+  if (input.customerId && !jobId) await db.prepare('UPDATE messages SET customer_id = ? WHERE id = ?').bind(input.customerId, id).run();
   if ((input.status ?? 'ok') === 'ok') {
     await db
       .prepare('UPDATE threads SET last_message_at = ?, last_direction = ? WHERE id = ? AND (last_message_at IS NULL OR last_message_at <= ?)')

@@ -306,6 +306,7 @@ export async function deleteCustomer(id: number): Promise<void> {
   // s odeslaným poděkováním spadlo na cizím klíči. Záznam v logu zůstane (adresa, předmět).
   await db.batch([
     db.prepare(`UPDATE email_log SET customer_id = NULL WHERE customer_id = ?`).bind(id),
+    db.prepare(`UPDATE messages SET customer_id = NULL WHERE customer_id = ?`).bind(id),
     db.prepare(`DELETE FROM customers WHERE id = ?`).bind(id),
   ]);
 }

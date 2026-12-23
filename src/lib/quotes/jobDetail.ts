@@ -7,6 +7,8 @@ export interface JobDetail {
   customer_name: string | null;
   customer_email: string | null;
   customer_phone: string | null;
+  customer_project: string | null;
+  maybe_job_id: number | null;
   title: string | null;
   site_address: string | null;
   city: string | null;
@@ -35,7 +37,7 @@ export interface JobFile {
 
 export async function getJobDetail(db: FollowUpDb, jobId: number) {
   const job = await db.prepare(
-    `SELECT j.*, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone
+    `SELECT j.*, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone, c.project AS customer_project
        FROM jobs j LEFT JOIN customers c ON c.id = j.customer_id WHERE j.id = ?`,
   ).bind(jobId).first<JobDetail>();
   if (!job) return null;

@@ -48,7 +48,7 @@ export default function BackfillRunner({ pending }: { pending: number }) {
         type="button"
         onClick={run}
         disabled={state === 'running' || pending === 0}
-        className="bg-neutral-dark text-white text-xs font-black uppercase tracking-widest px-5 py-3 rounded-xl disabled:opacity-40"
+        className="bg-neutral-dark text-white text-sm font-bold px-5 py-3 rounded-xl disabled:opacity-40"
       >
         {state === 'running' ? 'Přenáším…' : pending === 0 ? 'Vše je přeneseno' : 'Přenést historii'}
       </button>

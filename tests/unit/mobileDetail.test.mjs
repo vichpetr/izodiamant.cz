@@ -71,7 +71,7 @@ async function renderPage(hasContact = true) {
   const page = load('src/app/sprava/zakazky/[id]/page.tsx', {
     'react/jsx-runtime': jsxRuntime,
     'next/link': { default: ({ href, className, children }) => react.createElement('a', { href, className }, children) },
-    'next/navigation': { notFound() { throw new Error('not found'); } },
+    'next/navigation': { notFound() { throw new Error('not found'); }, redirect() {} },
     '@/lib/db': { getDB: () => ({}) },
     '@/lib/mailer': { isMailerAvailable: () => true },
     '@/lib/quotes/conversation': {
@@ -86,9 +86,20 @@ async function renderPage(hasContact = true) {
       };
     } },
     '@/lib/quotes/mobileDetail': { conversationPreview, messageCountLabel },
-    '@/lib/quotes/pipeline': { stageLabel: () => 'Nová poptávka' },
+    '@/lib/quotes/pipeline': { REALIZED_STAGES: ['hotovo', 'hodnoceni', 'uzavreno'] },
     '@/lib/quotes/reviews': { REALIZATION_STEP: 'Realizace', REVIEW_STATUS_LABELS: { nevyzadano: 'Nevyžádáno' } },
-    '@/lib/quotes/timeline': { waitingForUs: () => false },
+    '@/lib/quotes/timeline': { getJobSummary: async () => ({ id: 7, waiting: 0 }), listJobs: async () => [] },
+    '@/lib/quotes/jobList': { jobLabel: () => 'Sanace domu', jobPlace: () => '', jobNote: () => '', fmtDay: () => '' },
+    '@/lib/quotes/undo': { listUndo: async () => [], mergedJobTarget: async () => null },
+    '../Breadcrumb': { default: () => null },
+    '../JobActions': { default: () => react.createElement('div', null, 'Akce zakázky') },
+    '../Pills': { default: () => null },
+    '../../zakaznici/customerForm': { loadCustomerForm: async () => null },
+    '../../zakaznici/CustomerActions': { EditCustomerButton: () => null },
+    '../JobPager': { default: () => null },
+    '../JobPanels': { EditJobButton: () => null, EditRealizedButton: () => null, MaybeBanner: () => null },
+    '../MessageTarget': { UndoList: () => null },
+    '../Timeline': { default: ({ items }) => react.createElement('div', null, items.map((item) => item.text).join(' ')) },
     '@/lib/thankYouEmail': { reviewUrls: {} },
     '@/lib/quotesWorker': { isQuotesWorkerAvailable: () => true },
     '../../SpravaNav': { default: () => null },
@@ -106,8 +117,9 @@ async function renderPage(hasContact = true) {
 }
 
 test('detail vykreslí mobilní sekce a značku pro navigaci bez dalších dotazů', async () => {
-  const { html, reads, actionCards, actions } = await renderPage();
-  assert.match(html, /data-hide-bottom-nav="true"/);
+  const { html: page, reads, actionCards, actions } = await renderPage();
+  assert.match(page, /data-hide-bottom-nav="true"/);
+  const html = page.slice(page.indexOf('px-4 pt-4 sm:hidden'));
   assert.equal((html.match(/<details/g) ?? []).length, 5);
   assert.doesNotMatch(html, /<details[^>]*\sopen(?:[\s=>])/);
   assert.match(html, /3 zprávy · poslední 2026-12-03/);

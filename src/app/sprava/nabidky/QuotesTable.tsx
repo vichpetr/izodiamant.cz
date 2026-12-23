@@ -59,7 +59,7 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
             setStatus('all');
             setPage(1);
           }}
-          className={`shrink-0 text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg ${status === 'all' ? 'bg-neutral-dark text-white' : 'bg-neutral-light text-neutral-dark/60'}`}
+          className={`shrink-0 text-[13px] font-bold px-3 py-1.5 rounded-lg ${status === 'all' ? 'bg-neutral-dark text-white' : 'bg-neutral-light text-neutral-dark/60'}`}
         >
           Vše ({quotes.length})
         </button>
@@ -71,7 +71,7 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
               setPage(1);
             }}
             aria-label="Filtrovat podle stavu"
-            className="appearance-none bg-transparent text-[11px] font-black uppercase tracking-widest pl-3 pr-8 py-1.5 rounded-lg focus-visible:outline-primary"
+            className="appearance-none bg-transparent text-[13px] font-bold pl-3 pr-8 py-1.5 rounded-lg focus-visible:outline-primary"
           >
             <option value="all" className="text-neutral-dark">Stav…</option>
             {(Object.keys(QUOTE_STATUSES) as QuoteStatus[]).map((s) =>
@@ -107,7 +107,7 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-[10px] font-black uppercase tracking-widest text-neutral-dark/40">
+              <tr className="text-left text-[13px] font-bold text-neutral-dark/70">
                 <th className="px-4 py-3">Nabídka</th>
                 <th className="px-4 py-3">Klient</th>
                 <th className="px-4 py-3">Místo</th>
@@ -149,7 +149,7 @@ export default function QuotesTable({ quotes }: { quotes: QuoteListRow[] }) {
                   <td className="px-4 py-3"><StatusBadge status={q.status} /></td>
                   <td className="px-4 py-3">
                     {q.pdf_key ? (
-                      <a href={fileUrl(q.pdf_key)} target="_blank" rel="noopener" className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline">
+                      <a href={fileUrl(q.pdf_key)} target="_blank" rel="noopener" className="text-[13px] font-bold text-primary-ink hover:underline">
                         Otevřít
                       </a>
                     ) : (

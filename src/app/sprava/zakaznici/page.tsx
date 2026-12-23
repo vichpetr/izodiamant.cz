@@ -8,6 +8,7 @@ import { addCustomerAction, deleteCustomerAction, markCustomersDistinctAction, m
 import DuplicatesPanel from '../DuplicatesPanel';
 import SpravaNav from '../SpravaNav';
 import AddCustomerModal from '../AddCustomerModal';
+import { titleCls } from '../nabidky/ui';
 import CustomerTable, { type CustomerRow } from '../CustomerTable';
 
 export const metadata: Metadata = {
@@ -32,7 +33,7 @@ export default async function SpravaPage() {
     <main className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakaznici" email={session.user.email} />
 
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-5 py-6 space-y-5">
         {!dbReady && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-900">
             <strong>Databáze není připojená.</strong> Chybí binding <code>DB</code> (Cloudflare D1).
@@ -41,16 +42,16 @@ export default async function SpravaPage() {
         )}
 
         <div className="flex items-center justify-between gap-4">
-          <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">Zákazníci</h1>
+          <h1 className={titleCls}>Zákazníci</h1>
           <AddCustomerModal action={addCustomerAction} />
         </div>
-
-        <DuplicatesPanel groups={duplicates} mergeAction={mergeCustomersAction} distinctAction={markCustomersDistinctAction} />
 
         <CustomerTable
           customers={customers}
           deleteCustomerAction={deleteCustomerAction}
         />
+
+        <DuplicatesPanel groups={duplicates} mergeAction={mergeCustomersAction} distinctAction={markCustomersDistinctAction} />
       </div>
     </main>
   );

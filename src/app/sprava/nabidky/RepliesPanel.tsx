@@ -36,7 +36,7 @@ export default function RepliesPanel({
       </Reply>
       {older.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-[11px] font-black uppercase tracking-widest text-neutral-dark/50 hover:text-neutral-dark">
+          <summary className="cursor-pointer text-[13px] font-bold text-neutral-dark/70 hover:text-neutral-dark">
             Starší odpovědi ({older.length})
           </summary>
           <div className="mt-3 space-y-4">
@@ -59,11 +59,11 @@ function Reply({ reply, children }: { reply: ReplyRow; children?: React.ReactNod
     <article className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {reply.ai_label && (
-          <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full bg-primary/15 text-primary-ink" title="Štítek od AI – jen návrh">
+          <span className="text-[13px] font-bold px-2.5 py-1 rounded-full bg-primary/15 text-primary-ink" title="Štítek od AI – jen návrh">
             {REPLY_LABEL_TEXT[parseReplyLabel(reply.ai_label)]}
           </span>
         )}
-        <span className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40">{fmtDateTime(reply.created_at)}</span>
+        <span className="text-[13px] font-bold text-neutral-dark/70">{fmtDateTime(reply.created_at)}</span>
         <span className="text-neutral-dark/60">{from}</span>
       </div>
       <p className="text-neutral-dark/60">{reply.subject || 'Bez předmětu'}</p>
@@ -107,7 +107,7 @@ function SuggestedAction({
   const action = replyAction(label, stage);
   if (!action) return null;
 
-  const hint = <span className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40 shrink-0">Navržená akce</span>;
+  const hint = <span className="text-[13px] font-bold text-neutral-dark/70 shrink-0">Navržená akce</span>;
 
   if (action === 'pruvodce') {
     return (

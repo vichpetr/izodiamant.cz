@@ -1,4 +1,5 @@
 import type { FollowUpDb } from './followup';
+import type { JobSummary } from './jobList';
 import { ACTIVE_STAGES, REALIZED_STAGES, lostReasonLabel, stageLabel } from './pipeline';
 import { REPLY_LABEL_TEXT, parseReplyLabel } from './replies';
 import { REVIEW_STATUS_LABELS, type ReviewStatus } from './reviews';
@@ -19,10 +20,13 @@ export interface TimelineMessage {
   status: string;
   error: string | null;
   created_at: string;
+  created_by?: string | null;
+  job_id?: number | null;
 }
 
 export interface TimelineEvent {
   id: number;
+  job_id?: number | null;
   type: string;
   payload: string | null;
   actor: string | null;
@@ -36,15 +40,17 @@ export interface TimelineItem {
   label: string;
   text: string;
   message?: TimelineMessage;
+  jobId?: number | null;
   actor?: string | null;
 }
 
-const MESSAGE_LABELS: Record<string, string> = {
+export const MESSAGE_LABELS: Record<string, string> = {
   poptavka: 'Poptávka', odpoved: 'Odpověď', dotaz: 'Dotaz', nabidka: 'Nabídka',
   koncept: 'Koncept', podekovani: 'Poděkování', pripominka: 'Připomínka',
+  zprava: 'E-mail', interni: 'Poznámka', hovor: 'Hovor',
 };
 
-function eventText(event: TimelineEvent): string {
+export function eventText(event: TimelineEvent): string {
   let payload: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(event.payload ?? '{}');
@@ -67,6 +73,16 @@ function eventText(event: TimelineEvent): string {
       return `Verze nabídky${typeof payload.version === 'number' ? ` ${payload.version}` : ''}`;
     case 'merge':
       return 'Sloučení kontaktů';
+    case 'merge_jobs':
+      return `Sloučeno se zakázkou „${value('dupTitle') ?? `č. ${payload.dupId}`}“`;
+    case 'message_move':
+      return value('text') ?? 'Přesun zprávy';
+    case 'undo':
+      return `Vráceno: ${value('label') ?? 'úprava'}`;
+    case 'edit':
+      return 'Upravený název nebo místo zakázky';
+    case 'handled':
+      return 'Vyřízeno, odpověď není potřeba';
     case 'note':
       return value('text') ?? value('note') ?? event.payload ?? 'Poznámka';
     default:
@@ -82,8 +98,10 @@ export function buildTimeline(messages: readonly TimelineMessage[], events: read
     label: `${MESSAGE_LABELS[message.kind] ?? message.kind}${message.ai_label ? ` · ${REPLY_LABEL_TEXT[parseReplyLabel(message.ai_label)]}` : ''}`,
     text: message.body_text ?? '',
     message,
+    jobId: message.job_id ?? null,
+    ...(message.direction === 'internal' ? { actor: message.created_by } : {}),
   }));
-  items.push(...events.map((event): TimelineItem => ({ key: `event-${event.id}`, at: event.created_at, type: 'event', label: 'Systémová událost', text: eventText(event), actor: event.actor })));
+  items.push(...events.map((event): TimelineItem => ({ key: `event-${event.id}`, at: event.created_at, type: 'event', label: 'Systémová událost', text: eventText(event), jobId: event.job_id ?? null, actor: event.actor })));
   return items.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key, 'en', { numeric: true }));
 }
 
@@ -99,80 +117,49 @@ export function waitingForUs(last: Pick<TimelineMessage, 'direction' | 'status' 
   return last?.direction === 'in' && last.status === 'ok' && last.kind !== 'koncept';
 }
 
-export interface JobSummary {
-  id: number;
-  customer_id: number | null;
-  customer_name: string | null;
-  title: string | null;
-  site_address: string | null;
-  stage: string;
-  next_step: string | null;
-  next_step_at: string | null;
-  updated_at: string;
-  last_message_at: string | null;
-  last_direction: 'in' | 'out' | null;
-  waiting: number;
-}
+export const JOB_LIST_LIMIT = 2000;
 
-export const JOB_LIST_LIMIT = 200;
+const sqlList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(', ');
 
-export const JOB_FILTERS = {
-  aktivni: 'Aktivní',
-  ceka: 'Čeká na nás',
-  odeslane: 'Odeslané nabídky',
-  realizovane: 'Realizované',
-  ztracene: 'Ztracené',
-  vse: 'Vše',
-} as const;
-export type JobFilter = keyof typeof JOB_FILTERS;
+// Čeká na nás: živá zakázka (nebo dotaz), kde poslední zpráva je od klienta, případně nová
+// poptávka úplně bez zprávy. U uzavřené jen reklamace, nebo dotaz či souhlas,
+// který přišel až po uzavření. „Vyřízeno“ (handled_at) čekání
+// ukončí, dokud nepřijde další zpráva.
+const WAITING_SQL = `CASE
+    WHEN m.id IS NULL THEN j.stage = 'poptavka' AND j.handled_at IS NULL
+    WHEN m.direction <> 'in' THEN 0
+    WHEN j.handled_at IS NOT NULL AND julianday(m.created_at) <= julianday(j.handled_at) THEN 0
+    WHEN j.stage IN (${sqlList([...ACTIVE_STAGES, 'dotaz'])}) THEN 1
+    WHEN j.stage IN (${sqlList(REALIZED_STAGES)}) AND coalesce(m.ai_label, '') = 'reklamace' THEN 1
+    ELSE coalesce(m.ai_label IN ('dotaz', 'souhlas', 'reklamace') AND julianday(m.created_at) >
+      (SELECT max(julianday(e.created_at)) FROM job_events e WHERE e.job_id = j.id AND e.type = 'stage'), 0) END`;
 
-export function jobFilter(value?: string): JobFilter {
-  return value && Object.prototype.hasOwnProperty.call(JOB_FILTERS, value) ? value as JobFilter : 'aktivni';
-}
+const JOB_SUMMARY_SQL = `SELECT j.id, j.customer_id, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone, c.salutation AS customer_salutation,
+       j.title, j.site_address, j.city, j.stage, j.next_step, j.next_step_at, j.realized_at, j.lost_reason, j.maybe_job_id, j.created_at, j.updated_at,
+       m.created_at AS last_message_at, m.direction AS last_direction, ${WAITING_SQL} AS waiting,
+       q.id AS quote_id, q.number AS quote_number, q.status AS quote_status,
+       (SELECT group_concat(coalesce(number, '') || ' ' || coalesce(client_name, '') || ' ' || coalesce(client_email, '') || ' ' || coalesce(site_name, '') || ' ' || coalesce(site_address, '') || ' ' || coalesce(city, ''), ' ')
+          FROM quotes WHERE job_id = j.id) AS quote_text,
+       CASE WHEN j.customer_id IS NULL THEN 1 ELSE (SELECT count(*) FROM jobs o WHERE o.customer_id = j.customer_id) END AS customer_jobs
+  FROM jobs j LEFT JOIN customers c ON c.id = j.customer_id
+  LEFT JOIN messages m ON m.id = (
+    SELECT id FROM messages WHERE job_id = j.id AND status = 'ok' AND direction IN ('in', 'out') AND kind <> 'koncept'
+    ORDER BY julianday(created_at) DESC, id DESC LIMIT 1)
+  LEFT JOIN quotes q ON q.id = (
+    SELECT id FROM quotes WHERE job_id = j.id ORDER BY status = 'odmitnuto', created_at DESC, id DESC LIMIT 1)`;
 
-const JOB_SUMMARY_SQL = `WITH job_summary AS (
-     SELECT j.id, j.customer_id, c.name AS customer_name, j.title, j.site_address, j.stage,
-            j.next_step, j.next_step_at, j.updated_at, m.created_at AS last_message_at,
-            m.direction AS last_direction, CASE WHEN m.direction = 'in' THEN 1 ELSE 0 END AS waiting
-       FROM jobs j LEFT JOIN customers c ON c.id = j.customer_id
-       LEFT JOIN messages m ON m.id = (
-         SELECT id FROM messages WHERE job_id = j.id AND status = 'ok'
-           AND direction IN ('in', 'out') AND kind <> 'koncept'
-         ORDER BY julianday(created_at) DESC, id DESC LIMIT 1
-       )
-      WHERE ? = '' OR instr(lower(coalesce(c.name, '')), lower(?)) > 0
-         OR instr(lower(coalesce(j.title, '')), lower(?)) > 0
-         OR instr(lower(coalesce(j.site_address, '')), lower(?)) > 0
-    )`;
-
-export async function listJobs(db: FollowUpDb, options: { filter?: JobFilter; q?: string } = {}): Promise<JobSummary[]> {
-  const filter = jobFilter(options.filter);
-  const q = options.q?.trim() ?? '';
-  const stages = filter === 'aktivni' ? ACTIVE_STAGES : filter === 'odeslane' ? ['odeslano', 'jednani']
-    : filter === 'realizovane' ? REALIZED_STAGES : filter === 'ztracene' ? ['odmitnuto'] : null;
-  const { results } = await db.prepare(`${JOB_SUMMARY_SQL}
-     SELECT * FROM job_summary
-      WHERE (? IS NULL OR stage IN (SELECT value FROM json_each(?)))
-        AND (? = 0 OR waiting = 1)
-      ORDER BY waiting DESC, julianday(coalesce(last_message_at, updated_at)) DESC, id DESC LIMIT ?`)
-    .bind(q, q, q, q, stages ? JSON.stringify(stages) : null, stages ? JSON.stringify(stages) : null, filter === 'ceka' ? 1 : 0, JOB_LIST_LIMIT)
+/** Celý seznam zakázek; filtr a hledání dělá jobList.ts v prohlížeči. */
+export async function listJobs(db: FollowUpDb, where: { jobId?: number; customerId?: number } = {}): Promise<JobSummary[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM (${JOB_SUMMARY_SQL} WHERE (? IS NULL OR j.id = ?) AND (? IS NULL OR j.customer_id = ?))
+        ORDER BY waiting DESC, julianday(coalesce(last_message_at, updated_at)) DESC, id DESC LIMIT ?`,
+    )
+    .bind(where.jobId ?? null, where.jobId ?? null, where.customerId ?? null, where.customerId ?? null, JOB_LIST_LIMIT)
     .all<JobSummary>();
   return results;
 }
 
-export async function countJobs(db: FollowUpDb, search = ''): Promise<Record<JobFilter, number>> {
-  const q = search.trim();
-  const { results } = await db.prepare(`${JOB_SUMMARY_SQL}
-     SELECT stage, waiting, count(*) AS total FROM job_summary GROUP BY stage, waiting`)
-    .bind(q, q, q, q).all<{ stage: string; waiting: number; total: number }>();
-  const counts: Record<JobFilter, number> = { aktivni: 0, ceka: 0, odeslane: 0, realizovane: 0, ztracene: 0, vse: 0 };
-  for (const row of results) {
-    counts.vse += row.total;
-    if (ACTIVE_STAGES.some((stage) => stage === row.stage)) counts.aktivni += row.total;
-    if (row.waiting === 1) counts.ceka += row.total;
-    if (row.stage === 'odeslano' || row.stage === 'jednani') counts.odeslane += row.total;
-    if (REALIZED_STAGES.some((stage) => stage === row.stage)) counts.realizovane += row.total;
-    if (row.stage === 'odmitnuto') counts.ztracene += row.total;
-  }
-  return counts;
+export async function getJobSummary(db: FollowUpDb, jobId: number): Promise<JobSummary | null> {
+  return (await listJobs(db, { jobId }))[0] ?? null;
 }

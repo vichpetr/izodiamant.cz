@@ -30,8 +30,8 @@ export default async function PrehledPage({ searchParams }: { searchParams: Prom
   return (
     <main className="min-h-screen bg-neutral-light text-neutral-dark">
       <SpravaNav active="/sprava/statistiky" email={session.user.email} />
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
-        <h1 className="text-2xl font-black uppercase italic tracking-tight">Statistiky poptávek</h1>
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-10 space-y-6">
+        <h1 className="text-[26px] font-black uppercase italic leading-tight">Statistiky poptávek</h1>
         {!data ? (
           <p className="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-amber-900">Databáze není připojená. Statistiky zatím nejsou dostupné.</p>
         ) : (

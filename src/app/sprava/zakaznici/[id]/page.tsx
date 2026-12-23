@@ -3,14 +3,21 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getDB } from '@/lib/db';
 import { customerJobs, internalEmails, listCustomerOverview, segmentOf, SEGMENT_LABELS, type CustomerQuote } from '@/lib/quotes/customers';
-import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
-import { lostReasonLabel, stageLabel } from '@/lib/quotes/pipeline';
-import { REVIEW_STATUS_LABELS, type ReviewStatus } from '@/lib/quotes/reviews';
+import { stageLabel } from '@/lib/quotes/pipeline';
+import { customerTimeline } from '@/lib/quotes/communication';
+import { jobLabel, jobNote, jobPlace } from '@/lib/quotes/jobList';
+import { listJobs } from '@/lib/quotes/timeline';
+import { listUndo } from '@/lib/quotes/undo';
+import JobActions from '../../zakazky/JobActions';
+import Pills from '../../zakazky/Pills';
+import { UndoList } from '../../zakazky/MessageTarget';
+import Timeline from '../../zakazky/Timeline';
+import { AttachButton, CustomerActions, EditCustomerButton } from '../CustomerActions';
 import ActionForm from '../../ActionForm';
 import SpravaNav from '../../SpravaNav';
-import { cardCls, ghostBtn, headingCls, inputCls, labelCls } from '../../nabidky/ui';
+import { cardCls, ghostBtn, headingCls, linkCls, mutedCls, titleCls } from '../../nabidky/ui';
 import { requireAdmin } from '../../zakazky/auth';
-import { setOptOutAction, updateCustomerAction } from '../actions';
+import { setOptOutAction } from '../actions';
 
 export const metadata: Metadata = { title: 'Detail zákazníka', robots: { index: false, follow: false } };
 
@@ -23,29 +30,10 @@ function fmt(iso?: string | null): string {
 const SOURCE_LABELS: Record<string, string> = {
   manual: 'Ručně', kontakt: 'Formulář na webu', kalkulacka: 'Kalkulačka', email: 'E-mail', zednictvi: 'Zednické práce',
 };
-const MAIL_KIND_LABELS: Record<string, string> = {
-  nabidka: 'Nabídka', pripominka: 'Připomínka', podekovani: 'Poděkování', odpoved: 'Odpověď', poptavka: 'Poptávka', potvrzeni: 'Potvrzení', rozesilka: 'Rozesílka',
-};
 const CAMPAIGN_STATUS: Record<string, string> = { ceka: 'Čeká', odesila: 'Odesílá se', odeslano: 'Odesláno', chyba: 'Chyba', odhlasen: 'Odhlášen' };
 
-function Info({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-[10px] font-black uppercase tracking-widest text-neutral-dark/40">{label}</dt>
-      <dd className="text-sm text-neutral-dark/80 whitespace-pre-wrap break-words">{children}</dd>
-    </div>
-  );
-}
-
-function QuoteLine({ q }: { q: CustomerQuote }) {
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <Link prefetch={false} href={`/sprava/nabidky?id=${q.id}`} className="font-bold text-primary-ink hover:underline">{q.number ?? `Nabídka #${q.id}`}</Link>
-      <span className="text-neutral-dark/70">{QUOTE_STATUSES[q.status as QuoteStatus] ?? q.status}</span>
-      {(q.site_name || q.city) && <span className="text-neutral-dark/50">{[q.site_name, q.city].filter(Boolean).join(', ')}</span>}
-      <span className="text-xs text-neutral-dark/40">změna {fmt(q.updated_at)}</span>
-    </li>
-  );
+function QuoteLink({ q }: { q: CustomerQuote }) {
+  return <Link prefetch={false} href={`/sprava/nabidky?id=${q.id}`} className={linkCls}>{q.number ?? `č. ${q.id}`}</Link>;
 }
 
 export default async function ZakaznikPage({ params }: { params: Promise<{ id: string }> }) {
@@ -65,8 +53,13 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
     notFound();
   }
   const c = overview;
-  const segment = segmentOf(c, new Date(), internalEmails(process.env.ADMIN_EMAILS));
-  const { jobs, quotes, mails } = await customerJobs(db, customerId);
+  const now = new Date();
+  const segment = segmentOf(c, now, internalEmails(process.env.ADMIN_EMAILS));
+  const [{ jobs, quotes }, summaries, timeline, undos] = await Promise.all([
+    customerJobs(db, customerId), listJobs(db, { customerId }), customerTimeline(db, customerId), listUndo(db, { customerId }),
+  ]);
+  const talks = timeline.filter((item) => item.type !== 'event').length;
+  const jobOptions = summaries.map((j) => ({ id: j.id, label: jobLabel(j), stage: stageLabel(j.stage) }));
   const { results: campaigns } = await db
     .prepare(
       `SELECT mc.name, r.status, r.sent_at, r.error FROM mail_campaign_recipients r JOIN mail_campaigns mc ON mc.id = r.campaign_id
@@ -75,126 +68,88 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
     .bind(customerId)
     .all<{ name: string; status: string; sent_at: string | null; error: string | null }>()
     .catch(() => ({ results: [] as { name: string; status: string; sent_at: string | null; error: string | null }[] }));
+  const failedCampaigns = campaigns.filter((r) => r.status !== 'odeslano');
   const looseQuotes = quotes.filter((q) => !q.job_id || !jobs.some((j) => j.id === q.job_id));
 
   return (
     <main className="min-h-screen bg-neutral-light">
       <SpravaNav active="/sprava/zakaznici" email={email} />
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6">
-        <Link href="/sprava/zakaznici" className="text-sm text-primary-ink hover:underline">← Zákazníci</Link>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-black uppercase italic">{c.name}</h1>
-            <p className="mt-1 text-sm text-neutral-dark/60">
-              Zakázky {c.jobs_total} poptané / {c.jobs_won} vyhrané · poslední komunikace {fmt(c.last_activity_at)}
-              {segment && <> · {SEGMENT_LABELS[segment]}</>}
-              {c.review_requested_at && <> · žádost o hodnocení {fmt(c.review_requested_at)}</>}
-            </p>
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-5 py-6 space-y-5">
+        <Link href="/sprava/zakaznici" className={`${linkCls} inline-flex min-h-10 items-center text-sm`}>← Zákazníci</Link>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className={titleCls}>{c.name}</h1>
+            <p className={`${mutedCls} mt-1.5`}>Zakázky {c.jobs_total} poptané / {c.jobs_won} vyhrané</p>
           </div>
-          {c.email && (
-            <ActionForm action={setOptOutAction} className="flex items-center gap-3">
-              <input type="hidden" name="email" value={c.email} />
-              <input type="hidden" name="on" value={c.opted_out ? '0' : '1'} />
-              {c.opted_out && <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-black uppercase tracking-wider text-red-700">Odhlášen z rozesílek</span>}
-              <button type="submit" className={ghostBtn}>{c.opted_out ? 'Zrušit odhlášení' : 'Odhlásit z rozesílek'}</button>
-            </ActionForm>
-          )}
+          <CustomerActions customer={{ id: c.id, name: c.name, email: c.email }} />
+        </header>
+
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-5">
+            <section className={cardCls} aria-labelledby="zakazky">
+              <h2 id="zakazky" className={`${headingCls} mb-3`}>Zakázky ({summaries.length})</h2>
+              {summaries.length === 0 && <p className={mutedCls}>Zákazník zatím nemá žádnou zakázku.</p>}
+              <ul>
+                {summaries.map((job) => {
+                  const own = quotes.filter((q) => q.job_id === job.id);
+                  return (
+                    <li key={job.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-dark/10 px-1 py-[13px]">
+                      <div className="min-w-0 flex-1 basis-60 space-y-1 [overflow-wrap:anywhere]">
+                        <Link prefetch={false} href={`/sprava/zakazky/${job.id}`} className={linkCls}>{jobLabel(job)}</Link>
+                        <p className={mutedCls}>{[jobPlace(job), jobNote(job, now)].filter(Boolean).join(' · ')}</p>
+                        <Pills job={job} />
+                        <p className={mutedCls}>{own.length ? <>{own.length > 1 ? 'Nabídky' : 'Nabídka'} {own.map((q, n) => <span key={q.id}>{n > 0 && ', '}<QuoteLink q={q} /></span>)}</> : 'Nabídka zatím není'}</p>
+                      </div>
+                      <JobActions job={job} />
+                    </li>
+                  );
+                })}
+              </ul>
+              {looseQuotes.length > 0 && <p className={`${mutedCls} border-t border-neutral-dark/10 pt-3`}>Nabídky bez zakázky: {looseQuotes.map((q, n) => <span key={q.id}>{n > 0 && ', '}<QuoteLink q={q} /></span>)}</p>}
+            </section>
+
+            <section className={`${cardCls} space-y-3.5`} aria-labelledby="komunikace">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="komunikace" className={headingCls}>Komunikace ({talks})</h2>
+                <AttachButton customerId={c.id} customerName={c.name} jobs={jobOptions} />
+              </div>
+              <UndoList items={undos} />
+              <Timeline items={timeline} customerId={c.id} jobs={Object.fromEntries(summaries.map((j) => [j.id, jobLabel(j)]))} />
+              {failedCampaigns.length > 0 && (
+                <ul className={`${mutedCls} space-y-2`}>
+                  {failedCampaigns.map((r, i) => <li key={i}>{fmt(r.sent_at)} · Rozesílka {r.name}: {CAMPAIGN_STATUS[r.status] ?? r.status}{r.error ? ` – ${r.error}` : ''}</li>)}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <aside className="min-w-0 space-y-3.5">
+            <section className={`${cardCls} space-y-3.5 text-[15px] [overflow-wrap:anywhere]`} aria-labelledby="udaje">
+              <h2 id="udaje" className={headingCls}>Údaje</h2>
+              <div>
+                <p>{c.email ?? <span className="rounded-full bg-amber-100 px-[11px] py-[3px] text-[13px] font-bold text-amber-900">Chybí e-mail</span>}</p>
+                <p>{c.phone ? <a href={`tel:${c.phone}`} className="hover:underline">{c.phone}</a> : 'Bez telefonu'}</p>
+              </div>
+              {!c.email && <p className={mutedCls}>Bez e-mailu nejde poslat nabídka ani poděkování.</p>}
+              {c.salutation && <div><p className={mutedCls}>Oslovení v e-mailu</p><p>{c.salutation}</p></div>}
+              {c.job_size && <div><p className={mutedCls}>Velikost / hodnota</p><p>{c.job_size}</p></div>}
+              <div><p className={mutedCls}>Poznámka</p><p className="whitespace-pre-wrap">{c.project || 'Zatím žádná'}</p></div>
+              <p className={mutedCls}>{SOURCE_LABELS[c.source] ?? c.source}, zadáno {fmt(c.created_at)}{c.created_by && c.created_by !== 'system' ? ` (${c.created_by})` : ''}</p>
+              <EditCustomerButton customer={{ id: c.id, name: c.name, email: c.email, phone: c.phone, salutation: c.salutation, project: c.project, job_size: c.job_size }} />
+            </section>
+            {c.email && (
+              <section className={`${cardCls} space-y-3.5`}>
+                <h2 className={headingCls}>Rozesílky</h2>
+                <p className={mutedCls}>{c.opted_out ? 'Zákazník je z rozesílek odhlášený.' : 'Zákazník dostává rozesílky.'}{segment && ` Skupina: ${SEGMENT_LABELS[segment]}.`}</p>
+                <ActionForm action={setOptOutAction}>
+                  <input type="hidden" name="email" value={c.email} />
+                  <input type="hidden" name="on" value={c.opted_out ? '0' : '1'} />
+                  <button type="submit" className={`${ghostBtn} w-full`}>{c.opted_out ? 'Zrušit odhlášení' : 'Odhlásit z rozesílek'}</button>
+                </ActionForm>
+              </section>
+            )}
+          </aside>
         </div>
-
-        <section className={cardCls} aria-labelledby="udaje">
-          <h2 id="udaje" className={`${headingCls} mb-4`}>Údaje</h2>
-          <ActionForm action={updateCustomerAction} className="grid gap-4 sm:grid-cols-2">
-            <input type="hidden" name="id" value={c.id} />
-            <label className="flex flex-col gap-1"><span className={labelCls}>Jméno *</span>
-              <input name="name" required maxLength={120} defaultValue={c.name} className={inputCls} /></label>
-            <label className="flex flex-col gap-1"><span className={labelCls}>Oslovení v e-mailu</span>
-              <input name="salutation" maxLength={80} defaultValue={c.salutation ?? ''} placeholder="Dobrý den, pane Nováku," className={inputCls} /></label>
-            <label className="flex flex-col gap-1"><span className={labelCls}>E-mail</span>
-              <input name="email" type="email" maxLength={254} defaultValue={c.email ?? ''} className={inputCls} /></label>
-            <label className="flex flex-col gap-1"><span className={labelCls}>Telefon</span>
-              <input name="phone" type="tel" maxLength={40} defaultValue={c.phone ?? ''} className={inputCls} /></label>
-            <label className="flex flex-col gap-1"><span className={labelCls}>Velikost / hodnota</span>
-              <input name="job_size" maxLength={120} defaultValue={c.job_size ?? ''} className={inputCls} /></label>
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <Info label="Zdroj">{SOURCE_LABELS[c.source] ?? c.source}</Info>
-              <Info label="Zadáno">{fmt(c.created_at)}{c.created_by && c.created_by !== 'system' ? ` · ${c.created_by}` : ''}</Info>
-            </div>
-            <label className="flex flex-col gap-1 sm:col-span-2"><span className={labelCls}>Poznámka / popis poptávky</span>
-              <textarea name="project" rows={4} maxLength={4000} defaultValue={c.project ?? ''} className={inputCls} /></label>
-            <div className="sm:col-span-2">
-              <button type="submit" className="rounded-xl bg-neutral-dark px-5 py-2.5 text-[11px] font-black uppercase tracking-widest text-primary hover:opacity-90">Uložit údaje</button>
-            </div>
-          </ActionForm>
-        </section>
-
-        <section className={cardCls} aria-labelledby="zakazky">
-          <h2 id="zakazky" className={`${headingCls} mb-4`}>Zakázky ({jobs.length})</h2>
-          {jobs.length === 0 ? <p className="text-sm text-neutral-dark/50">Kontakt zatím nemá žádnou zakázku.</p> : (
-            <ul className="space-y-4">
-              {jobs.map((j) => {
-                const jobQuotes = quotes.filter((q) => q.job_id === j.id);
-                const lost = lostReasonLabel(j.lost_reason);
-                return (
-                  <li key={j.id} className="rounded-2xl border border-neutral-dark/10 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <Link prefetch={false} href={`/sprava/zakazky/${j.id}`} className="font-bold text-neutral-dark hover:text-primary-ink hover:underline">
-                          {j.title || 'Zakázka'} <span className="text-neutral-dark/40">#{j.id}</span>
-                        </Link>
-                        {(j.site_address || j.city) && <p className="text-sm text-neutral-dark/60">{[j.site_address, j.city].filter(Boolean).join(', ')}</p>}
-                      </div>
-                      <span className="rounded-full bg-neutral-light px-3 py-1 text-[10px] font-black uppercase tracking-wider text-neutral-dark/70">{stageLabel(j.stage)}</span>
-                    </div>
-                    <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <Info label="Založeno">{fmt(j.created_at)} · {SOURCE_LABELS[j.source] ?? j.source}</Info>
-                      <Info label="Komunikace">{j.messages ? `${j.messages}× · naposledy ${fmt(j.last_message_at)}` : '—'}</Info>
-                      <Info label="Realizace">{fmt(j.realized_at)}</Info>
-                      <Info label="Hodnota">{j.value_czk ? `${j.value_czk.toLocaleString('cs-CZ')} Kč` : '—'}</Info>
-                      {j.next_step && <Info label="Další krok">{j.next_step}{j.next_step_at ? ` · ${fmt(j.next_step_at)}` : ''}</Info>}
-                      {j.review_status && <Info label="Hodnocení">{REVIEW_STATUS_LABELS[j.review_status as ReviewStatus] ?? j.review_status}</Info>}
-                      {lost && <Info label="Důvod ztráty">{lost}</Info>}
-                    </dl>
-                    {jobQuotes.length > 0 && (
-                      <div className="mt-3 border-t border-neutral-light pt-3">
-                        <p className={labelCls}>Nabídky</p>
-                        <ul className="mt-1 space-y-1">{jobQuotes.map((q) => <QuoteLine key={q.id} q={q} />)}</ul>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {looseQuotes.length > 0 && (
-            <div className="mt-4">
-              <p className={labelCls}>Nabídky bez zakázky</p>
-              <ul className="mt-1 space-y-1">{looseQuotes.map((q) => <QuoteLine key={q.id} q={q} />)}</ul>
-            </div>
-          )}
-        </section>
-
-        <section className={cardCls} aria-labelledby="posta">
-          <h2 id="posta" className={`${headingCls} mb-4`}>Odeslané e-maily</h2>
-          {mails.length === 0 && campaigns.length === 0 ? <p className="text-sm text-neutral-dark/50">Z administrace zatím nic neodešlo.</p> : (
-            <ul className="space-y-2 text-sm">
-              {mails.map((m) => (
-                <li key={m.id} className="flex flex-wrap gap-x-3">
-                  <span className="text-neutral-dark/50 whitespace-nowrap">{fmt(m.sent_at)}</span>
-                  <span className="font-bold">{MAIL_KIND_LABELS[m.kind ?? ''] ?? 'E-mail'}</span>
-                  <span className="text-neutral-dark/70">{m.subject}</span>
-                  {m.status !== 'sent' && <span className="font-bold text-red-700">chyba</span>}
-                </li>
-              ))}
-              {campaigns.filter((r) => r.status !== 'odeslano').map((r, i) => (
-                <li key={`c${i}`} className="flex flex-wrap gap-x-3 text-neutral-dark/60">
-                  <span className="whitespace-nowrap">{fmt(r.sent_at)}</span>
-                  <span className="font-bold">Rozesílka {r.name}</span>
-                  <span>{CAMPAIGN_STATUS[r.status] ?? r.status}{r.error ? ` – ${r.error}` : ''}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </div>
     </main>
   );
