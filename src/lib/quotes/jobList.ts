@@ -37,6 +37,12 @@ export interface JobSummary {
   quote_id: number | null;
   quote_number: string | null;
   quote_status: string | null;
+  quote_site_address: string | null;
+  quote_city: string | null;
+  /** Poznámka z kalkulačky; bývá v ní jen místo realizace. */
+  request_note: string | null;
+  /** Kdy přišla poptávka: první zpráva klienta, jinak založení zakázky. */
+  asked_at: string;
   /** Čísla a místa všech nabídek (jen pro hledání). */
   quote_text: string | null;
   /** Kolik zakázek má zákazník celkem. */
@@ -100,7 +106,7 @@ export function matchesText(q: string, texts: (string | null | undefined)[], pho
 export function matchesSearch(job: JobSummary, q: string): boolean {
   return matchesText(
     q,
-    [job.customer_name, job.customer_email, job.customer_phone, job.title, job.site_address, job.city, job.quote_text],
+    [job.customer_name, job.customer_email, job.customer_phone, job.title, jobSite(job), job.quote_text],
     job.customer_phone,
   );
 }
@@ -122,6 +128,12 @@ export function jobPlace(job: Pick<JobSummary, 'site_address' | 'city'>): string
   const { site_address: address, city } = job;
   if (address && city && !searchKey(address).includes(searchKey(city))) return `${address}, ${city}`;
   return address || city || '';
+}
+
+/** Místo realizace: ze zakázky, z nabídky, nebo krátká poznámka z kalkulačky (delší text místem není). */
+export function jobSite(job: Pick<JobSummary, 'site_address' | 'city' | 'quote_site_address' | 'quote_city' | 'request_note'>): string {
+  const note = (job.request_note ?? '').trim();
+  return jobPlace(job) || jobPlace({ site_address: job.quote_site_address, city: job.quote_city }) || (note.length <= 60 && !note.includes('\n') ? note : '');
 }
 
 const ZONE = 'Europe/Prague';
@@ -157,6 +169,12 @@ export function fmtDay(iso: string | null | undefined, now: Date): string {
   if (isNaN(d.getTime())) return '';
   const sameYear = dayKey(d).slice(0, 4) === dayKey(now).slice(0, 4);
   return d.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', ...(sameYear ? {} : { year: 'numeric' as const }), timeZone: ZONE });
+}
+
+/** Celé datum i s rokem („19. 8. 2026“). */
+export function fmtDate(iso: string | null | undefined): string {
+  const d = new Date(iso ?? '');
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: ZONE });
 }
 
 export function daysText(n: number): string {

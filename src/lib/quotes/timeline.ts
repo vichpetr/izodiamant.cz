@@ -145,10 +145,16 @@ const WAITING_SQL = `CASE
     ELSE coalesce(m.ai_label IN ('dotaz', 'souhlas', 'reklamace') AND julianday(m.created_at) >
       (SELECT max(julianday(e.created_at)) FROM job_events e WHERE e.job_id = j.id AND e.type = 'stage'), 0) END`;
 
+/** Nadpis poznámky, jak ji k poptávce z kalkulačky ukládá /api/send. */
+const REQUEST_NOTE = 'Poznámka zákazníka:';
+
 const JOB_SUMMARY_SQL = `SELECT j.id, j.customer_id, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone, c.salutation AS customer_salutation,
        j.title, j.site_address, j.city, j.stage, j.next_step, j.next_step_at, j.realized_at, j.lost_reason, j.maybe_job_id, j.created_at, j.updated_at,
        m.created_at AS last_message_at, m.direction AS last_direction, ${WAITING_SQL} AS waiting,
-       q.id AS quote_id, q.number AS quote_number, q.status AS quote_status,
+       q.id AS quote_id, q.number AS quote_number, q.status AS quote_status, q.site_address AS quote_site_address, q.city AS quote_city,
+       CASE WHEN j.source = 'kalkulacka' AND instr(c.project, j.title || char(10)) = 1 AND instr(c.project, '${REQUEST_NOTE}') > 0
+         THEN substr(c.project, instr(c.project, '${REQUEST_NOTE}') + length('${REQUEST_NOTE}'), 120) END AS request_note,
+       min(j.created_at, coalesce((SELECT min(created_at) FROM messages WHERE job_id = j.id AND direction = 'in' AND status = 'ok'), j.created_at)) AS asked_at,
        (SELECT group_concat(coalesce(number, '') || ' ' || coalesce(client_name, '') || ' ' || coalesce(client_email, '') || ' ' || coalesce(site_name, '') || ' ' || coalesce(site_address, '') || ' ' || coalesce(city, ''), ' ')
           FROM quotes WHERE job_id = j.id) AS quote_text,
        CASE WHEN j.customer_id IS NULL THEN 1 ELSE (SELECT count(*) FROM jobs o WHERE o.customer_id = j.customer_id) END AS customer_jobs

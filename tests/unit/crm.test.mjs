@@ -10,7 +10,7 @@ const { attachMessages, addNote, customerTimeline, defaultJobFor, listUnassigned
 const { transitionStage, ACTIVE_STAGES } = lib('pipeline');
 const { eventText, listJobs } = lib('timeline');
 const { markHandled, setNextStep } = lib('followup');
-const { dayAfter, remindAt } = lib('jobList');
+const { dayAfter, fmtDate, jobSite, matchesSearch, remindAt } = lib('jobList');
 const { jobActions } = lib('jobActions');
 const { recordMessage, ensureQuoteJob } = lib('jobs');
 const { acceptJob } = lib('reviews');
@@ -214,6 +214,23 @@ test('připomenutí na pozdější den ukončí Čeká na nás do toho dne nebo 
   await step(7 * day);
   await recordMessage(db, { jobId: 1, direction: 'in', kind: 'odpoved', messageId: '<n@x>', createdBy: 'system', at: new Date(Date.now() + 60_000).toISOString() });
   assert.equal(await waiting(), 1, 'nová zpráva klienta má přednost');
+});
+
+test('seznam zakázek: místo realizace a kdy přišla poptávka', async (t) => {
+  const { raw, db } = createDb(t);
+  seed(raw);
+  raw.exec(`UPDATE messages SET created_at = '2026-12-07T09:00:00Z' WHERE id = 1; UPDATE quotes SET site_address = 'Lipina 35', city = 'Zbraslavice' WHERE id = 1;
+    INSERT INTO customers (id, name, project, created_at) VALUES (8, 'Ivan', 'Cihla · 20 m' || char(10, 10) || 'Poznámka zákazníka:' || char(10) || 'Předměřice 156', '${at}');
+    INSERT INTO jobs (id, customer_id, title, source, created_at, updated_at) VALUES (8, 8, 'Cihla · 20 m', 'kalkulacka', '${at}', '${at}'), (9, 8, 'Jiná', 'kalkulacka', '${at}', '${at}')`);
+  const list = new Map(Array.from(await listJobs(db), (job) => [job.id, job]));
+  assert.equal(fmtDate(list.get(1).asked_at).replace(/\u00a0/g, ' '), '7. 12. 2026');
+  assert.equal(list.get(2).asked_at, at);
+  assert.equal(jobSite(list.get(1)), '');
+  assert.equal(jobSite(list.get(2)), 'Lipina 35, Zbraslavice');
+  assert.equal(jobSite(list.get(8)), 'Předměřice 156');
+  assert.equal(jobSite(list.get(9)), '', 'poznámka patří jen k poptávce, ze které vznikla');
+  assert.equal(jobSite({ ...list.get(8), request_note: 'Dobrý den, '.repeat(9) }), '');
+  assert.ok(matchesSearch(list.get(8), 'predmerice'));
 });
 
 test('datum připomenutí: výchozí za týden, nejdřív zítra', () => {
