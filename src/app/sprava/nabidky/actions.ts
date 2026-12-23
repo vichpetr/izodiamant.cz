@@ -36,8 +36,7 @@ import { findContact } from '@/lib/quotes/contact';
 import { contactMode, quoteContactValues } from '@/lib/quotes/contactSuggest';
 import { markCustomersDistinct } from '@/lib/quotes/merge';
 import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
-import { assignInboxMessage } from '@/lib/quotes/matching';
-import { isMissingMailAttachments, pendingMailFiles } from '@/lib/quotes/replies';
+import { pendingMailFiles } from '@/lib/quotes/replies';
 import { STAGES_WITH_OWN_ACTION, STAGE_LABELS, isStage, transitionStage } from '@/lib/quotes/pipeline';
 import { confirmReviewMatch, rejectReviewMatch, type ReviewDecision } from '@/lib/quotes/reviewMatch';
 import { REVIEWS_AUTO_KEY, acceptJob, confirmRealization, sendReviewRequest, setReviewStatus, type ReviewStatus } from '@/lib/quotes/reviews';
@@ -539,32 +538,13 @@ async function queueMailFiles(
   return { files, failed };
 }
 
-/** Ruční přiřazení zprávy z fronty „K zařazení“ k nabídce (crm/prirazeni-emailu). */
-export async function assignInboxAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  try {
-    const admin = await requireAdmin();
-    const inboxId = Number(formData.get('inbox_id'));
-    const quoteId = Number(formData.get('quote_id'));
-    if (!inboxId || !quoteId) return { ok: false, message: 'Vyberte nabídku.' };
-    const db = getDB();
-    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
-    let mailKey: string;
-    try {
-      mailKey = await assignInboxMessage(db, inboxId, quoteId, admin);
-    } catch (err) {
-      if (isMissingMailAttachments(err)) {
-        return { ok: false, message: 'Databáze ještě nemá tabulku příloh (mail_attachments) – nejdřív nasaďte quotes-worker / schéma, pak přiřazení zopakujte. Zpráva zůstává ve frontě.' };
-      }
-      throw err;
-    }
-    const { files, failed } = await queueMailFiles(db, quoteId, mailKey, admin);
-    revalidatePath('/sprava', 'layout');
-    if (failed.length) {
-      return { ok: false, message: `Zpráva přiřazena, ale ${failed.length} z ${files.length} příloh se nepodařilo zařadit ke čtení (${failed[0]}). Spusťte „Přečíst“ u přílohy.` };
-    }
-    return { ok: true, message: files.length ? `Zpráva přiřazena k nabídce, přílohy (${files.length}) jdou ke čtení.` : 'Zpráva přiřazena k nabídce.' };
-  } catch (err) {
-    return fail(err);
+/** Přílohy zpráv, které ručně přibyly k zakázce s nabídkou, pošle ke čtení (chyba nevadí, jde to zopakovat u přílohy). */
+export async function queueAttachedFiles(quoteId: number | null, mailKeys: string[]): Promise<void> {
+  const admin = await requireAdmin();
+  const db = getDB();
+  if (!db || !quoteId) return;
+  for (const key of mailKeys) {
+    await queueMailFiles(db, quoteId, key, admin).catch((err) => console.warn('přílohy zprávy:', err instanceof Error ? err.message : String(err)));
   }
 }
 

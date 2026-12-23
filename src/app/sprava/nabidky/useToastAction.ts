@@ -10,11 +10,15 @@ import { toast } from '../toast';
 export type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
 export function useToastAction(action: Action, onSuccess?: () => void) {
-  const [state, formAction, pending] = useActionState(action, null);
+  // Hláška jde rovnou z akce: po uložení může formulář ze stránky zmizet (zakázka vypadne
+  // z filtru, sloučí se) a efekt by už neproběhl.
+  const [state, formAction, pending] = useActionState(async (prev: ActionState, formData: FormData) => {
+    const result = await action(prev, formData);
+    if (result) toast(result.message, result.ok ? 'success' : 'error');
+    return result;
+  }, null);
   useEffect(() => {
-    if (!state) return;
-    toast(state.message, state.ok ? 'success' : 'error');
-    if (state.ok) onSuccess?.();
+    if (state?.ok) onSuccess?.();
     // onSuccess záměrně mimo závislosti – reagujeme jen na nový výsledek akce.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);

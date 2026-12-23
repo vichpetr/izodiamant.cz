@@ -8,12 +8,13 @@ import type { InboxRow } from '@/lib/quotesDb';
 import type { WorkerStatus } from '@/lib/quotesWorker';
 import { cardCls, fmtDateTime, ghostBtn, headingCls } from './ui';
 import Working from './Working';
+import { MessageTargetButton } from '../zakazky/MessageTarget';
 import { useToastAction, type Action } from './useToastAction';
 
 const STATUS_LABEL: Record<string, string> = {
   nabidka: 'Poptávka → nabídka',
-  dotaz: 'K zařazení – zůstal ve schránce',
-  odpoved: 'Odpověď k nabídce',
+  dotaz: 'Dotaz',
+  odpoved: 'Odpověď',
   ignorovano: 'Ostatní',
   chyba: 'Chyba',
 };
@@ -21,22 +22,16 @@ const STATUS_LABEL: Record<string, string> = {
 export default function InboxPanel({
   status,
   inbox,
-  quotes,
   pollAction,
   retryAction,
-  assignAction,
 }: {
   status: WorkerStatus | null;
   inbox: InboxRow[];
-  /** Nabídky pro ruční přiřazení zprávy (id, popisek). */
-  quotes: { id: number; label: string }[];
   pollAction: Action;
   retryAction: Action;
-  assignAction: Action;
 }) {
   const [pollFormAction, polling] = useToastAction(pollAction);
   const [retryFormAction] = useToastAction(retryAction);
-  const [assignFormAction, assigning] = useToastAction(assignAction);
 
   if (!status) {
     return (
@@ -47,6 +42,15 @@ export default function InboxPanel({
   }
 
   const last = status.lastPoll;
+  const isFree = (m: InboxRow) => !m.quote_id && !m.job_id && !m.customer_id && m.status !== 'chyba';
+  const unassigned = inbox.filter((m) => m.status === 'dotaz' && isFree(m));
+  const linkCls = 'text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline';
+  const place = (m: InboxRow) => {
+    if (m.job_id) return <Link prefetch={false} href={`/sprava/zakazky/${m.job_id}`} className={linkCls}>Zakázka</Link>;
+    if (m.customer_id) return <Link prefetch={false} href={`/sprava/zakaznici/${m.customer_id}`} className={linkCls}>Zákazník</Link>;
+    if (m.quote_id) return <Link prefetch={false} href={`/sprava/nabidky?id=${m.quote_id}`} className={linkCls}>Nabídka</Link>;
+    return isFree(m) ? <MessageTargetButton inboxKey={`schranka-${m.id}`} label="Přiřadit zákazníkovi…" title="Přiřadit zprávu" /> : null;
+  };
   return (
     <section id="schranka" className={`${cardCls} scroll-mt-24`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -75,6 +79,24 @@ export default function InboxPanel({
 
       {polling && <Working label="Kontroluji schránku…" hint="Ruční kontrola bere až 3 nové zprávy; přílohy se čtou na pozadí." className="mt-4" />}
 
+      {unassigned.length > 0 && (
+        <div className="mt-5">
+          <h3 className="font-bold">Čeká na přiřazení ({unassigned.length})</h3>
+          <ul className="mt-2 divide-y divide-neutral-light text-sm">
+            {unassigned.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
+                  <strong>{m.subject || 'Bez předmětu'}</strong>
+                  <p className="text-neutral-dark/70">{m.from_name || m.from_email || 'Neznámý odesílatel'} · {fmtDateTime(m.received_at ?? m.processed_at)}</p>
+                  {m.summary && <p className="text-neutral-dark/70">{m.summary}</p>}
+                </div>
+                <MessageTargetButton inboxKey={`schranka-${m.id}`} label="Přiřadit zákazníkovi…" title="Přiřadit zprávu" primary />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {inbox.length > 0 && (
         <details className="mt-4">
           <summary className="cursor-pointer text-[11px] font-black uppercase tracking-widest text-neutral-dark/50">Zpracované e-maily ({inbox.length})</summary>
@@ -90,29 +112,7 @@ export default function InboxPanel({
                 <span className={`text-[10px] font-black uppercase tracking-widest ${m.status === 'chyba' ? 'text-red-700' : 'text-neutral-dark/40'}`}>
                   {STATUS_LABEL[m.status] ?? m.status}
                 </span>
-                {m.quote_id && (
-                  <Link prefetch={false} href={`/sprava/nabidky?id=${m.quote_id}`} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline">
-                    Nabídka
-                  </Link>
-                )}
-                {(m.status === 'dotaz' || m.status === 'ignorovano') && quotes.length > 0 && (
-                  <form action={assignFormAction} className="flex items-center gap-2 w-full sm:w-auto">
-                    <input type="hidden" name="inbox_id" value={m.id} />
-                    <select name="quote_id" defaultValue="" className="border-2 border-neutral-light rounded-lg px-2 py-1 text-xs max-w-[16rem]">
-                      <option value="" disabled>
-                        Přiřadit k nabídce…
-                      </option>
-                      {quotes.map((q) => (
-                        <option key={q.id} value={q.id}>
-                          {q.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button type="submit" disabled={assigning} className="text-[11px] font-black uppercase tracking-widest text-primary-ink hover:underline disabled:opacity-40">
-                      Přiřadit
-                    </button>
-                  </form>
-                )}
+                {place(m)}
                 {m.status === 'chyba' && (
                   <form action={retryFormAction} className="flex items-center gap-2">
                     <input type="hidden" name="inbox_id" value={m.id} />

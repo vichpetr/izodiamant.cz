@@ -81,8 +81,8 @@ export default function TodayPanel({
               case 'review': return <ReviewRow key={`rv-${item.value.jobId}`} item={item.value} sendAction={reviewActions.send} statusAction={reviewActions.status} snoozeAction={snoozeAction} mobile />;
               case 'reviewMatch': return <ReviewMatchRow key={`rm-${item.value.review.id}`} item={item.value} jobs={matchJobs} confirmAction={matchActions.confirm} rejectAction={matchActions.reject} mobile />;
               case 'inbox': return <li key="inbox" className={taskCardCls}>
-                <p><strong>{item.value}</strong> {item.value === 1 ? 'zpráva čeká' : item.value < 5 ? 'zprávy čekají' : 'zpráv čeká'} na zařazení k nabídce.</p>
-                <a href="#schranka" className={`${mobilePrimary} inline-flex items-center justify-center`}>Zařadit zprávy</a>
+                <p><strong>{item.value}</strong> {item.value === 1 ? 'zpráva čeká' : item.value < 5 ? 'zprávy čekají' : 'zpráv čeká'} na přiřazení k zákazníkovi.</p>
+                <a href="#schranka" className={`${mobilePrimary} inline-flex items-center justify-center`}>Přiřadit zprávy</a>
               </li>;
             }
           })}
@@ -115,10 +115,10 @@ export default function TodayPanel({
         {toSort > 0 && (
           <li className="py-3 flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong>{toSort}</strong> {toSort === 1 ? 'zpráva čeká' : toSort < 5 ? 'zprávy čekají' : 'zpráv čeká'} na zařazení k nabídce
+              <strong>{toSort}</strong> {toSort === 1 ? 'zpráva čeká' : toSort < 5 ? 'zprávy čekají' : 'zpráv čeká'} na přiřazení k zákazníkovi
             </span>
             <a href="#schranka" className={ghostBtn}>
-              Zařadit
+              Přiřadit
             </a>
           </li>
         )}
@@ -189,7 +189,7 @@ function NextStepRow({ step, action, realizeAction, snoozeAction, mobile = false
         <p className="text-xs text-neutral-dark/60">{step.title} · termín {fmtDateTime(step.nextStepAt)}</p>
       </div> : <div>
         <span className="text-[10px] font-black uppercase tracking-widest text-primary-ink mr-2">Další krok</span>
-        <strong>{step.nextStep}</strong>
+        <Link prefetch={false} href={`/sprava/zakazky/${step.jobId}`} className="font-bold hover:underline">{step.nextStep}</Link>
         <span className="block text-xs text-neutral-dark/50">
           {[step.customerName, step.title].filter(Boolean).join(' · ')} · termín {fmtDateTime(step.nextStepAt)}
         </span>
@@ -203,7 +203,7 @@ function NextStepRow({ step, action, realizeAction, snoozeAction, mobile = false
         {isRealization ? (
           <form onSubmit={submitWithoutReset(realizeFormAction)} className={`flex items-center gap-2 ${mobile ? 'w-full flex-wrap' : ''}`}>
             <input type="hidden" name="job_id" value={step.jobId} />
-            <input type="date" name="realized_at" aria-label="Datum realizace" defaultValue={new Date().toISOString().slice(0, 10)} className={`${inputCls} !w-auto !py-1.5 text-sm`} />
+            <input type="date" name="realized_at" aria-label="Datum realizace" defaultValue={step.nextStepAt.slice(0, 10)} className={`${inputCls} !w-auto !py-1.5 text-sm`} />
             <button type="submit" disabled={realizing} className={mobile ? mobilePrimary : primarySmall}>
               Potvrdit realizaci
             </button>
@@ -262,7 +262,7 @@ function FollowUpRow({
           <span className={`text-[10px] font-black uppercase tracking-widest mr-2 ${item.kind === 'ztraceno' ? 'text-red-700' : 'text-amber-700'}`}>
             {FOLLOW_UP_LABELS[item.kind]}
           </span>
-          <Link prefetch={false} href={`/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
+          <Link prefetch={false} href={item.jobId ? `/sprava/zakazky/${item.jobId}` : `/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
             {item.clientName}
           </Link>
           <span className="block text-xs text-neutral-dark/50">
@@ -372,13 +372,7 @@ function ReviewRow({ item, sendAction, statusAction, snoozeAction, mobile = fals
           <span className="text-[10px] font-black uppercase tracking-widest mr-2 text-emerald-700">
             {item.attempt > 1 ? 'Připomenout hodnocení' : 'Poděkovat a požádat o hodnocení'}
           </span>
-          {item.quoteId ? (
-            <Link prefetch={false} href={`/sprava/nabidky?id=${item.quoteId}`} className="font-bold hover:underline">
-              {item.customerName}
-            </Link>
-          ) : (
-            <strong>{item.customerName}</strong>
-          )}
+          <Link prefetch={false} href={`/sprava/zakazky/${item.jobId}`} className="font-bold hover:underline">{item.customerName}</Link>
           <span className="block text-xs text-neutral-dark/50">
             {[item.title, `realizace ${fmtDate(item.realizedAt)}`].filter(Boolean).join(' · ')}
             {item.lastSentAt && ` · poděkování ${fmtDate(item.lastSentAt)}`} · {item.email}

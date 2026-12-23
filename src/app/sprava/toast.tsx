@@ -16,6 +16,13 @@ interface Toast {
 let toasts: Toast[] = [];
 let nextId = 1;
 const listeners = new Set<() => void>();
+const savedListeners = new Set<() => void>();
+
+/** Potvrzené uložení změny (úspěšná hláška) – počítá ho měření aktivity. */
+export function onSavedChange(cb: () => void): () => void {
+  savedListeners.add(cb);
+  return () => void savedListeners.delete(cb);
+}
 
 function emit() {
   for (const l of listeners) l();
@@ -25,6 +32,7 @@ export function toast(message: string, variant: Variant = 'success') {
   const id = nextId++;
   toasts = [...toasts, { id, message, variant }];
   emit();
+  if (variant === 'success') for (const l of savedListeners) l();
   setTimeout(() => {
     toasts = toasts.filter((t) => t.id !== id);
     emit();

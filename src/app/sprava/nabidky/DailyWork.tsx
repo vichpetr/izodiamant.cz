@@ -5,9 +5,8 @@ import { fetchWorkerReviews, matchJobOptions, pendingReviewMatches, type MatchCa
 import { reviewsApiUrl } from '@/lib/reviewsApi';
 import { REVIEWS_AUTO_KEY, dueReviewRequests, normalizeSalutation, saveSalutation, type ReviewRequest } from '@/lib/quotes/reviews';
 import { callQuotesWorker, getWorkerStatus } from '@/lib/quotesWorker';
-import { listInbox, listQuotes } from '@/lib/quotesDb';
+import { listInbox } from '@/lib/quotesDb';
 import {
-  assignInboxAction,
   confirmReviewMatchAction,
   followUpDraftAction,
   followUpSendAction,
@@ -58,8 +57,7 @@ async function loadReviewMatches(): Promise<{ pending: PendingReviewMatch[]; can
 
 export default async function DailyWork({ status, mobileQueue = false }: { status: Awaited<ReturnType<typeof getWorkerStatus>>; mobileQueue?: boolean }) {
   const db = getDB();
-  const [quotes, inbox, followUps, nextSteps, reviews, reviewsAuto, funnelWarning, reviewMatches] = await Promise.all([
-    listQuotes(),
+  const [inbox, followUps, nextSteps, reviews, reviewsAuto, funnelWarning, reviewMatches] = await Promise.all([
     listInbox(),
     db ? dueFollowUps(db).catch(() => []) : [],
     db ? dueNextSteps(db).catch(() => []) : [],
@@ -77,7 +75,7 @@ export default async function DailyWork({ status, mobileQueue = false }: { statu
         funnelWarning={funnelWarning}
         followUps={followUps}
         nextSteps={nextSteps}
-        toSort={inbox.filter((m) => m.status === 'dotaz' && !m.quote_id).length}
+        toSort={inbox.filter((m) => m.status === 'dotaz' && !m.quote_id && !m.job_id && !m.customer_id).length}
         sendEnabled={Boolean(status?.sendEnabled)}
         draftAction={followUpDraftAction}
         sendAction={followUpSendAction}
@@ -94,12 +92,8 @@ export default async function DailyWork({ status, mobileQueue = false }: { statu
       <InboxPanel
         status={status}
         inbox={inbox}
-        quotes={quotes
-          .filter((q) => q.status !== 'odmitnuto')
-          .map((q) => ({ id: q.id, label: [q.number ?? `#${q.id}`, q.client_name, q.city].filter(Boolean).join(' · ') }))}
         pollAction={pollInboxAction}
         retryAction={retryInboxAction}
-        assignAction={assignInboxAction}
       />
     </>
   );

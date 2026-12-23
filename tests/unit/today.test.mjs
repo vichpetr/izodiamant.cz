@@ -72,37 +72,12 @@ function loadComponent(path, modules, globals = {}) {
   return context.exports.default;
 }
 
-for (const mobile of [true, false]) {
-  test(`vstup do správy: ${mobile ? 'mobil → Dnes' : 'desktop → Zakázky'}, bez JS odkazy na obojí`, () => {
-    let effect;
-    let destination;
-    const Landing = loadComponent('src/app/sprava/SpravaLanding.tsx', {
-      react: { ...react, useEffect: (callback) => { effect = callback; } },
-      'next/link': ({ children, href }) => react.createElement('a', { href }, children),
-      'next/navigation': { useRouter: () => ({ replace: (url) => { destination = url; } }) },
-    }, { window: { matchMedia: (query) => {
-      assert.equal(query, '(max-width: 639px)');
-      return { matches: mobile };
-    } } });
-    const html = renderToStaticMarkup(react.createElement(Landing));
-    assert.match(html, /href="\/sprava\/dnes"/);
-    assert.match(html, /href="\/sprava\/zakazky"/);
-    assert.equal(destination, undefined);
-    effect();
-    assert.equal(destination, mobile ? '/sprava/dnes' : '/sprava/zakazky');
-  });
-}
-
-test('vstup do správy vyžaduje přihlášení a vykreslí klientský rozcestník', async () => {
-  let authenticated = false;
+test('vstup do správy vyžaduje přihlášení a otevře Dnes', async () => {
+  const calls = [];
   const Page = loadComponent('src/app/sprava/page.tsx', {
-    './zakazky/auth': { requireAdmin: async (allowMissingDb) => {
-      assert.equal(allowMissingDb, true);
-      authenticated = true;
-      return 'admin@example.cz';
-    } },
-    './SpravaLanding': () => react.createElement('div', null, 'Rozcestník'),
+    './zakazky/auth': { requireAdmin: async (toLogin) => void calls.push(['admin', toLogin]) },
+    'next/navigation': { redirect: (url) => void calls.push(['redirect', url]) },
   });
-  assert.match(renderToStaticMarkup(await Page()), /Rozcestník/);
-  assert.equal(authenticated, true);
+  await Page();
+  assert.deepEqual(calls, [['admin', true], ['redirect', '/sprava/dnes']]);
 });

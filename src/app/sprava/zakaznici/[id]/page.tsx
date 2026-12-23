@@ -6,6 +6,14 @@ import { customerJobs, internalEmails, listCustomerOverview, segmentOf, SEGMENT_
 import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
 import { lostReasonLabel, stageLabel } from '@/lib/quotes/pipeline';
 import { REVIEW_STATUS_LABELS, type ReviewStatus } from '@/lib/quotes/reviews';
+import { customerTimeline } from '@/lib/quotes/communication';
+import { jobLabel } from '@/lib/quotes/jobList';
+import { listJobs } from '@/lib/quotes/timeline';
+import { listUndo } from '@/lib/quotes/undo';
+import JobActions from '../../zakazky/JobActions';
+import { UndoList } from '../../zakazky/MessageTarget';
+import Timeline from '../../zakazky/Timeline';
+import { AttachButton, CustomerActions } from '../CustomerActions';
 import ActionForm from '../../ActionForm';
 import SpravaNav from '../../SpravaNav';
 import { cardCls, ghostBtn, headingCls, inputCls, labelCls } from '../../nabidky/ui';
@@ -22,9 +30,6 @@ function fmt(iso?: string | null): string {
 
 const SOURCE_LABELS: Record<string, string> = {
   manual: 'Ručně', kontakt: 'Formulář na webu', kalkulacka: 'Kalkulačka', email: 'E-mail', zednictvi: 'Zednické práce',
-};
-const MAIL_KIND_LABELS: Record<string, string> = {
-  nabidka: 'Nabídka', pripominka: 'Připomínka', podekovani: 'Poděkování', odpoved: 'Odpověď', poptavka: 'Poptávka', potvrzeni: 'Potvrzení', rozesilka: 'Rozesílka',
 };
 const CAMPAIGN_STATUS: Record<string, string> = { ceka: 'Čeká', odesila: 'Odesílá se', odeslano: 'Odesláno', chyba: 'Chyba', odhlasen: 'Odhlášen' };
 
@@ -66,7 +71,11 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
   }
   const c = overview;
   const segment = segmentOf(c, new Date(), internalEmails(process.env.ADMIN_EMAILS));
-  const { jobs, quotes, mails } = await customerJobs(db, customerId);
+  const [{ jobs, quotes }, summaries, timeline, undos] = await Promise.all([
+    customerJobs(db, customerId), listJobs(db, { customerId }), customerTimeline(db, customerId), listUndo(db, { customerId }),
+  ]);
+  const talks = timeline.filter((item) => item.type !== 'event').length;
+  const jobOptions = summaries.map((j) => ({ id: j.id, label: jobLabel(j), stage: stageLabel(j.stage) }));
   const { results: campaigns } = await db
     .prepare(
       `SELECT mc.name, r.status, r.sent_at, r.error FROM mail_campaign_recipients r JOIN mail_campaigns mc ON mc.id = r.campaign_id
@@ -75,6 +84,7 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
     .bind(customerId)
     .all<{ name: string; status: string; sent_at: string | null; error: string | null }>()
     .catch(() => ({ results: [] as { name: string; status: string; sent_at: string | null; error: string | null }[] }));
+  const failedCampaigns = campaigns.filter((r) => r.status !== 'odeslano');
   const looseQuotes = quotes.filter((q) => !q.job_id || !jobs.some((j) => j.id === q.job_id));
 
   return (
@@ -100,6 +110,8 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
             </ActionForm>
           )}
         </div>
+
+        <CustomerActions customer={{ id: c.id, name: c.name, email: c.email }} />
 
         <section className={cardCls} aria-labelledby="udaje">
           <h2 id="udaje" className={`${headingCls} mb-4`}>Údaje</h2>
@@ -134,6 +146,7 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
               {jobs.map((j) => {
                 const jobQuotes = quotes.filter((q) => q.job_id === j.id);
                 const lost = lostReasonLabel(j.lost_reason);
+                const summary = summaries.find((item) => item.id === j.id);
                 return (
                   <li key={j.id} className="rounded-2xl border border-neutral-dark/10 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -143,7 +156,10 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
                         </Link>
                         {(j.site_address || j.city) && <p className="text-sm text-neutral-dark/60">{[j.site_address, j.city].filter(Boolean).join(', ')}</p>}
                       </div>
-                      <span className="rounded-full bg-neutral-light px-3 py-1 text-[10px] font-black uppercase tracking-wider text-neutral-dark/70">{stageLabel(j.stage)}</span>
+                      <span className="flex flex-wrap gap-2 text-xs font-bold">
+                        {summary?.waiting === 1 && <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-900">Čeká na nás</span>}
+                        <span className="rounded-full bg-neutral-light px-3 py-1">{stageLabel(j.stage)}</span>
+                      </span>
                     </div>
                     <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <Info label="Založeno">{fmt(j.created_at)} · {SOURCE_LABELS[j.source] ?? j.source}</Info>
@@ -154,6 +170,7 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
                       {j.review_status && <Info label="Hodnocení">{REVIEW_STATUS_LABELS[j.review_status as ReviewStatus] ?? j.review_status}</Info>}
                       {lost && <Info label="Důvod ztráty">{lost}</Info>}
                     </dl>
+                    {summary && <div className="mt-3"><JobActions job={summary} onDetail /></div>}
                     {jobQuotes.length > 0 && (
                       <div className="mt-3 border-t border-neutral-light pt-3">
                         <p className={labelCls}>Nabídky</p>
@@ -173,27 +190,20 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
           )}
         </section>
 
-        <section className={cardCls} aria-labelledby="posta">
-          <h2 id="posta" className={`${headingCls} mb-4`}>Odeslané e-maily</h2>
-          {mails.length === 0 && campaigns.length === 0 ? <p className="text-sm text-neutral-dark/50">Z administrace zatím nic neodešlo.</p> : (
-            <ul className="space-y-2 text-sm">
-              {mails.map((m) => (
-                <li key={m.id} className="flex flex-wrap gap-x-3">
-                  <span className="text-neutral-dark/50 whitespace-nowrap">{fmt(m.sent_at)}</span>
-                  <span className="font-bold">{MAIL_KIND_LABELS[m.kind ?? ''] ?? 'E-mail'}</span>
-                  <span className="text-neutral-dark/70">{m.subject}</span>
-                  {m.status !== 'sent' && <span className="font-bold text-red-700">chyba</span>}
-                </li>
-              ))}
-              {campaigns.filter((r) => r.status !== 'odeslano').map((r, i) => (
-                <li key={`c${i}`} className="flex flex-wrap gap-x-3 text-neutral-dark/60">
-                  <span className="whitespace-nowrap">{fmt(r.sent_at)}</span>
-                  <span className="font-bold">Rozesílka {r.name}</span>
-                  <span>{CAMPAIGN_STATUS[r.status] ?? r.status}{r.error ? ` – ${r.error}` : ''}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+        <section className={cardCls} aria-labelledby="komunikace">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="komunikace" className={headingCls}>Komunikace ({talks})</h2>
+            <AttachButton customerId={c.id} customerName={c.name} jobs={jobOptions} />
+          </div>
+          <div className="space-y-4">
+            <UndoList items={undos} />
+            <Timeline items={timeline} customerId={c.id} jobs={Object.fromEntries(summaries.map((j) => [j.id, jobLabel(j)]))} />
+            {failedCampaigns.length > 0 && (
+              <ul className="space-y-2 text-sm text-neutral-dark/70">
+                {failedCampaigns.map((r, i) => <li key={i}>{fmt(r.sent_at)} · Rozesílka {r.name}: {CAMPAIGN_STATUS[r.status] ?? r.status}{r.error ? ` – ${r.error}` : ''}</li>)}
+              </ul>
+            )}
+          </div>
         </section>
       </div>
     </main>

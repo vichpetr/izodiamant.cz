@@ -8,7 +8,7 @@
 //   přesune do archivu;
 // - dotaz (otázka bez zájmu o nabídku) → jen se zaeviduje, zůstává ve schránce
 //   netknutá, odpoví na ni člověk;
-// - pokračování (podle AI, nebo Re:/Odp: s neznámým vláknem) → fronta „K zařazení“,
+// - pokračování (podle AI, nebo Re:/Odp: s neznámým vláknem) → fronta „Čeká na přiřazení“,
 //   nabídku nezakládá, přiřadí ji člověk v adminu;
 // - ostatní → zůstává netknutá.
 // Odpověď přiřazená k zakázce se uloží do konverzace (text bez citované historie),
@@ -23,8 +23,8 @@ import type { ImapFlow } from 'imapflow';
 import { findContact } from '../../src/lib/quotes/contact';
 import { clearOptOut } from '../../src/lib/quotes/optout';
 import { bestEffort, ensureQuoteJob, linkMailAttachments, recordMessage, type MatchRule } from '../../src/lib/quotes/jobs';
-import { transitionStage } from '../../src/lib/quotes/pipeline';
-import { isReplySubject, matchInbound, revisesQuote, senderOnlyMatch, type InboundMatch } from '../../src/lib/quotes/matching';
+import { stageLabel, transitionStage, type JobStage } from '../../src/lib/quotes/pipeline';
+import { isOpenJob, isReplySubject, matchInbound, planInbound, quoteOfJob, revisesQuote, senderJobs, type InboundMatch, type SenderJob } from '../../src/lib/quotes/matching';
 import {
   hasMailAttachment,
   mailAttachmentKey,
@@ -103,8 +103,12 @@ function triageInput(
   attachments: { filename: string | null }[],
   text: string,
   reply: boolean,
+  jobs: SenderJob[] = [],
 ): string {
-  return `${reply ? 'Kontext: odpověď klienta v rozjeté zakázce (category "pokracovani").\n' : ''}Od: ${base.fromName ?? ''} <${base.fromEmail}>\nPředmět: ${base.subject}\nPřílohy: ${attachments.map((a) => a.filename).join(', ') || 'žádné'}\n\n--- TEXT E-MAILU ---\n${text}\n--- KONEC ---`;
+  const running = jobs.length
+    ? `Běžící zakázky tohoto klienta (vyplň "jobChoice"):\n${jobs.map((j) => `- ${j.id}: ${[j.title, j.site_address, j.city].filter(Boolean).join(', ') || 'bez názvu a adresy'}; stav ${stageLabel(j.stage)}${j.last_subject ? `; poslední e-mail „${j.last_subject.slice(0, 120)}“` : ''}`).join('\n')}\n`
+    : '';
+  return `${running}${reply ? 'Kontext: odpověď klienta v rozjeté zakázce (category "pokracovani").\n' : ''}Od: ${base.fromName ?? ''} <${base.fromEmail}>\nPředmět: ${base.subject}\nPřílohy: ${attachments.map((a) => a.filename).join(', ') || 'žádné'}\n\n--- TEXT E-MAILU ---\n${text}\n--- KONEC ---`;
 }
 
 export type InboxOutcome = 'nabidka' | 'dotaz' | 'odpoved' | 'ignorovano';
@@ -136,6 +140,7 @@ interface Extracted {
   lengthM?: unknown;
   technologies?: unknown;
   replyLabel?: unknown;
+  jobChoice?: unknown;
 }
 
 function category(x: Extracted): 'poptavka' | 'pokracovani' | 'dotaz' | 'ostatni' {
@@ -349,38 +354,53 @@ export async function handleEmail(
     return 'ignorovano';
   }
 
-  // Pokračování rozjeté zakázky (vlákno, číslo nabídky, odesílatel) – PŘED tříděním AI,
-  // ať odpověď klienta nikdy nezaloží novou nabídku. Zpráva zůstává ve schránce.
+  // Jistá shoda (vlákno, číslo nabídky) s běžící zakázkou jde rovnou k ní, bez rozhodování AI.
   const attachments = mailAttachments(parsed);
   const match = await matchInbound(env.DB, { fromEmail, subject, inReplyTo: mail.inReplyTo, references: mail.references });
-  const triage = async () => runJson<Extracted>(env, {
-    task: 'triage',
-    prompt: 'triage',
-    system: await getSystemPrompt(env, 'triage'),
-    user: triageInput(base, attachments, (bodyText ?? '').slice(0, 8000), false),
-  });
-  // Shoda jen podle odesílatele u e-mailu, který není odpovědí: stálý klient může poptávat
-  // další objekt, proto rozhodne třídění AI.
-  let extracted: Extracted | null = null;
-  if (match && senderOnlyMatch(match, subject)) {
-    extracted = await triage();
-    if (category(extracted) !== 'poptavka') return recordReply(env, inboxId, match, base, mail, mailKey, attachments);
-  } else if (match) {
-    return recordReply(env, inboxId, match, base, mail, mailKey, attachments);
-  }
+  const matchedJob = match?.jobId
+    ? await env.DB.prepare('SELECT stage, customer_id FROM jobs WHERE id = ?').bind(match.jobId).first<{ stage: JobStage; customer_id: number | null }>()
+    : null;
+  const certain = match !== null && match.rule !== 'odesilatel';
+  if (match && certain && (!matchedJob || isOpenJob(matchedJob.stage))) return recordReply(env, inboxId, match, base, mail, mailKey, attachments);
 
-  extracted ??= await triage();
+  const isReply = isReplySubject(subject);
+  // U odpovědi se třídí jen vlastní text: z citace by AI vzala údaje staré nabídky.
+  const ownText = match || isReply ? replyText(bodyText) : bodyText;
+  const sender = await senderJobs(env.DB, { email: fromEmail, customerId: matchedJob?.customer_id });
+  let extracted: Extracted;
+  try {
+    extracted = await runJson<Extracted>(env, {
+      task: 'triage',
+      prompt: 'triage',
+      system: await getSystemPrompt(env, 'triage'),
+      user: triageInput(base, attachments, (ownText ?? '').slice(0, 8000), false, sender.active),
+    });
+  } catch (err) {
+    // Odpověď známého klienta se kvůli výpadku AI neztratí; ostatní zůstane ve stavu chyba k opakování.
+    if (match && (certain || isReply)) return recordReply(env, inboxId, match, base, mail, mailKey, attachments);
+    throw err;
+  }
   const kind = category(extracted);
 
-  // Re:/Fwd: bez známého vlákna nebo pokračování podle AI nezakládá nabídku – čeká ve frontě
-  // „K zařazení“, kde ji člověk přiřadí ručně.
-  const continuation = kind === 'pokracovani' || (kind === 'poptavka' && isReplySubject(subject));
-  if (kind !== 'poptavka' || continuation) {
+  // Starší nabídka bez zakázky: není z čeho vybírat, odpověď patří k ní.
+  if (match && !match.jobId && kind !== 'poptavka') return recordReply(env, inboxId, match, base, mail, mailKey, attachments, extracted);
+
+  const plan = planInbound({ category: kind, jobChoice: extracted.jobChoice, sender, matchedJobId: match?.jobId ?? null, isReply });
+  if (plan.action === 'pripojit') {
+    const target: InboundMatch =
+      match?.jobId === plan.jobId
+        ? match
+        : { quoteId: await quoteOfJob(env.DB, plan.jobId), jobId: plan.jobId, rule: 'odesilatel', confidence: 0.75 };
+    return recordReply(env, inboxId, target, base, mail, mailKey, attachments, extracted);
+  }
+
+  if (plan.action !== 'nabidka') {
     // Dotaz i ostatní zůstávají ve schránce netknuté – na dotaz odpoví člověk.
-    const status = kind === 'dotaz' || continuation ? 'dotaz' : 'ignorovano';
-    // Do modelu zakázky jako vlákno bez zakázky (fronta „K zařazení“); přílohy počkají
-    // u zprávy a do podkladů je převezme ruční přiřazení (assignInboxMessage).
+    const status = plan.action === 'fronta' ? 'dotaz' : 'ignorovano';
+    // Do modelu zakázky jako vlákno bez zakázky (fronta „Čeká na přiřazení“); přílohy počkají
+    // u zprávy a do podkladů je převezme ruční přiřazení.
     if (status === 'dotaz') {
+      const continuation = kind !== 'dotaz';
       const label: ReplyLabel = continuation ? parseReplyLabel(extracted.replyLabel) : 'dotaz';
       await storeAttachments(env, mailKey, attachments);
       await recordInbound(env, inboxId, mailKey, null, null, continuation ? { ...base, bodyText: replyText(bodyText) } : base, mail, continuation ? 'odpoved' : 'dotaz', null, null, label);
@@ -398,7 +418,11 @@ export async function handleEmail(
   await storeAttachments(env, mailKey, attachments);
   await linkMailAttachments(env.DB, { mailKey }, { quoteId });
   // Nabídka už existuje – selhání zápisu do modelu zakázky ji nesmí zneplatnit.
-  await bestEffort('e-mail poptavka', () => recordInbound(env, inboxId, mailKey, quoteId, null, base, mail, 'poptavka', 'nova_poptavka'));
+  await bestEffort('e-mail poptavka', async () => {
+    const maybeJobId = plan.maybeJobId ?? (sender.known || plan.jobId ? null : await jobOfPhoneMatch(env, quoteId));
+    const jobId = await ensureQuoteJob(env.DB, quoteId, 'system', { jobId: plan.jobId, maybeJobId });
+    await recordInbound(env, inboxId, mailKey, quoteId, jobId, { ...base, bodyText: ownText }, mail, 'poptavka', 'nova_poptavka');
+  });
   await queueMailFiles(env, quoteId, mailKey);
   // Bez příloh stačí text e-mailu – jestli má nabídka všechno, posoudí fronta.
   if (attachments.length === 0) {
@@ -408,6 +432,13 @@ export async function handleEmail(
 
   await finishRecord(env, inboxId, { ...base, status: 'nabidka', extracted, quoteId });
   return 'nabidka';
+}
+
+/** Neznámá adresa, ale známý telefon: kontakt se našel až při založení nabídky, AI jeho zakázky neviděla. */
+async function jobOfPhoneMatch(env: Env, quoteId: number): Promise<number | null> {
+  const quote = await env.DB.prepare('SELECT customer_id FROM quotes WHERE id = ?').bind(quoteId).first<{ customer_id: number | null }>();
+  if (!quote?.customer_id) return null;
+  return (await senderJobs(env.DB, { customerId: quote.customer_id })).active[0]?.id ?? null;
 }
 
 interface MailHeaders {
@@ -492,6 +523,8 @@ async function recordReply(
   mail: MailHeaders,
   mailKey: string,
   attachments: MailAttachment[],
+  /** Výsledek třídění, pokud už proběhlo; druhé volání AI jen když v něm chybí štítek. */
+  triaged: Extracted | null = null,
 ): Promise<'odpoved'> {
   const { quoteId } = match;
   if (quoteId) {
@@ -499,7 +532,11 @@ async function recordReply(
     if (trace) setTraceSession(trace, `nabidka-${quoteId}`);
   }
   const text = replyText(base.bodyText);
-  const { label, extracted } = await labelReply(env, base, attachments, text, quoteId);
+  const { label, extracted } = triaged?.replyLabel
+    ? { label: parseReplyLabel(triaged.replyLabel), extracted: triaged }
+    : triaged && category(triaged) === 'dotaz'
+      ? { label: 'dotaz' as const, extracted: triaged }
+      : await labelReply(env, base, attachments, text, quoteId);
   // Vazby (zpráva, přílohy, podklady) se dokončí PŘED označením zprávy za zpracovanou:
   // chyba nechá záznam ve stavu chyba a retry je doplní bez duplicit.
   // Zakázka bez nabídky si přílohy drží u zprávy, do podkladů je převezme ensureQuoteJob.

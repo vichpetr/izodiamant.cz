@@ -22,8 +22,13 @@ function load(path, modules = {}) {
 const pipeline = load('src/lib/quotes/pipeline.ts');
 const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const contact = load('src/lib/quotes/contact.ts');
-const matching = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs });
+const matching = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs, './pipeline': pipeline });
 const replies = load('src/lib/quotes/replies.ts', { './pipeline': pipeline, './jobs': jobs });
+
+const model = load('src/lib/quotes/model.ts', { '../../data/calculator.json': JSON.parse(readFileSync('src/data/calculator.json', 'utf8')) });
+const pricing = load('src/lib/quotes/pricing.ts', { './model': model, '../../data/pricing.json': JSON.parse(readFileSync('src/data/pricing.json', 'utf8')) });
+const calc = load('src/lib/quotes/calc.ts', { './model': model, './pricing': pricing });
+const inputs = load('src/lib/quotes/inputs.ts', { './model': model, './calc': calc, './pricing': pricing });
 
 /** Stav nahrazených služeb; každý test si ho nastaví. */
 const fake = { ai: async () => ({}), queue: async () => {} };
@@ -35,10 +40,13 @@ const inbox = load('quotes-worker/src/inbox.ts', {
   [`${lib}jobs`]: jobs,
   [`${lib}matching`]: matching,
   [`${lib}replies`]: replies,
-  [`${lib}calc`]: {},
-  [`${lib}pricing`]: {},
+  [`${lib}pipeline`]: pipeline,
+  [`${lib}optout`]: { clearOptOut: async () => {} },
+  [`${lib}calc`]: calc,
+  [`${lib}pricing`]: pricing,
+  [`${lib}inputs`]: inputs,
   [`${lib}model`]: { SPREADSHEET_TYPES: { xlsx: 'x', xls: 'y', csv: 'text/csv' }, isTechnology: () => false },
-  './ai': { runJson: (...a) => fake.ai(...a), num: () => null, str: () => null },
+  './ai': { runJson: (...a) => fake.ai(...a), str: (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null) },
   './langfuse': { currentTrace: () => null, setTraceSession() {}, withTrace: (_e, _o, f) => f() },
   './prompts': { getSystemPrompt: async () => 'system' },
   './attachments': { queueAttachment: (_env, fileId) => fake.queue(fileId) },
@@ -241,47 +249,96 @@ test('zakázka bez nabídky: přílohy čekají u zprávy, s první nabídkou jd
   assert.deepEqual([...(await replies.pendingMailFiles(t.db, quote))], []);
 });
 
-test('fronta „K zařazení“: příloha čeká u zprávy, ruční přiřazení ji převezme', async () => {
+test('fronta „Čeká na přiřazení“: příloha čeká u zprávy', async () => {
   const t = setup();
-  const { q, job } = seed(t.raw);
+  seed(t.raw);
   fake.ai = async () => ({ category: 'pokracovani', replyLabel: 'doplneni' });
   fake.queue = async () => {};
   const unknown = reply({ from: { address: 'kolega@jinde.cz', name: 'Kolega' }, inReplyTo: null, references: null, messageId: '<lost@x.cz>' });
-  const { inboxId, outcome } = await process(t, unknown);
+  const { outcome } = await process(t, unknown);
   assert.equal(outcome, 'dotaz');
   const msg = t.raw.prepare(`SELECT id, job_id, ai_label FROM messages WHERE message_id = '<lost@x.cz>'`).get();
   assert.deepEqual({ ...msg, id: undefined }, { id: undefined, job_id: null, ai_label: 'doplneni' });
   assert.equal(t.raw.prepare('SELECT message_id FROM mail_attachments').get().message_id, msg.id);
   assert.equal(count(t.raw, 'SELECT count(*) n FROM quote_files'), 0);
-
-  // Převzetí příloh selže: zpráva zůstává ve frontě, opakované přiřazení ji dokončí.
-  t.failOnce.add('INSERT INTO quote_files');
-  await assert.rejects(matching.assignInboxMessage(t.db, inboxId, q, 'admin'), /simulované selhání/);
-  assert.equal(t.raw.prepare('SELECT status FROM inbox_messages WHERE id = ?').get(inboxId).status, 'dotaz');
-  const mailKey = await matching.assignInboxMessage(t.db, inboxId, q, 'admin');
-  assert.equal(t.raw.prepare('SELECT status FROM inbox_messages WHERE id = ?').get(inboxId).status, 'odpoved');
-  assert.equal(count(t.raw, `SELECT count(*) n FROM quote_messages WHERE direction = 'in'`), 1);
-  assert.deepEqual({ ...t.raw.prepare('SELECT quote_id, job_id, message_id FROM quote_files').get() }, { quote_id: q, job_id: job, message_id: msg.id });
-  assert.equal((await replies.pendingMailFiles(t.db, q, mailKey)).length, 1);
 });
 
-test('nová poptávka bez Re: od známého klienta nezíská shodu odesílatelem, revizi spustí jen vlákno nebo číslo nabídky', () => {
-  assert.equal(matching.senderOnlyMatch({ rule: 'odesilatel' }, 'Poptávka podřezání zdiva – RD Borovnice'), true);
-  assert.equal(matching.senderOnlyMatch({ rule: 'odesilatel' }, 'Re: Nabídka'), false);
-  assert.equal(matching.senderOnlyMatch({ rule: 'hlavicky' }, 'Poptávka'), false);
+test('revizi nabídky spustí jen vlákno nebo číslo nabídky', () => {
   assert.equal(matching.revisesQuote({ rule: 'hlavicky' }), true);
   assert.equal(matching.revisesQuote({ rule: 'nabidka' }), true);
   assert.equal(matching.revisesQuote({ rule: 'odesilatel' }), false);
 });
 
-test('nová poptávka od klienta s rozjetou zakázkou se nepřilepí jako odpověď', async () => {
+const jobOfMessage = (raw, messageId) =>
+  raw.prepare(`SELECT j.id, j.stage, j.maybe_job_id, j.customer_id, (SELECT count(*) FROM quotes WHERE job_id = j.id) AS quotes
+    FROM messages m JOIN jobs j ON j.id = m.job_id WHERE m.message_id = ?`).get(messageId);
+const inquiry = (extra = {}) => reply({ subject: 'Poptávka – další dům', messageId: '<new@x.cz>', inReplyTo: null, references: null, attachments: [], ...extra });
+
+test('nová poptávka od klienta s rozjetou zakázkou: nová zakázka s nabídkou, nejistá s odkazem na původní', async () => {
+  for (const [jobChoice, maybe] of [['nova', false], ['nejiste', true], [undefined, true]]) {
+    const t = setup();
+    const { job, c } = seed(t.raw);
+    let prompt = '';
+    fake.ai = async (_env, opts) => ((prompt = opts.user), { category: 'poptavka', jobChoice, name: 'Anna' });
+    assert.equal((await process(t, inquiry())).outcome, 'nabidka');
+    assert.match(prompt, new RegExp(`Běžící zakázky[\\s\\S]*- ${job}: `));
+    const created = jobOfMessage(t.raw, '<new@x.cz>');
+    assert.notEqual(created.id, job);
+    assert.deepEqual({ ...created, id: 0 }, { id: 0, stage: 'nabidka', maybe_job_id: maybe ? job : null, customer_id: c, quotes: 1 });
+  }
+});
+
+test('poptávka k zakázce, kterou AI vybrala: bez nabídky ji dostane, s nabídkou jde do konverzace', async () => {
+  for (const withQuote of [false, true]) {
+    const t = setup();
+    const { job } = seed(t.raw, { withQuote });
+    fake.ai = async () => ({ category: 'poptavka', jobChoice: job, replyLabel: 'doplneni' });
+    assert.equal((await process(t, inquiry())).outcome, withQuote ? 'odpoved' : 'nabidka');
+    const found = jobOfMessage(t.raw, '<new@x.cz>');
+    assert.equal(found.id, job);
+    assert.equal(found.quotes, 1);
+    assert.equal(count(t.raw, 'SELECT count(*) n FROM jobs'), 1);
+  }
+});
+
+test('uzavřená zakázka: dotaz ve vlákně zůstane u ní, nová poptávka založí novou i přes Re:', async () => {
   const t = setup();
   const { job } = seed(t.raw);
-  fake.ai = async () => ({ category: 'poptavka' });
-  const mail = reply({ subject: 'Poptávka – další dům', messageId: '<new@x.cz>', inReplyTo: null, references: null, attachments: [] });
-  // Cesta nové poptávky v tomto testu nemá ceník, stačí ověřit, že zpráva nešla do staré zakázky.
-  await process(t, mail).catch(() => {});
-  assert.equal(count(t.raw, `SELECT count(*) n FROM messages WHERE job_id = ? AND message_id = '<new@x.cz>'`, job), 0);
+  t.raw.exec("UPDATE jobs SET stage = 'uzavreno'");
+  fake.ai = async () => ({ category: 'dotaz' });
+  assert.equal((await process(t, reply({ attachments: [] }))).outcome, 'odpoved');
+  assert.equal(jobOfMessage(t.raw, '<reply@x.cz>').id, job);
+
+  let prompt = '';
+  fake.ai = async (_env, opts) => ((prompt = opts.user), { category: 'poptavka' });
+  assert.equal((await process(t, reply({ messageId: '<again@x.cz>', attachments: [] }))).outcome, 'nabidka');
+  const created = jobOfMessage(t.raw, '<again@x.cz>');
+  assert.notEqual(created.id, job);
+  assert.equal(created.maybe_job_id, null);
+  assert.doesNotMatch(prompt, /napsal\(a\)/, 'citace staré nabídky do AI nejde');
+});
+
+test('známý telefon z nové adresy: nová zakázka s odkazem na běžící', async () => {
+  const t = setup();
+  const { job, c } = seed(t.raw);
+  t.raw.exec("UPDATE customers SET phone = '+420 777 123 456'");
+  fake.ai = async () => ({ category: 'poptavka', phone: '777123456' });
+  await process(t, inquiry({ from: { address: 'jina@adresa.cz', name: 'Anna' } }));
+  const created = jobOfMessage(t.raw, '<new@x.cz>');
+  assert.equal(created.customer_id, c);
+  assert.equal(created.maybe_job_id, job);
+});
+
+test('neznámý odesílatel: poptávka založí zákazníka, zakázku i nabídku; reklama nic', async () => {
+  const t = setup();
+  fake.ai = async () => ({ category: 'poptavka', name: 'Karel Nový', city: 'Kroměříž' });
+  await process(t, inquiry());
+  assert.equal(count(t.raw, 'SELECT count(*) n FROM customers'), 1);
+  assert.equal(jobOfMessage(t.raw, '<new@x.cz>').quotes, 1);
+  assert.equal(count(t.raw, `SELECT count(*) n FROM quotes WHERE status <> 'ceka_na_udaje'`), 0, 'nabídka je jen koncept');
+  fake.ai = async () => ({ category: 'ostatni' });
+  assert.equal((await process(t, inquiry({ messageId: '<ad@y.cz>', from: { address: 'ad@y.cz' } }))).outcome, 'ignorovano');
+  assert.equal(count(t.raw, 'SELECT count(*) n FROM jobs'), 1);
 });
 
 test('e-mail bez Re: od známého klienta, který není poptávkou, zůstane odpovědí k jeho zakázce', async () => {

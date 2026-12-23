@@ -18,7 +18,7 @@ const envModule = { nowIso: () => new Date().toISOString(), flag: () => true, ma
 const pipeline = load('src/lib/quotes/pipeline.ts');
 const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const contact = load('src/lib/quotes/contact.ts');
-const matching = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs });
+const matching = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs, './pipeline': pipeline });
 const replies = load('src/lib/quotes/replies.ts', { './pipeline': pipeline });
 const model = load('src/lib/quotes/model.ts', { '../../data/calculator.json': JSON.parse(readFileSync('src/data/calculator.json', 'utf8')) });
 const pricing = load('src/lib/quotes/pricing.ts', { './model': model, '../../data/pricing.json': JSON.parse(readFileSync('src/data/pricing.json', 'utf8')) });

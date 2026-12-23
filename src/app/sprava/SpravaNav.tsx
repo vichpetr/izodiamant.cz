@@ -3,6 +3,7 @@ import { getDB } from '@/lib/db';
 import { UI_FLAGS, getUiFlags } from '@/lib/uiFlags';
 import { cn } from '@/lib/utils';
 import { setUiFlagAction } from './actions';
+import ActivityTracker from './ActivityTracker';
 import SignOutButton from './SignOutButton';
 import { Toaster } from './toast';
 import UiFlagsMenu from './UiFlagsMenu';
@@ -10,6 +11,7 @@ import SpravaMobileNav from './SpravaMobileNav';
 import SpravaTabletMenu from './SpravaTabletMenu';
 
 const TABS = [
+  { href: '/sprava/dnes', label: 'Dnes' },
   { href: '/sprava/zakazky', label: 'Zakázky' },
   { href: '/sprava/zakaznici', label: 'Zákazníci' },
   { href: '/sprava/cenik', label: 'Ceník' },
@@ -19,11 +21,10 @@ const TABS = [
   { href: '/sprava/log', label: 'Audit log' },
 ] as const;
 
-export type SpravaTab = (typeof TABS)[number]['href'] | '/sprava/dnes';
+export type SpravaTab = (typeof TABS)[number]['href'];
 
 export default async function SpravaNav({ active, email }: { active: SpravaTab; email?: string | null }) {
   const flags = await getUiFlags(getDB(), email);
-  const current = active === '/sprava/dnes' ? '/sprava/zakazky' : active;
   const options = Object.entries(UI_FLAGS).map(([flag, def]) => ({ flag, ...def, on: flags[flag] ?? false }));
   return (
     <header className="relative bg-neutral-dark text-white" data-sprava-mobile-nav="">
@@ -40,7 +41,7 @@ export default async function SpravaNav({ active, email }: { active: SpravaTab; 
                 prefetch={false}
                 className={cn(
                   'text-xs font-black uppercase tracking-widest px-3 py-2 rounded-lg transition-colors',
-                  current === t.href
+                  active === t.href
                     ? 'bg-white/10 text-primary'
                     : 'text-white/60 hover:text-white',
                 )}
@@ -50,7 +51,7 @@ export default async function SpravaNav({ active, email }: { active: SpravaTab; 
             ))}
           </nav>
         </div>
-        <SpravaTabletMenu active={current} label={TABS.find((tab) => tab.href === current)?.label} links={TABS} email={email}>
+        <SpravaTabletMenu active={active} label={TABS.find((tab) => tab.href === active)?.label} links={TABS} email={email}>
           <UiFlagsMenu options={options} action={setUiFlagAction} mobile />
           <SignOutButton className="min-h-11 w-full rounded-lg px-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" />
         </SpravaTabletMenu>
@@ -63,11 +64,12 @@ export default async function SpravaNav({ active, email }: { active: SpravaTab; 
           <SignOutButton />
         </div>
       </div>
-      <SpravaMobileNav active={active} links={TABS.slice(2)}>
+      <SpravaMobileNav active={active} links={TABS.slice(3)}>
         <UiFlagsMenu options={options} action={setUiFlagAction} mobile />
         <SignOutButton className="min-h-11 w-full rounded-lg px-3 text-left" />
       </SpravaMobileNav>
       <Toaster />
+      <ActivityTracker />
     </header>
   );
 }

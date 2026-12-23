@@ -45,6 +45,9 @@ import AttachmentsPanel from './AttachmentsPanel';
 import EmailPanel from './EmailPanel';
 import RepliesPanel from './RepliesPanel';
 import NextStepCard from './NextStepCard';
+import Breadcrumb from '../zakazky/Breadcrumb';
+import JobActions from '../zakazky/JobActions';
+import { getJobSummary } from '@/lib/quotes/timeline';
 import ReviewLinkCard from './ReviewLinkCard';
 import OutputPanel from './OutputPanel';
 import QuoteActions from './QuoteActions';
@@ -119,6 +122,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
         .catch(() => null)
     : null;
   const db = getDB();
+  const summary = quote.job_id && db ? await getJobSummary(db, quote.job_id).catch(() => null) : null;
   const replies = quote.job_id && db ? await listReplies(db, quote.job_id).catch(() => []) : [];
   const missing = parseJsonArray(quote.missing);
   const latest = versions[0] ?? null;
@@ -152,7 +156,14 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
         <div>
           <div className="flex flex-wrap gap-4 text-[11px] font-black uppercase tracking-widest text-neutral-dark/70">
             <Link href="/sprava/nabidky" className="rounded hover:text-neutral-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">← Všechny nabídky</Link>
-            {quote.job_id && <Link href={`/sprava/zakazky/${quote.job_id}`} className="rounded hover:text-neutral-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink">← Zakázka</Link>}
+          </div>
+          <div className="mt-2">
+            <Breadcrumb
+              customer={summary?.customer_id ? { id: summary.customer_id, name: summary.customer_name ?? quote.client_name } : quote.customer_id ? { id: quote.customer_id, name: quote.client_name } : null}
+              job={summary ? { id: summary.id, label: summary.title ?? `Zakázka #${summary.id}` } : null}
+              quotes={[{ id: quote.id, number: quote.number }]}
+              current={quote.id}
+            />
           </div>
           <div className="flex flex-wrap items-center gap-3 mt-1">
             <h1 className="text-2xl font-black uppercase italic text-neutral-dark tracking-tight">{quote.number ?? `Nabídka #${quote.id}`}</h1>
@@ -193,6 +204,7 @@ async function QuoteDetail({ id, step, status }: { id: number; step: number; sta
           acceptAction={acceptJobAction}
           stageAction={changeStageAction}
           realizeAction={realizeJobAction}
+          actions={summary && <JobActions job={summary} onDetail skip={['nabidka']} />}
         />
       )}
 

@@ -53,7 +53,10 @@ U "pokracovani" (a vždy, když je zpráva označená jako odpověď v rozjeté 
  "region": "praha"|"stredocesky"|"jihocesky"|"plzensky"|"karlovarsky"|"ustecky"|"liberecky"|"kralovehradecky"|"pardubicky"|"vysocina"|"jihomoravsky"|"olomoucky"|"zlinsky"|"moravskoslezsky"|null,
  "material": "cihla"|"kamen"|"beton"|"jine"|null, "thicknessCm": number|null, "lengthM": number|null,
  "technologies": ["retezova-pila"|"diamantove-lano"|"chemicka-injektaz"],
- "replyLabel": "doplneni" (posílá chybějící údaje, rozměry, podklady) | "dotaz" (ptá se) | "souhlas" (přijímá nabídku, objednává) | "odmitnuti" (nabídku nechce) | "termin" (domlouvá termín realizace nebo prohlídky) | "reklamace" (stížnost na provedenou práci) | "jine" | null}`,
+ "replyLabel": "doplneni" (posílá chybějící údaje, rozměry, podklady) | "dotaz" (ptá se) | "souhlas" (přijímá nabídku, objednává) | "odmitnuti" (nabídku nechce) | "termin" (domlouvá termín realizace nebo prohlídky) | "reklamace" (stížnost na provedenou práci) | "jine" | null,
+ "jobChoice": number | "nova" | "nejiste" | null}
+"jobChoice" vyplň jen když vstup obsahuje seznam běžících zakázek klienta: číslo zakázky, které se e-mail týká; "nova", když jde o jiný objekt nebo jinou práci; "nejiste", když to z e-mailu nejde poznat. Nehádej.
+Nová žádost o nabídku pro jiný objekt je "poptavka", i když ji klient poslal jako odpověď na starší e-mail.`,
   },
   {
     key: 'revize',

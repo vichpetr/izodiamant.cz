@@ -154,6 +154,36 @@ export async function transitionStage(db: JobsDb, jobId: number, to: JobStage, o
     .bind(to, reason, at, jobId, from)
     .run();
   if (res.meta.changes === 0) return false;
-  await logEvent(db, jobId, 'stage', { from, to, ...(reason ? { reason } : {}), ...opts.event }, opts.actor, at);
+  const closedQuotes = to === LOST_STAGE ? await closeQuotes(db, jobId, at) : [];
+  if (from === LOST_STAGE) await reopenQuotes(db, jobId, at);
+  await logEvent(db, jobId, 'stage', { from, to, ...(reason ? { reason } : {}), ...opts.event, ...(closedQuotes.length ? { closedQuotes } : {}) }, opts.actor, at);
   return true;
+}
+
+/** Se ztracenou zakázkou se zavřou i její rozdělané a odeslané nabídky. Vrací jejich původní stavy. */
+async function closeQuotes(db: JobsDb, jobId: number, at: string): Promise<{ id: number; status: string }[]> {
+  const row = await db
+    .prepare(`SELECT json_group_array(json_object('id', id, 'status', status)) AS list FROM quotes WHERE job_id = ? AND status NOT IN ('prijato', 'odmitnuto')`)
+    .bind(jobId)
+    .first<{ list: string }>();
+  const open = JSON.parse(row?.list ?? '[]') as { id: number; status: string }[];
+  if (open.length) {
+    await db
+      .prepare(`UPDATE quotes SET status = 'odmitnuto', updated_at = ? WHERE job_id = ? AND status NOT IN ('prijato', 'odmitnuto')`)
+      .bind(at, jobId)
+      .run();
+  }
+  return open;
+}
+
+/** Znovu otevřená zakázka vrátí nabídkám stav, který měly, než je ztráta zavřela. */
+async function reopenQuotes(db: JobsDb, jobId: number, at: string): Promise<void> {
+  const row = await db
+    .prepare(`SELECT payload FROM job_events WHERE job_id = ? AND type = 'stage' AND json_valid(payload) AND json_extract(payload, '$.to') = ? ORDER BY id DESC LIMIT 1`)
+    .bind(jobId, LOST_STAGE)
+    .first<{ payload: string }>();
+  const closed = row ? (JSON.parse(row.payload) as { closedQuotes?: { id: number; status: string }[] }).closedQuotes : null;
+  for (const q of Array.isArray(closed) ? closed : []) {
+    await db.prepare(`UPDATE quotes SET status = ?, updated_at = ? WHERE id = ? AND job_id = ? AND status = 'odmitnuto'`).bind(q.status, at, q.id, jobId).run();
+  }
 }

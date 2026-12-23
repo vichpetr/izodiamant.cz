@@ -25,6 +25,9 @@ export interface QuoteListRow extends Quote {
 
 export interface InboxRow {
   id: number;
+  /** Kam zpráva patří (podle zprávy v modelu zakázky, jinak podle nabídky). */
+  job_id: number | null;
+  customer_id: number | null;
   from_email: string | null;
   from_name: string | null;
   subject: string | null;
@@ -288,9 +291,10 @@ export async function listInbox(limit = 30): Promise<InboxRow[]> {
   if (!db) return [];
   const { results } = await db
     .prepare(
-      `SELECT id, from_email, from_name, subject, received_at, status, quote_id, error, processed_at, NULL AS body_text,
-              json_extract(extracted, '$.summary') AS summary
-       FROM inbox_messages ORDER BY processed_at DESC LIMIT ?`,
+      `SELECT i.id, i.from_email, i.from_name, i.subject, i.received_at, i.status, i.quote_id, i.error, i.processed_at, NULL AS body_text,
+              json_extract(i.extracted, '$.summary') AS summary, coalesce(m.job_id, q.job_id) AS job_id, m.customer_id
+         FROM inbox_messages i LEFT JOIN messages m ON m.id = i.msg_id LEFT JOIN quotes q ON q.id = i.quote_id
+        ORDER BY i.status = 'dotaz' AND i.quote_id IS NULL AND m.job_id IS NULL AND m.customer_id IS NULL DESC, i.processed_at DESC LIMIT ?`,
     )
     .bind(limit)
     .all<InboxRow>();

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useConfirmSubmit, type ConfirmOptions } from '../useConfirmSubmit';
 import {
   LOST_REASONS,
@@ -21,6 +21,8 @@ const actionLabels: Partial<Record<JobStage, string>> = {
   jednani: 'Jednání', odmitnuto: 'Ztraceno', nabidka: 'Zpět do přípravy',
   odeslano: 'Nabídka odeslána', podklady: 'Čeká na podklady', dotaz: 'Jen dotaz',
 };
+/** Tyhle stavy už mají tlačítko ve společných akcích. */
+const IN_ACTIONS: readonly JobStage[] = ['realizace', 'hotovo', 'odmitnuto', 'uzavreno', 'poptavka'];
 const focusCls = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink';
 
 const fmtDate = (iso: string) => {
@@ -40,7 +42,10 @@ export default function NextStepCard({
   acceptAction,
   realizeAction,
   stageAction,
+  actions,
 }: {
+  /** Společné akce zakázky (JobActions); ostatní změny stavu se pak schovají pod „Změnit stav ručně“. */
+  actions?: ReactNode;
   jobId: number;
   nextStep: string | null;
   nextStepAt: string | null;
@@ -65,7 +70,7 @@ export default function NextStepCard({
   const done = REALIZED_STAGES.some((s) => s === stage);
   const targets = allowedTargets(stage);
   if (stage === 'realizace') targets.push('realizace');
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
+  const manual = actions ? targets.filter((t) => t === 'prijato' ? stage === 'realizace' : !IN_ACTIONS.includes(t)) : targets;
 
   const options = (target: JobStage): ConfirmOptions => {
     const title = stage === 'realizace' && target === 'realizace' ? 'Přeplánovat'
@@ -94,13 +99,33 @@ export default function NextStepCard({
             {realized ? 'Datum realizace' : optional ? 'Termín realizace (nepovinné)' : 'Termín realizace'}
           </label>
           <input id={fieldId} type="date" name={realized ? 'realized_at' : 'planned_at'} required={!optional}
-            defaultValue={realized ? today : target === 'realizace' && stage === 'realizace' ? date : ''}
+            defaultValue={stage === 'realizace' && (realized || target === 'realizace') ? date : ''}
             className={`${inputCls} ${focusCls}`} />
         </>,
       };
     }
     return base;
   };
+
+  const stageButtons = (
+    <div className="flex flex-wrap gap-2">
+      {manual.map((target) => {
+        const opts = options(target);
+        const handler = target === 'hotovo' ? realizeFormAction
+          : target === 'prijato' || target === 'realizace' ? acceptFormAction : stageFormAction;
+        return (
+          <form key={target} action={handler} onSubmit={confirmSubmit(opts)}>
+            <input type="hidden" name="job_id" value={jobId} />
+            <input type="hidden" name="stage" value={target} />
+            <button type="submit" disabled={accepting || realizing || changing}
+              className={`${target === 'hotovo' || target === 'prijato' ? primarySmall : ghostBtn} ${focusCls}`}>
+              {opts.title}
+            </button>
+          </form>
+        );
+      })}
+    </div>
+  );
 
   return (
     <section className={`${cardCls} !py-4 space-y-3`}>
@@ -117,25 +142,13 @@ export default function NextStepCard({
         )}
         {lostReason && stage === LOST_STAGE && <span className="text-xs text-red-800">důvod: {lostReasonLabel(lostReason)}</span>}
       </div>
-      {targets.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {targets.map((target) => {
-            const opts = options(target);
-            const handler = target === 'hotovo' ? realizeFormAction
-              : target === 'prijato' || target === 'realizace' ? acceptFormAction : stageFormAction;
-            return (
-              <form key={target} action={handler} onSubmit={confirmSubmit(opts)}>
-                <input type="hidden" name="job_id" value={jobId} />
-                <input type="hidden" name="stage" value={target} />
-                <button type="submit" disabled={accepting || realizing || changing}
-                  className={`${target === 'hotovo' || target === 'prijato' ? primarySmall : ghostBtn} ${focusCls}`}>
-                  {opts.title}
-                </button>
-              </form>
-            );
-          })}
-        </div>
-      )}
+      {actions}
+      {manual.length > 0 && (actions ? (
+        <details className="text-sm">
+          <summary className={`w-fit cursor-pointer py-1 font-bold text-neutral-dark/70 ${focusCls}`}>Změnit stav ručně</summary>
+          <div className="mt-2">{stageButtons}</div>
+        </details>
+      ) : stageButtons)}
 
       <form onSubmit={submitWithoutReset(formAction)} className="flex flex-wrap items-center gap-3">
         <label htmlFor={reminderId} className="text-xs font-bold text-neutral-dark/70 shrink-0">Připomenout</label>

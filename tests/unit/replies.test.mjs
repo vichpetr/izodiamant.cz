@@ -20,7 +20,7 @@ const pipeline = load('src/lib/quotes/pipeline.ts');
 const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const replies = load('src/lib/quotes/replies.ts', { './pipeline': pipeline, './jobs': jobs });
 const contact = load('src/lib/quotes/contact.ts');
-const matching = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs });
+const matching = load('src/lib/quotes/matching.ts', { './contact': contact, './jobs': jobs, './pipeline': pipeline });
 const { MAX_REPLY_CHARS, REPLY_LABELS, listReplies, mailAttachmentKey, parseReplyLabel, pendingMailFiles, replyAction, replyText, saveMailAttachment } = replies;
 
 function freshDb() {
@@ -198,24 +198,7 @@ test('zakázka bez nabídky: přílohy čekají u zprávy, první nabídka je p�
   assert.equal(rows[0].attachments, 'plan.pdf');
 });
 
-test('fronta „K zařazení“: přílohy čekají, ruční přiřazení je převezme do podkladů', async () => {
-  const { raw, db } = freshDb();
-  const { jobId, quoteId } = seedJobWithQuote(raw);
-  const msgId = await jobs.recordMessage(db, { jobId: null, direction: 'in', kind: 'odpoved', messageId: '<k@x>', bodyText: 'Posílám výkres', createdBy: 'system' });
-  await saveAttachments(db, '<k@x>', ['vykres.pdf'], msgId);
-  const inboxId = Number(
-    raw
-      .prepare(`INSERT INTO inbox_messages (mailbox, message_id, from_email, subject, status, body_text, processed_at, msg_id) VALUES ('box', '<k@x>', 'anna@x.cz', 'Re: x', 'dotaz', 'Posílám výkres', 'x', ?)`)
-      .run(msgId).lastInsertRowid,
-  );
-  assert.equal(await matching.assignInboxMessage(db, inboxId, quoteId, 'admin'), '<k@x>');
-  assert.equal(await matching.assignInboxMessage(db, inboxId, quoteId, 'admin'), '<k@x>');
-  assert.deepEqual({ ...raw.prepare('SELECT quote_id, job_id, message_id FROM quote_files').get() }, { quote_id: quoteId, job_id: jobId, message_id: msgId });
-  assert.equal(count(raw, 'SELECT count(*) n FROM quote_files'), 1);
-  assert.equal((await pendingMailFiles(db, quoteId, '<k@x>')).length, 1);
-});
-
-test('chybějící tabulka mail_attachments (web dřív než schéma): odpovědi bez příloh, přiřazení skončí jasnou chybou', async () => {
+test('chybějící tabulka mail_attachments (web dřív než schéma): odpovědi bez příloh', async () => {
   const { raw, db } = freshDb();
   const { jobId, quoteId } = seedJobWithQuote(raw);
   const msgId = await jobs.recordMessage(db, { jobId: null, direction: 'in', kind: 'odpoved', messageId: '<t@x>', bodyText: 'Ano', createdBy: 'system' });
@@ -226,9 +209,6 @@ test('chybějící tabulka mail_attachments (web dřív než schéma): odpovědi
   raw.exec('DROP TABLE mail_attachments');
   const rows = await listReplies(db, jobId);
   assert.deepEqual(rows.map((r) => [r.body_text, r.attachments]), [['Souhlas', null]]);
-  const err = await matching.assignInboxMessage(db, inboxId, quoteId, 'admin').catch((e) => e);
-  assert.ok(replies.isMissingMailAttachments(err), String(err));
-  assert.equal(raw.prepare('SELECT status FROM inbox_messages WHERE id = ?').get(inboxId).status, 'dotaz');
 });
 
 test('podklad smazané nabídky se do jiné nabídky znovu nepřevezme', async () => {

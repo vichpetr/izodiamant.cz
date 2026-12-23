@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   lost_reason TEXT,
   next_step TEXT,
   next_step_at TEXT,
+  handled_at TEXT,                        -- „Vyřízeno, odpověď není potřeba“; db/migrations/2026-12-23-crm-provazanost.sql
+  maybe_job_id INTEGER,                   -- zakázka, ke které e-mail možná patří (nejistý případ); tamtéž
   source TEXT NOT NULL DEFAULT 'manual',  -- manual | kontakt | kalkulacka | zednictvi | email
   utm_source TEXT,
   utm_medium TEXT,
@@ -137,8 +139,9 @@ CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   thread_id INTEGER REFERENCES threads(id) ON DELETE SET NULL,
   job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  customer_id INTEGER,                    -- jen zpráva bez zakázky; db/migrations/2026-12-23-crm-provazanost.sql
   direction TEXT NOT NULL,                -- in | out | internal
-  kind TEXT NOT NULL,                     -- poptavka | odpoved | nabidka | podekovani | pripominka | koncept | interni
+  kind TEXT NOT NULL,                     -- poptavka | odpoved | nabidka | podekovani | pripominka | koncept | zprava | interni | hovor
   message_id TEXT UNIQUE,                 -- RFC 5322 Message-ID (NULL u interních poznámek)
   in_reply_to TEXT,
   references_ids TEXT,                    -- hlavička References (mezerou oddělená ID)
@@ -416,6 +419,34 @@ CREATE TABLE IF NOT EXISTS mail_campaign_recipients (
   sent_at TEXT,
   PRIMARY KEY (campaign_id, email_norm)
 );
+
+-- Vratné úpravy správy (sloučení, přesun zprávy): payload drží původní hodnoty řádků (src/lib/quotes/undo.ts).
+CREATE TABLE IF NOT EXISTS crm_undo (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,                     -- merge_jobs | merge_customers | move_message | attach_messages
+  label TEXT NOT NULL,
+  customer_id INTEGER,
+  job_id INTEGER,
+  payload TEXT NOT NULL,                  -- JSON
+  actor TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  undone_at TEXT,
+  undone_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_crm_undo_job ON crm_undo(job_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_crm_undo_customer ON crm_undo(customer_id, created_at DESC);
+
+-- Návštěvy správy (src/lib/adminActivity.ts): jen kdo, kdy a jak dlouho, žádný obsah.
+CREATE TABLE IF NOT EXISTS admin_visits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  device TEXT NOT NULL,                   -- pocitac | mobil
+  started_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  active_seconds INTEGER NOT NULL DEFAULT 0,
+  edits INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_admin_visits_email ON admin_visits(email, last_seen_at DESC);
 
 -- Drobný stav workeru (zámek pollingu, čas posledního běhu).
 CREATE TABLE IF NOT EXISTS app_state (

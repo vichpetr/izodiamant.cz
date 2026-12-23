@@ -10,6 +10,8 @@ import { useMemo, useState } from 'react';
 import type { CustomerOverview, Segment } from '@/lib/quotes/customers';
 import ActionForm, { type ActionState } from './ActionForm';
 import { Icons } from '@/components/Icons';
+import { matchesText } from '@/lib/quotes/jobList';
+import { MergeCustomersDialog } from './zakaznici/CustomerActions';
 
 type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 export type CustomerRow = CustomerOverview & { segment: Segment | null };
@@ -74,10 +76,11 @@ export default function CustomerTable({
   const [lastTo, setLastTo] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
+  const [merging, setMerging] = useState(false);
+
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return customers.filter((c) => {
-      if (q && ![c.name, c.email, c.phone, c.project].some((v) => (v ?? '').toLowerCase().includes(q))) return false;
+      if (!matchesText(query, [c.name, c.email, c.phone, c.project], c.phone)) return false;
       if (!inGroup(c, segment)) return false;
       if (won === 'yes' && !c.jobs_won && !c.realized_at) return false;
       if (won === 'no' && (c.jobs_won || c.realized_at)) return false;
@@ -134,11 +137,10 @@ export default function CustomerTable({
     <input
       type="checkbox"
       checked={selected.has(c.id)}
-      disabled={!canMail(c)}
       onChange={() => toggle(c.id)}
-      aria-label={`Vybrat ${c.name} do rozesílky`}
-      title={canMail(c) ? 'Vybrat do rozesílky' : c.opted_out ? 'Odhlášen z rozesílek' : 'Bez e-mailu'}
-      className="h-5 w-5 accent-[#5c6a00] disabled:opacity-30"
+      aria-label={`Vybrat: ${c.name}`}
+      title={canMail(c) ? undefined : c.opted_out ? 'Odhlášen z rozesílek, jde jen sloučit' : 'Bez e-mailu, jde jen sloučit'}
+      className="h-5 w-5 shrink-0 accent-[#5c6a00]"
     />
   );
 
@@ -204,11 +206,24 @@ export default function CustomerTable({
           <span className="text-sm font-bold">Vybráno {selected.size} {selected.size === 1 ? 'kontakt' : selected.size < 5 ? 'kontakty' : 'kontaktů'}</span>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setSelected(new Set())} className="text-[11px] font-black uppercase tracking-widest px-3 py-2 rounded-lg text-white/60 hover:text-white max-sm:min-h-11">Zrušit výběr</button>
-            <button type="button" onClick={openComposer} className="text-[11px] font-black uppercase tracking-widest px-4 py-2 rounded-lg bg-primary text-neutral-dark hover:opacity-90 max-sm:min-h-11">
+            {selectedRows.length >= 2 && selectedRows.length <= 11 && (
+              <button type="button" onClick={() => setMerging(true)} className="text-[11px] font-black uppercase tracking-widest px-4 py-2 rounded-lg bg-white text-neutral-dark hover:opacity-90 max-sm:min-h-11">
+                Sloučit…
+              </button>
+            )}
+            <button type="button" onClick={openComposer} disabled={!selectedRows.some(canMail)} className="text-[11px] font-black uppercase tracking-widest px-4 py-2 rounded-lg bg-primary text-neutral-dark hover:opacity-90 disabled:opacity-40 max-sm:min-h-11">
               Připravit e-mail →
             </button>
           </div>
         </div>
+      )}
+
+      {merging && (
+        <MergeCustomersDialog
+          people={selectedRows.map((c) => ({ id: c.id, name: c.name, contact: [c.email, c.phone].filter(Boolean).join(' · '), jobs: c.jobs_total }))}
+          onClose={() => setMerging(false)}
+          onDone={() => { setMerging(false); setSelected(new Set()); }}
+        />
       )}
 
       {filtered.length === 0 ? (

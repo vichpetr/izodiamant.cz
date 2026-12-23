@@ -89,6 +89,16 @@ Po každém pushi / vytvoření MR ověř pipeline a při chybě ji oprav – na
   (1 trip per day). The rates are snapshotted per
   quote (`quotes.transport_calc`), so later edits don't change issued quotes. The public web
   does **not** use this yet — it stays on `calculator.json` (owner's call).
+- `/sprava/dnes` (landing after login), `/sprava/zakazky`, `/sprava/zakaznici` — the CRM. Every job action comes from
+  one list, `jobActions()` in `src/lib/quotes/jobActions.ts`, rendered by `zakazky/JobActions.tsx` in the job list, job,
+  quote and customer detail — add an action there, not to a single screen. Filters and search run in the browser
+  (`src/lib/quotes/jobList.ts`). Merging jobs/customers and moving messages go through `Reversible`
+  (`src/lib/quotes/undo.ts`, table `crm_undo`) so they can be undone. A lost job closes its open quotes and reopening
+  restores them (`pipeline.ts`).
+- **Inbox routing:** thread headers / quote number win; otherwise AI picks from the sender's running jobs and
+  `planInbound()` (`src/lib/quotes/matching.ts`) decides. Uncertain = new job + draft quote with `jobs.maybe_job_id`.
+- `/sprava/log?pohled=cas` — admin visits and active time (`ActivityTracker` → `POST /sprava/aktivita` → `admin_visits`,
+  logic in `src/lib/adminActivity.ts`); no content is logged, rows are deleted after 12 months.
 - `/sprava/prompty` — admin: editable AI prompts. Defaults + fixed JSON output schemas live in `src/lib/quotes/prompts.ts` (shared with `quotes-worker/` like the other quotes code); overrides are in D1 `ai_prompts` and `quotes-worker/src/prompts.ts` `getSystemPrompt()` reads them on every AI call. A new AI prompt = add it to that registry, don't inline it in the worker.
 - `next.config.ts` declares legacy redirects (`/sluzby`, `/kontakt`, old service slugs,
   `/category/reference` → `/reference`, `/reference/strana/1` → `/reference`, `/clanky`,

@@ -4,17 +4,11 @@
 // Sdílí web i quotes-worker – relativní importy, žádné `@/` aliasy.
 
 import { normalizeEmail, phoneKey } from './contact';
+import { STAGES } from './pipeline';
+import { Reversible, type BatchDb, type BatchStmt } from './undo';
 
-interface Stmt {
-  bind(...values: unknown[]): Stmt;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-  run(): Promise<unknown>;
-}
-export interface MergeDb {
-  prepare(query: string): Stmt;
-  batch(statements: Stmt[]): Promise<unknown[]>;
-}
+export type MergeDb = BatchDb;
+type Stmt = BatchStmt;
 
 export type DuplicateReason = 'email' | 'telefon' | 'jmeno' | 'domena';
 
@@ -170,13 +164,15 @@ interface CustomerRow {
   created_at: string;
   last_contact_at: string | null;
   merged_into_id: number | null;
+  [col: string]: unknown;
 }
 
 /**
  * Sloučí `dupId` do `keepId` v jedné dávce (D1 batch = jedna transakce): přepojí nabídky,
- * zakázky, e-maily a identity, doplní hlavnímu záznamu chybějící údaje a duplikát označí.
+ * zakázky, zprávy, e-maily a identity, doplní hlavnímu záznamu chybějící údaje a duplikát
+ * označí. Jde vrátit (undo.ts).
  */
-export async function mergeCustomers(db: MergeDb, keepId: number, dupId: number, actor: string): Promise<{ keepName: string; dupName: string }> {
+export async function mergeCustomers(db: MergeDb, keepId: number, dupId: number, actor: string): Promise<{ keepName: string; dupName: string; undoId: string }> {
   if (keepId === dupId) throw new Error('Nelze sloučit kontakt sám se sebou.');
   const get = (id: number) => db.prepare('SELECT * FROM customers WHERE id = ?').bind(id).first<CustomerRow>();
   const [keep, dup] = [await get(keepId), await get(dupId)];
@@ -205,28 +201,100 @@ export async function mergeCustomers(db: MergeDb, keepId: number, dupId: number,
   const job = await db.prepare('SELECT id FROM jobs WHERE customer_id = ? ORDER BY updated_at DESC LIMIT 1').bind(keepId).first<{ id: number }>();
   const dupJob = await db.prepare('SELECT id FROM jobs WHERE customer_id = ? ORDER BY updated_at DESC LIMIT 1').bind(dupId).first<{ id: number }>();
 
-  await db.batch([
-    db.prepare('UPDATE quotes SET customer_id = ? WHERE customer_id = ?').bind(keepId, dupId),
-    db.prepare('UPDATE jobs SET customer_id = ? WHERE customer_id = ?').bind(keepId, dupId),
-    db.prepare('UPDATE email_log SET customer_id = ? WHERE customer_id = ?').bind(keepId, dupId),
-    db.prepare('UPDATE contact_identities SET customer_id = ? WHERE customer_id = ?').bind(keepId, dupId),
-    ...identities
-      .filter(([kind, v]) => v && v !== (kind === 'email' ? keepEmail : keepPhone))
-      .map(([kind, v]) =>
-        db
-          .prepare(`INSERT OR IGNORE INTO contact_identities (customer_id, kind, value_norm, source, created_at) VALUES (?, ?, ?, 'merge', ?)`)
-          .bind(keepId, kind, v, now),
-      ),
-    db
-      .prepare(
-        `UPDATE customers SET email = coalesce(email, ?), phone = coalesce(phone, ?), project = ?, job_size = coalesce(job_size, ?),
-           realized_at = coalesce(realized_at, ?), last_contact_at = ?, email_norm = ?, phone_norm = ?, updated_at = ? WHERE id = ?`,
-      )
-      .bind(dup.email, dup.phone, project, dup.job_size, dup.realized_at, lastContact, keepEmail, keepPhone, now, keepId),
-    db.prepare('UPDATE customers SET merged_into_id = ?, updated_at = ? WHERE id = ?').bind(keepId, now, dupId),
+  const change = new Reversible(db);
+  change.requires('customers', keepId);
+  for (const name of ['quotes', 'jobs', 'messages', 'email_log', 'contact_identities']) await change.relink(name, 'customer_id', dupId, keepId);
+  for (const [kind, value] of identities) {
+    if (!value || value === (kind === 'email' ? keepEmail : keepPhone)) continue;
+    const known = await db.prepare('SELECT id FROM contact_identities WHERE kind = ? AND value_norm = ?').bind(kind, value).first();
+    if (known) continue;
+    const row = { customer_id: keepId, kind, value_norm: value, source: 'merge', created_at: now };
+    change.add('contact_identities', row, { kind, value_norm: value, source: 'merge' });
+  }
+  change.update('customers', keep, {
+    email: keep.email ?? dup.email,
+    phone: keep.phone ?? dup.phone,
+    project,
+    job_size: keep.job_size ?? dup.job_size,
+    realized_at: keep.realized_at ?? dup.realized_at,
+    last_contact_at: lastContact,
+    email_norm: keepEmail,
+    phone_norm: keepPhone,
+  });
+  change.update('customers', dup, { merged_into_id: keepId });
+  change.log(db.prepare('UPDATE customers SET updated_at = ? WHERE id IN (?, ?)').bind(now, keepId, dupId));
+  change.log(
     db
       .prepare('INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, ?, ?, ?, ?)')
       .bind(job?.id ?? dupJob?.id ?? null, 'merge', JSON.stringify({ keepId, dupId, dupName: dup.name, dupEmail: dup.email, dupPhone: dup.phone }), actor, now),
-  ]);
-  return { keepName: keep.name, dupName: dup.name };
+  );
+  const undoId = await change.commit({ kind: 'merge_customers', label: `Sloučení se zákazníkem „${dup.name}“`, customerId: keepId, actor, at: now });
+  return { keepName: keep.name, dupName: dup.name, undoId };
+}
+
+/** Pořadí stavů pro sloučení zakázek: zůstane ten, který je dál. */
+const STAGE_ORDER: readonly string[] = ['odmitnuto', 'dotaz', ...STAGES.filter((s) => s !== 'odmitnuto' && s !== 'dotaz')];
+
+type JobRow = Record<string, unknown> & { id: number; stage: string; title: string | null; customer_id: number | null; updated_at: string };
+
+/**
+ * Sloučí zakázku `dupId` do `keepId`: nabídky, zprávy, soubory i historie se přepojí,
+ * chybějící údaje se doplní a prázdná zakázka zmizí (její řádek drží crm_undo).
+ */
+export async function mergeJobs(db: MergeDb, keepId: number, dupId: number, actor: string): Promise<{ undoId: string }> {
+  if (keepId === dupId) throw new Error('Nelze sloučit zakázku samu se sebou.');
+  const get = (id: number) => db.prepare('SELECT * FROM jobs WHERE id = ?').bind(id).first<JobRow>();
+  const [keep, dup] = [await get(keepId), await get(dupId)];
+  if (!keep || !dup) throw new Error('Zakázka nebyla nalezena.');
+  if (keep.customer_id && dup.customer_id && keep.customer_id !== dup.customer_id) throw new Error('Zakázky patří různým zákazníkům. Nejdřív slučte zákazníky.');
+
+  const now = new Date().toISOString();
+  const change = new Reversible(db);
+  change.requires('jobs', keepId);
+  for (const name of ['quotes', 'quote_files', 'threads', 'messages', 'job_events', 'email_log']) await change.relink(name, 'job_id', dupId, keepId);
+  const matches = await db.prepare('SELECT * FROM review_matches WHERE job_id = ?').bind(dupId).all<Record<string, unknown>>();
+  for (const row of matches.results) {
+    change.remove('review_matches', row, 'review_id');
+    change.add('review_matches', { ...row, job_id: keepId }, { review_id: row.review_id });
+  }
+  const link = await db.prepare('SELECT * FROM review_links WHERE job_id = ?').bind(dupId).first<Record<string, unknown>>();
+  if (link) {
+    const own = await db.prepare('SELECT token FROM review_links WHERE job_id = ?').bind(keepId).first();
+    change.remove('review_links', link, 'token');
+    if (!own) change.add('review_links', { ...link, job_id: keepId }, { token: link.token });
+  }
+  const { results: hints } = await db.prepare('SELECT id FROM jobs WHERE maybe_job_id = ?').bind(dupId).all<{ id: number }>();
+  change.change('jobs', hints.map((h) => h.id).filter((id) => id !== keepId), 'maybe_job_id', dupId, keepId);
+
+  const filled = Object.fromEntries(
+    ['customer_id', 'organization_id', 'title', 'site_address', 'city', 'region', 'value_czk', 'review_status', 'utm_source', 'utm_medium', 'utm_campaign', 'gclid', 'landing_page']
+      .map((col) => [col, keep[col] ?? dup[col] ?? null]),
+  );
+  const further = STAGE_ORDER.indexOf(dup.stage) > STAGE_ORDER.indexOf(keep.stage);
+  const lead = further ? dup : keep;
+  change.update('jobs', keep, {
+    ...filled,
+    stage: lead.stage,
+    lost_reason: lead.lost_reason,
+    realized_at: lead.realized_at ?? keep.realized_at ?? dup.realized_at,
+    next_step: lead.next_step ?? null,
+    next_step_at: lead.next_step_at ?? null,
+    handled_at: [keep.handled_at, dup.handled_at].filter(Boolean).sort().pop() ?? null,
+    maybe_job_id: keep.maybe_job_id === dupId ? null : keep.maybe_job_id,
+    updated_at: keep.updated_at > dup.updated_at ? keep.updated_at : dup.updated_at,
+  });
+  change.remove('jobs', dup);
+  const undoId = await change.commit({
+    kind: 'merge_jobs',
+    label: `Sloučení se zakázkou „${dup.title || `č. ${dupId}`}“`,
+    customerId: keep.customer_id ?? dup.customer_id,
+    jobId: keepId,
+    actor,
+    at: now,
+  });
+  await db
+    .prepare(`INSERT INTO job_events (job_id, type, payload, actor, created_at) VALUES (?, 'merge_jobs', ?, ?, ?)`)
+    .bind(keepId, JSON.stringify({ dupId, dupTitle: dup.title, undoId }), actor, now)
+    .run();
+  return { undoId };
 }
