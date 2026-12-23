@@ -162,3 +162,15 @@ test('datum realizace u kontaktu: hotová zakázka, jedno poděkování na konta
   const due = (await dueReviewRequests(db, NOW)).filter((r) => r.customerId === c);
   assert.deepEqual(due.map((r) => r.jobId), [Math.max(planned, job)]);
 });
+
+test('odhlášenému klientovi se poděkování nenabízí, po nové poptávce zase ano', async () => {
+  const { raw, db } = freshDb();
+  const { job } = setup(raw, { email: 'Anna@x.cz' });
+  await confirmRealization(db, job, '2026-12-01', 'admin', NOW);
+  assert.equal((await dueReviewRequests(db, NOW)).length, 1);
+  raw.prepare(`INSERT INTO email_optouts (email_norm, source, created_at) VALUES ('anna@x.cz', 'odkaz', ?)`).run(daysAgo(1));
+  assert.equal((await dueReviewRequests(db, NOW)).length, 0);
+  await assert.rejects(reviews.sendReviewRequest(db, job, async () => assert.fail('nesmí odejít'), 'admin', undefined, { now: NOW }), /odhlásil/);
+  raw.prepare(`UPDATE email_optouts SET removed_at = ?, removed_reason = 'poptavka-web'`).run(daysAgo(0));
+  assert.equal((await dueReviewRequests(db, NOW)).length, 1);
+});

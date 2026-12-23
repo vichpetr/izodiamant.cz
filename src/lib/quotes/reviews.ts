@@ -197,6 +197,7 @@ export async function dueReviewRequests(db: FollowUpDb, now = new Date()): Promi
               (SELECT max(created_at) FROM messages WHERE job_id = j.id AND direction = 'in' AND status = 'ok') AS lastIn
          FROM jobs j JOIN customers c ON c.id = j.customer_id
         WHERE j.stage IN ('hotovo', 'hodnoceni') AND j.realized_at IS NOT NULL AND c.merged_into_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM email_optouts o WHERE o.email_norm = lower(trim(c.email)) AND o.removed_at IS NULL)
           -- Jeden kontakt = jedno poděkování: rozhoduje jeho poslední realizovaná zakázka.
           AND NOT EXISTS (SELECT 1 FROM jobs j2 WHERE j2.customer_id = j.customer_id AND j2.stage IN ('hotovo', 'hodnoceni', 'uzavreno') AND j2.realized_at IS NOT NULL
                            AND (j2.realized_at > j.realized_at OR (j2.realized_at = j.realized_at AND j2.id > j.id)))`,
@@ -401,7 +402,7 @@ export async function sendReviewRequest(
   } = {},
 ): Promise<ReviewRequest> {
   const request = (await dueReviewRequests(db, opts.now)).find((r) => r.jobId === jobId);
-  if (!request) throw new Error('Zakázka teď na poděkování nečeká (už odešlo, klient odpověděl nebo nemá e-mail).');
+  if (!request) throw new Error('Zakázka teď na poděkování nečeká (už odešlo, klient odpověděl, odhlásil se z e-mailů nebo nemá e-mail).');
   let salutation = normalizeSalutation(opts.salutation) ?? request.salutation;
   if (!salutation && opts.suggest) salutation = normalizeSalutation(await opts.suggest(request.customerName).catch(() => null));
   if (salutation && salutation !== request.salutation) await saveSalutation(db, request.customerId, salutation);

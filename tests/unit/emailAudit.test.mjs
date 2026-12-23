@@ -298,6 +298,8 @@ test('připomínka předá typ i vazby při úspěchu a chybě; koncept je bez a
   await followup.sendFollowUp(s.env, quote, input, audit.sentBy);
   s.failSmtp(new Error('SMTP nedostupné'));
   await assert.rejects(followup.sendFollowUp(s.env, quote, input, audit.sentBy), /SMTP nedostupné/);
+  await s.env.DB.prepare(`INSERT INTO email_optouts (email_norm, source, created_at) VALUES (lower(trim(?)), 'odkaz', '2026-12-01')`).bind(mail.to).run();
+  await assert.rejects(followup.sendFollowUp(s.env, quote, input, audit.sentBy), /odhlásil/);
   assert.equal(s.logs().length, 2);
   for (const row of s.logs()) {
     assert.equal(row.kind, 'pripominka');

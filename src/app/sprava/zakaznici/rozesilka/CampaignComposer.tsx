@@ -158,7 +158,7 @@ export default function CampaignComposer({
               {(['A', 'B'] as const).map((s) => (
                 <button key={s} type="button" disabled={locked} onClick={() => applyPreset(s)} aria-pressed={preset === s}
                   className={`${ghostBtn} ${preset === s ? '!bg-primary/20 !text-primary-ink' : ''}`}>
-                  {s === 'A' ? 'Text pro zákazníky' : 'Text pro poptávky'}
+                  {s === 'A' ? 'Poděkování po realizaci' : 'Obecné přání'}
                 </button>
               ))}
             </div>

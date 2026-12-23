@@ -1,7 +1,7 @@
 'use client';
 
 // Seznam zákazníků: počet zakázek (poptané / vyhrané), poslední komunikace, skupiny pro
-// rozesílku (A = zákazníci za poslední rok, B = letos jsme si psali) a výběr příjemců.
+// rozesílku (viz segmentOf v lib/quotes/customers) a výběr příjemců.
 // Filtrace i výběr jsou klientské nad již načtenými daty.
 
 import Link from 'next/link';
@@ -36,7 +36,7 @@ type Group = 'all' | Segment | 'review' | 'optout';
 const inGroup = (c: CustomerRow, g: Group) =>
   g === 'all' || (g === 'optout' ? c.opted_out : g === 'review' ? !!c.review_requested_at : c.segment === g);
 
-const SEGMENT_SHORT: Record<Segment, string> = { A: 'Zákazník za rok', B: 'Poptávka letos' };
+const SEGMENT_SHORT: Record<Segment, string> = { A: 'Zákazník – realizace', B: 'Zákazník – nabídka' };
 
 /** Kdo smí do rozesílky: má e-mail a není odhlášený. */
 export const canMail = (c: CustomerRow) => !!c.email && c.email.includes('@') && !c.opted_out;
@@ -148,8 +148,8 @@ export default function CustomerTable({
         <summary className="cursor-pointer py-1 text-sm font-bold text-neutral-dark/70">Filtry a výběr pro rozesílku</summary>
         <div className="mt-3 space-y-4 rounded-[14px] border border-neutral-dark/10 p-3.5">
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => selectGroup('A')} className={ghostBtn}>Vybrat zákazníky za rok ({groupCount('A')})</button>
-            <button type="button" onClick={() => selectGroup('B')} className={ghostBtn}>Vybrat poptávky letos ({groupCount('B')})</button>
+            <button type="button" onClick={() => selectGroup('A')} className={ghostBtn}>Vybrat zákazníky s realizací ({groupCount('A')})</button>
+            <button type="button" onClick={() => selectGroup('B')} className={ghostBtn}>Vybrat zákazníky s nabídkou ({groupCount('B')})</button>
             <button type="button" onClick={() => selectGroup('review')} className={ghostBtn}>Vybrat se žádostí o hodnocení ({groupCount('review')})</button>
             <button type="button" onClick={toggleAllFiltered} disabled={mailable.length === 0} className={ghostBtn}>{allFilteredSelected ? 'Zrušit výběr vyfiltrovaných' : `Vybrat vyfiltrované (${mailable.length})`}</button>
             {anyFilter && <button type="button" onClick={resetFilters} className={ghostBtn}>Zrušit filtry</button>}
@@ -159,8 +159,8 @@ export default function CustomerTable({
           <label htmlFor="f-segment" className={labelCls}>Skupina</label>
           <select id="f-segment" value={segment} onChange={(e) => setSegment(e.target.value as typeof segment)} className={`${selectCls} ${mobileControlCls}`}>
             <option value="all">Všichni</option>
-            <option value="A">Zákazník za rok</option>
-            <option value="B">Poptávka letos</option>
+            <option value="A">Zákazník – realizace za rok</option>
+            <option value="B">Zákazník – nabídka letos</option>
             <option value="review">Odeslaná žádost o hodnocení</option>
             <option value="optout">Odhlášení z rozesílek</option>
           </select>

@@ -140,7 +140,7 @@ export default async function ZakaznikPage({ params }: { params: Promise<{ id: s
             {c.email && (
               <section className={`${cardCls} space-y-3.5`}>
                 <h2 className={headingCls}>Rozesílky</h2>
-                <p className={mutedCls}>{c.opted_out ? 'Zákazník je z rozesílek odhlášený.' : 'Zákazník dostává rozesílky.'}{segment && ` Skupina: ${SEGMENT_LABELS[segment]}.`}</p>
+                <p className={mutedCls}>{c.opted_out ? 'Zákazník se odhlásil. Rozesílky, připomínky ani prosby o hodnocení mu neposíláme.' : 'Zákazník dostává rozesílky.'}{segment && ` Skupina: ${SEGMENT_LABELS[segment]}.`}</p>
                 <ActionForm action={setOptOutAction}>
                   <input type="hidden" name="email" value={c.email} />
                   <input type="hidden" name="on" value={c.opted_out ? '0' : '1'} />
