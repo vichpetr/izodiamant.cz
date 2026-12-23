@@ -119,8 +119,11 @@ test('přehled: zakázky poptané/vyhrané, komunikace a skupiny A/B', async () 
   seed(raw);
   await optout.optOut(db, 'petr@example.cz', 'rucne');
   raw.prepare(`INSERT INTO quotes (customer_id, client_name, status, job_id, created_at, updated_at) VALUES (6, 'Jen Psal', 'odeslano', 7, '2025-11-01', '2026-12-01')`).run();
+  raw.prepare(`INSERT INTO customers (id, name, email, source, created_at) VALUES (90, 'Domluveno telefonem', 'tel@example.cz', 'manual', '2026-11-01')`).run();
+  raw.prepare(`INSERT INTO jobs (customer_id, stage, source, created_at, updated_at) VALUES (90, 'realizace', 'manual', '2026-11-01', '2026-11-01')`).run();
   const rows = await customers.listCustomerOverview(db);
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(customers.segmentOf(by[90], NOW), 'B', 'naplánovaná realizace bez nabídky ve správě');
   assert.equal(by[1].jobs_total, 2);
   assert.equal(by[1].jobs_won, 1);
   assert.equal(by[2].last_talk_at, '2026-11-02T10:00:00.000Z', 'koncept se nepočítá');

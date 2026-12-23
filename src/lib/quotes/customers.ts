@@ -1,5 +1,6 @@
 // Přehled kontaktů pro /sprava/zakaznici: počet zakázek, poslední komunikace, odhlášení
-// a skupiny pro rozesílku (A = realizace za poslední rok, B = letos dostali nabídku).
+// a skupiny pro rozesílku. Zákazník = dostal nabídku, nebo se s ním řešila realizace
+// (A = realizace proběhla za poslední rok, B = letošní nabídka nebo přijatá zakázka).
 // Relativní importy, žádné `@/` aliasy (testy načítají soubor samostatně).
 
 import type { OptOutDb } from './optout';
@@ -30,7 +31,7 @@ export interface CustomerOverview {
   jobs_won: number;
   /** Poslední realizovaná zakázka (datum realizace, jinak poslední změna). */
   last_realized_at: string | null;
-  /** Poslední nabídka klientovi: odeslaná ze správy, připravená jako koncept ve schránce, nebo přijatá. */
+  /** Poslední nabídka klientovi: odeslaná ze správy, připravená jako koncept ve schránce, nebo přijatá zakázka. */
   last_quoted_at: string | null;
   /** Poslední skutečná komunikace (bez konceptů, poznámek a samotných poptávek z webu). */
   last_talk_at: string | null;
@@ -55,7 +56,8 @@ const TALK_SQL = `SELECT m.created_at AS at FROM messages m JOIN jobs j ON j.id 
 // Nabídka předaná mimo správu nemá zprávu: počítá se datum založení, ne updated_at (mění ho každá úprava).
 const QUOTED_SQL = `SELECT m.created_at AS at FROM messages m JOIN jobs j ON j.id = m.job_id
    WHERE j.customer_id = c.id AND m.direction = 'out' AND m.status = 'ok' AND m.kind IN ('nabidka', 'koncept')
-  UNION ALL SELECT q.created_at FROM quotes q WHERE q.customer_id = c.id AND q.status IN ('odeslano', 'prijato')`;
+  UNION ALL SELECT q.created_at FROM quotes q WHERE q.customer_id = c.id AND q.status IN ('odeslano', 'prijato')
+  UNION ALL SELECT j.created_at FROM jobs j WHERE j.customer_id = c.id AND j.stage IN ('prijato', 'realizace')`;
 
 export async function listCustomerOverview(db: OptOutDb): Promise<CustomerOverview[]> {
   const { results } = await db
@@ -98,13 +100,13 @@ function latest(...values: (string | null | undefined)[]): string | null {
 export type Segment = 'A' | 'B';
 
 export const SEGMENT_LABELS: Record<Segment, string> = {
-  A: 'Realizace za rok',
-  B: 'Nabídka letos',
+  A: 'Zákazník – realizace',
+  B: 'Zákazník – nabídka',
 };
 
 /**
  * Skupina pro rozesílku. A: realizace za posledních 365 dní.
- * B: letos dostal nabídku a není v A (samotná poptávka nestačí).
+ * B: letos dostal nabídku nebo má přijatou zakázku a není v A (samotná poptávka nestačí).
  * Kontakty bez e-mailu a interní adresy (admini, vlastní doména) nikam nepatří.
  */
 export function segmentOf(c: Pick<CustomerOverview, 'email' | 'last_realized_at' | 'realized_at' | 'last_quoted_at'>, now: Date, internal: ReadonlySet<string> = new Set()): Segment | null {
