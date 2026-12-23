@@ -1,5 +1,6 @@
 import type { D1Database } from '../db';
 import type { JobsDb } from './jobs';
+import { mergedReviewJob } from './undo';
 
 export type ReviewPlatform = 'google' | 'firmy' | 'facebook';
 
@@ -36,7 +37,10 @@ export async function ensureReviewToken(db: JobsDb, jobId: number): Promise<stri
 
 export async function reviewJob(db: JobsDb, token: string): Promise<{ id: number } | null> {
   if (!isReviewToken(token)) return null;
-  return db.prepare('SELECT job_id AS id FROM review_links WHERE token = ?').bind(token).first<{ id: number }>();
+  const link = await db.prepare('SELECT job_id AS id FROM review_links WHERE token = ?').bind(token).first<{ id: number }>();
+  if (link) return link;
+  const id = await mergedReviewJob(db, token);
+  return id ? { id } : null;
 }
 
 export async function recordReviewClick(db: D1Database, token: string, platform: string, now = new Date()): Promise<boolean> {

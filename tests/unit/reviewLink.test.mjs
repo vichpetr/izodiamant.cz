@@ -16,7 +16,8 @@ function load(path, modules = {}, globals = {}) {
   return context.exports;
 }
 
-const links = load('src/lib/quotes/reviewLink.ts');
+const undoModule = load('src/lib/quotes/undo.ts');
+const links = load('src/lib/quotes/reviewLink.ts', { './undo': undoModule });
 const pipeline = load('src/lib/quotes/pipeline.ts');
 const jobs = load('src/lib/quotes/jobs.ts', { './pipeline': pipeline });
 const reviews = load('src/lib/quotes/reviews.ts', {
@@ -66,7 +67,7 @@ function job(raw, status = 'nevyzadano') {
 
 test('token používá 256 kryptograficky náhodných bitů v base64url', () => {
   let bytesRequested = 0;
-  const deterministic = load('src/lib/quotes/reviewLink.ts', {}, {
+  const deterministic = load('src/lib/quotes/reviewLink.ts', { './undo': undoModule }, {
     crypto: { getRandomValues(bytes) { bytesRequested = bytes.length; return bytes.fill(255); } },
   });
   assert.equal(deterministic.createReviewToken(), Buffer.alloc(32, 255).toString('base64url'));
