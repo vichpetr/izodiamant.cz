@@ -30,17 +30,17 @@ export const GREETING_PRESETS: Record<Segment, CampaignPreset> = {
     name: `PF ${YEAR + 1} – zákazníci`,
     subject: 'Děkujeme za letošní spolupráci a přejeme krásné Vánoce',
     body: [
-      'blíží se konec roku, a tak bych Vám rád poděkoval, že jste nám letos svěřili svůj dům. Vážím si Vaší důvěry a doufám, že Vám suché zdi dělají radost.',
-      `Přeji Vám i Vašim blízkým klidné Vánoce, hodně zdraví a v roce ${YEAR + 1} domov, ve kterém se dobře žije. Malé přání posílám v příloze.`,
-      'Kdyby se cokoli ozvalo nebo jste potřebovali poradit, stačí odpovědět na tento e-mail nebo zavolat.',
+      'blíží se konec roku, a tak bych Vám rád poděkoval, že jste nám letos svěřili svou stavbu. Vážím si Vaší důvěry a věřím, že jste s naší prací spokojeni.',
+      `Přeji Vám i Vašim blízkým klidné Vánoce, hodně zdraví a úspěšný rok ${YEAR + 1}. Malé přání posílám v příloze.`,
+      'Kdybyste cokoli potřebovali nebo chtěli poradit, stačí odpovědět na tento e-mail nebo zavolat.',
     ].join('\n\n'),
   },
   B: {
     name: `PF ${YEAR + 1} – letošní kontakty`,
     subject: 'Krásné Vánoce od IZODIAMANT',
     body: [
-      'děkuji, že jste se letos obrátili na IZODIAMANT a věnovali nám svůj čas. Ať už se do sanace pustíte, nebo ji teprve zvažujete, jsme tu pro Vás i v novém roce.',
-      `Přeji Vám klidné Vánoce, hodně zdraví a v roce ${YEAR + 1} hodně pohody. Malé přání posílám v příloze.`,
+      'děkuji, že jste se letos obrátili na IZODIAMANT a že jsme pro Vás mohli připravit nabídku. Kdybyste k sanaci zdiva cokoli potřebovali, jsme tu pro Vás i v novém roce.',
+      `Přeji Vám klidné Vánoce, hodně zdraví a pohody v roce ${YEAR + 1}. Malé přání posílám v příloze.`,
     ].join('\n\n'),
   },
 };
@@ -58,7 +58,7 @@ export function paragraphs(body: string): string[] {
   return body.replace(/\r\n/g, '\n').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 }
 
-export const OPT_OUT_NOTE = `Tento e-mail je obchodní sdělení ${QUOTE_AUTHOR.name} (IZODIAMANT).`;
+export const OPT_OUT_NOTE = `Tento e-mail je obchodní sdělení firmy IZODIAMANT (${QUOTE_AUTHOR.name}).`;
 
 /** Hotový e-mail pro jednoho příjemce. */
 export function campaignEmail(input: { salutation: string | null; body: string; optOutUrl: string | null }): { html: string; text: string } {
