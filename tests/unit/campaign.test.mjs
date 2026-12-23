@@ -118,6 +118,7 @@ test('přehled: zakázky poptané/vyhrané, komunikace a skupiny A/B', async () 
   const { raw, db } = freshDb();
   seed(raw);
   await optout.optOut(db, 'petr@example.cz', 'rucne');
+  raw.prepare(`INSERT INTO quotes (customer_id, client_name, status, job_id, created_at, updated_at) VALUES (6, 'Jen Psal', 'odeslano', 7, '2025-11-01', '2026-12-01')`).run();
   const rows = await customers.listCustomerOverview(db);
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.equal(by[1].jobs_total, 2);
@@ -132,7 +133,7 @@ test('přehled: zakázky poptané/vyhrané, komunikace a skupiny A/B', async () 
   assert.equal(customers.segmentOf(by[2], NOW), 'B');
   assert.equal(customers.segmentOf(by[3], NOW), null);
   assert.equal(customers.segmentOf(by[5], NOW), 'B', 'přijatá zakázka před realizací ještě není realizace');
-  assert.equal(customers.segmentOf(by[6], NOW), null, 'psali jsme si, ale nabídku nedostal');
+  assert.equal(customers.segmentOf(by[6], NOW), null, 'loňská nabídka, letos jen upravená');
   assert.equal(customers.segmentOf(by[4], NOW), null, 'realizace před víc než rokem');
   assert.equal(customers.segmentOf(by[1], NOW, customers.internalEmails('jana@example.cz, x@y.cz')), null, 'interní adresa');
 });

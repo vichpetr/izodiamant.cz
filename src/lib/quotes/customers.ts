@@ -52,9 +52,10 @@ const TALK_SQL = `SELECT m.created_at AS at FROM messages m JOIN jobs j ON j.id 
   UNION ALL SELECT e.sent_at FROM email_log e WHERE e.customer_id = c.id AND e.status = 'sent'
   UNION ALL SELECT q.updated_at FROM quotes q WHERE q.customer_id = c.id AND q.status IN ('odeslano', 'prijato', 'odmitnuto')`;
 
+// Nabídka předaná mimo správu nemá zprávu: počítá se datum založení, ne updated_at (mění ho každá úprava).
 const QUOTED_SQL = `SELECT m.created_at AS at FROM messages m JOIN jobs j ON j.id = m.job_id
    WHERE j.customer_id = c.id AND m.direction = 'out' AND m.status = 'ok' AND m.kind IN ('nabidka', 'koncept')
-  UNION ALL SELECT q.updated_at FROM quotes q WHERE q.customer_id = c.id AND q.status IN ('odeslano', 'prijato')`;
+  UNION ALL SELECT q.created_at FROM quotes q WHERE q.customer_id = c.id AND q.status IN ('odeslano', 'prijato')`;
 
 export async function listCustomerOverview(db: OptOutDb): Promise<CustomerOverview[]> {
   const { results } = await db
