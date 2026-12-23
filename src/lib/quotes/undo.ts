@@ -2,6 +2,8 @@
 // s původními hodnotami; vrácení přepíše jen to, co mezitím nikdo nezměnil.
 // Relativní importy, žádné `@/` aliasy (testy načítají soubor samostatně).
 
+import type { JobsDb } from './jobs';
+
 export interface BatchStmt {
   bind(...values: unknown[]): BatchStmt;
   first<T = Record<string, unknown>>(): Promise<T | null>;
@@ -25,6 +27,8 @@ interface Payload {
   requires: { table: 'jobs' | 'customers'; id: number }[];
   /** Zakázka založená při úpravě – při vrácení zmizí, jen když v ní nic nezůstalo. */
   createdJob?: number;
+  /** Přílohy zprávy, které nabídka dosud neměla – při vrácení z ní zmizí a zpráva o ně nepřijde. */
+  files?: { quoteId: number; r2Key: string; attachmentId: number; fileId: number | null }[];
 }
 
 export type UndoKind = 'merge_jobs' | 'merge_customers' | 'move_message' | 'attach_messages';
@@ -65,6 +69,18 @@ export class Reversible {
 
   createdJob(id: number) {
     this.payload.createdJob = id;
+  }
+
+  /** Volá se před převzetím příloh (linkMailAttachments běží až po zápisu změny). */
+  async takesFiles(quoteId: number, mailKey: string) {
+    const { results } = await this.db
+      .prepare(
+        `SELECT a.id, a.r2_key, a.file_id FROM mail_attachments a
+          WHERE a.mail_key = ? AND NOT EXISTS (SELECT 1 FROM quote_files f WHERE f.quote_id = ? AND f.r2_key = a.r2_key)`,
+      )
+      .bind(mailKey, quoteId)
+      .all<{ id: number; r2_key: string; file_id: number | null }>();
+    (this.payload.files ??= []).push(...results.map((a) => ({ quoteId, r2Key: a.r2_key, attachmentId: a.id, fileId: a.file_id })));
   }
 
   change(name: string, ids: number[], col: string, before: unknown, after: unknown) {
@@ -139,6 +155,12 @@ export async function undo(db: BatchDb, id: string, actor: string): Promise<Undo
         .prepare(`UPDATE ${table(c.table)} SET ${ident(c.col)} = ? WHERE id IN (SELECT value FROM json_each(?)) AND ${c.col} IS ?`)
         .bind(c.before ?? null, JSON.stringify(c.ids), c.after ?? null),
     ),
+    ...(p.files ?? []).flatMap((f) => [
+      db
+        .prepare('UPDATE mail_attachments SET file_id = ? WHERE id = ? AND file_id IN (SELECT id FROM quote_files WHERE quote_id = ? AND r2_key = ?)')
+        .bind(f.fileId, f.attachmentId, f.quoteId, f.r2Key),
+      db.prepare('DELETE FROM quote_files WHERE quote_id = ? AND r2_key = ?').bind(f.quoteId, f.r2Key),
+    ]),
     db.prepare('UPDATE crm_undo SET undone_at = ?, undone_by = ? WHERE id = ? AND undone_at IS NULL').bind(now, actor, id),
   ];
   if (p.createdJob) {
@@ -176,10 +198,25 @@ export async function listUndo(db: BatchDb, owner: { jobId?: number; customerId?
 }
 
 /** Kam se přesunula sloučená zakázka (starý odkaz přesměruje na novou). */
-export async function mergedJobTarget(db: BatchDb, jobId: number): Promise<number | null> {
-  const { results } = await db
-    .prepare(`SELECT job_id, payload FROM crm_undo WHERE kind = 'merge_jobs' AND undone_at IS NULL AND payload LIKE ? ORDER BY created_at DESC LIMIT 20`)
+export async function mergedJobTarget(db: JobsDb, jobId: number): Promise<number | null> {
+  const merged = await db
+    .prepare(`SELECT job_id FROM crm_undo WHERE kind = 'merge_jobs' AND undone_at IS NULL AND payload LIKE ? ORDER BY created_at DESC LIMIT 1`)
     .bind(`%"table":"jobs","row":{"id":${jobId},%`)
-    .all<{ job_id: number }>();
-  return results[0]?.job_id ?? null;
+    .first<{ job_id: number }>();
+  return merged?.job_id ?? null;
+}
+
+/** Zakázka, ke které patří odkaz na hodnocení zrušený při sloučení – klient ho už mohl dostat. */
+export async function mergedReviewJob(db: JobsDb, token: string): Promise<number | null> {
+  const merged = await db
+    .prepare(`SELECT job_id FROM crm_undo WHERE kind = 'merge_jobs' AND undone_at IS NULL AND instr(payload, ?) > 0 ORDER BY created_at DESC LIMIT 1`)
+    .bind(`"table":"review_links","row":{"token":"${token}"`)
+    .first<{ job_id: number }>();
+  let jobId = merged?.job_id ?? null;
+  // Zakázka mohla být sloučená dál.
+  for (let i = 0; jobId && i < 10; i++) {
+    if (await db.prepare('SELECT id FROM jobs WHERE id = ?').bind(jobId).first()) return jobId;
+    jobId = await mergedJobTarget(db, jobId);
+  }
+  return null;
 }

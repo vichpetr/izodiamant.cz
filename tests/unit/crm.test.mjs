@@ -12,6 +12,8 @@ const { listJobs } = lib('timeline');
 const { markHandled } = lib('followup');
 const { jobActions } = lib('jobActions');
 const { recordMessage, ensureQuoteJob } = lib('jobs');
+const { acceptJob } = lib('reviews');
+const { reviewJob } = lib('reviewLink');
 const { parseJobChoice, planInbound, senderJobs } = lib('matching');
 
 const TABLES = ['customers', 'jobs', 'quotes', 'threads', 'messages', 'quote_files', 'inbox_messages', 'quote_messages'];
@@ -62,6 +64,39 @@ test('sloučení zákazníků a jeho vrácení', async (t) => {
   const after = snapshot(raw, TABLES);
   for (const customer of after.customers) customer.updated_at = null;
   assert.deepEqual(after, before);
+});
+
+test('vrácení přiřazené zprávy odebere z nabídky i její přílohy, dřívější nechá a jdou převzít znovu', async (t) => {
+  const { raw, db } = createDb(t);
+  seed(raw);
+  raw.exec(`INSERT INTO messages (id, direction, kind, message_id, from_email, subject, status, created_at) VALUES (9, 'in', 'dotaz', '<c@x>', 'c@x.cz', 'Plány', 'ok', '${at}');
+    INSERT INTO mail_attachments (id, mail_key, idx, r2_key, filename, content_type, size, message_id, created_at) VALUES (1, '<c@x>', 0, 'mail/1', 'plan.pdf', 'application/pdf', 5, 9, '${at}');
+    INSERT INTO quote_files (quote_id, r2_key, filename, content_type, size, created_at) VALUES (1, 'vlastni', 'a.pdf', 'application/pdf', 5, '${at}');`);
+  const files = () => raw.prepare('SELECT r2_key FROM quote_files WHERE quote_id = 1 ORDER BY id').all().map((f) => f.r2_key);
+  for (let i = 0; i < 2; i++) {
+    const { undoId } = await attachMessages(db, ['zprava-9'], { customerId: 1, jobId: 2 }, 'admin');
+    assert.deepEqual(files(), ['vlastni', 'mail/1']);
+    await undo(db, undoId, 'admin');
+    assert.deepEqual(files(), ['vlastni']);
+    assert.equal(raw.prepare('SELECT file_id FROM mail_attachments').get().file_id, null);
+  }
+});
+
+test('odkazy na hodnocení obou sloučených zakázek platí dál, i po dalším sloučení', async (t) => {
+  const { raw, db } = createDb(t);
+  seed(raw);
+  const [a, b] = ['a', 'b'].map((c) => c.repeat(43));
+  raw.exec(`INSERT INTO jobs (id, customer_id, title, stage, created_at, updated_at) VALUES (4, 1, 'Další', 'hotovo', '${at}', '${at}');
+    INSERT INTO review_links (token, job_id, created_at) VALUES ('${a}', 1, '${at}'), ('${b}', 2, '${at}');`);
+  const jobOf = async (token) => (await reviewJob(db, token))?.id ?? null;
+  const first = await mergeJobs(db, 1, 2, 'admin');
+  assert.deepEqual([await jobOf(a), await jobOf(b)], [1, 1]);
+  const second = await mergeJobs(db, 4, 1, 'admin');
+  assert.deepEqual([await jobOf(a), await jobOf(b)], [4, 4]);
+  await undo(db, second.undoId, 'admin');
+  await undo(db, first.undoId, 'admin');
+  assert.deepEqual([await jobOf(a), await jobOf(b)], [1, 2]);
+  assert.equal(await jobOf('c'.repeat(43)), null);
 });
 
 test('přesun zprávy: k jiné zakázce, jen k zákazníkovi, do nové zakázky; vrácení', async (t) => {
@@ -133,6 +168,21 @@ test('Vyřízeno ukončí čekání do další zprávy klienta', async (t) => {
   assert.equal(await waiting(), 0);
   await recordMessage(db, { jobId: 1, direction: 'in', kind: 'odpoved', messageId: '<n@x>', createdBy: 'system', at: new Date(Date.now() + 60_000).toISOString() });
   assert.equal(await waiting(), 1);
+});
+
+test('zadaný termín realizace ukončí Čeká na nás až do další zprávy klienta', async (t) => {
+  const { raw, db } = createDb(t);
+  seed(raw);
+  const waiting = async () => (await listJobs(db, { jobId: 1 }))[0].waiting;
+  assert.equal(await waiting(), 1);
+  await acceptJob(db, 1, '2027-01-02T06:00:00.000Z', 'admin', new Date('2026-12-22T20:00:00Z'));
+  assert.equal(await waiting(), 0);
+  raw.exec('UPDATE jobs SET handled_at = NULL WHERE id = 1');
+  assert.equal(await waiting(), 0, 'platí i pro termíny zadané dřív');
+  raw.exec(`INSERT INTO messages (id, thread_id, job_id, direction, kind, message_id, subject, status, created_at) VALUES (8, 1, 1, 'in', 'odpoved', '<d@x>', 'Změna', 'ok', '2026-12-23T08:00:00Z')`);
+  assert.equal(await waiting(), 1);
+  await acceptJob(db, 1, '2027-01-05T06:00:00.000Z', 'admin', new Date('2026-12-23T09:00:00Z'));
+  assert.equal(await waiting(), 0, 'změna termínu zprávu také vyřídí');
 });
 
 test('akce zakázky: každý stav má další krok, kódy se neopakují víc než jednou jinak pojmenované', () => {

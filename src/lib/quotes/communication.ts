@@ -146,6 +146,7 @@ async function place(db: BatchDb, change: Reversible, messageId: number, jobId: 
       else change.remove('quote_messages', row);
     }
   }
+  if (quote && message.message_id) await change.takesFiles(quote.id, message.message_id);
   return { message_id: message.message_id, quoteId: quote?.id ?? null };
 }
 
