@@ -82,6 +82,20 @@ test('vrácení přiřazené zprávy odebere z nabídky i její přílohy, dří
   }
 });
 
+test('vrácení přiřazení a přesunu v opačném pořadí nenechá přílohu bez souboru', async (t) => {
+  const { raw, db } = createDb(t);
+  seed(raw);
+  raw.exec(`INSERT INTO messages (id, direction, kind, message_id, from_email, subject, status, created_at) VALUES (9, 'in', 'dotaz', '<c@x>', 'c@x.cz', 'Plány', 'ok', '${at}');
+    INSERT INTO quotes (id, customer_id, job_id, client_name, status, created_at, updated_at) VALUES (7, 1, 1, 'Anna', 'odeslano', '${at}', '${at}');
+    INSERT INTO mail_attachments (id, mail_key, idx, r2_key, filename, content_type, size, message_id, created_at) VALUES (1, '<c@x>', 0, 'mail/1', 'plan.pdf', 'application/pdf', 5, 9, '${at}');`);
+  const attached = await attachMessages(db, ['zprava-9'], { customerId: 1, jobId: 2 }, 'admin');
+  const moved = await moveMessage(db, 9, { customerId: 1, jobId: 1 }, 'admin');
+  await undo(db, attached.undoId, 'admin');
+  await undo(db, moved.undoId, 'admin');
+  assert.equal(raw.prepare('SELECT file_id FROM mail_attachments').get().file_id, null);
+  assert.equal(raw.prepare('SELECT count(*) n FROM quote_files').get().n, 0);
+});
+
 test('odkazy na hodnocení obou sloučených zakázek platí dál, i po dalším sloučení', async (t) => {
   const { raw, db } = createDb(t);
   seed(raw);
