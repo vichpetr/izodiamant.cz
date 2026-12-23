@@ -1,21 +1,31 @@
 'use client';
 
 // Seznam zakázek: filtr i hledání běží v prohlížeči, takže stránka neposkočí. Hledá se
-// i mimo zvolený filtr, označené zakázky jdou hromadně odložit nebo uzavřít jako ztracené.
+// i mimo zvolený filtr, označené zakázky jdou hromadně připomenout později nebo uzavřít jako ztracené.
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { JOB_FILTERS, countJobs, fmtWhen, jobFilter, jobLabel, jobNote, jobPlace, matchesFilter, matchesSearch, searchKey, type JobFilter, type JobSummary } from '@/lib/quotes/jobList';
-import Dialog, { DialogFoot, dangerBtn } from '../Dialog';
+import { JOB_FILTERS, countJobs, fmtDate, jobFilter, jobLabel, jobNote, jobSite, matchesFilter, matchesSearch, searchKey, type JobFilter, type JobSummary } from '@/lib/quotes/jobList';
+import { QUOTE_STATUSES, type QuoteStatus } from '@/lib/quotes/model';
+import { stageLabel } from '@/lib/quotes/pipeline';
+import Dialog, { DialogFoot, confirmBtn, dangerBtn } from '../Dialog';
 import { cardCls, ghostBtn, inputCls, linkCls, mutedCls } from '../nabidky/ui';
 import { submitWithoutReset, useToastAction } from '../nabidky/useToastAction';
 import { bulkAction } from './crmActions';
-import JobActions, { ReasonField } from './JobActions';
+import JobActions, { ReasonField, RemindField } from './JobActions';
 import Pills from './Pills';
 import { recallList, rememberList } from './listMemory';
 
 const barBtn = `${ghostBtn} !bg-white/10 !text-white hover:!bg-white/20`;
 const focusCls = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink';
+
+const gridCls = 'gap-x-3.5 xl:grid-cols-[26px_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,1.3fr)_92px_100px_minmax(0,1.35fr)_200px]';
+const cellCls = 'col-start-2 min-w-0 text-[15px] [overflow-wrap:anywhere] xl:col-start-auto';
+
+/** Popisek sloupce na mobilu; na počítači je v záhlaví. */
+function Label({ children }: { children: string }) {
+  return <span className="mr-1 text-neutral-dark/70 xl:sr-only">{children}</span>;
+}
 
 function plural(n: number, one: string, few: string, many: string) {
   return `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
@@ -33,7 +43,7 @@ export default function JobList({ jobs, now, initialFilter, initialQuery }: { jo
   const [filter, setFilter] = useState<JobFilter>(jobFilter(initialFilter));
   const [q, setQ] = useState(initialQuery);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
-  const [bulk, setBulk] = useState(false);
+  const [bulk, setBulk] = useState<'odlozit' | 'ztraceno' | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
   const found = useMemo(() => jobs.filter((job) => matchesSearch(job, q)), [jobs, q]);
@@ -67,25 +77,29 @@ export default function JobList({ jobs, now, initialFilter, initialQuery }: { jo
     <input type="checkbox" checked={selected.has(job.id)} onChange={() => toggle(job.id)} aria-label={`Označit: ${job.customer_name ?? 'bez klienta'}, ${jobLabel(job)}`} className={`h-5 w-5 shrink-0 accent-[#5c6a00] ${focusCls}`} />
   );
   const at = new Date(now);
-  // Jeden řádek pro počítač i mobil: na užší obrazovce se stav, důvod a akce skládají pod název.
+  // Na počítači tabulka, na užší obrazovce se sloupce skládají pod sebe s popisky.
   const rows = (list: JobSummary[]) => (
-    <ul>
-      {list.map((job) => {
-        const when = fmtWhen(job.last_message_at ?? job.updated_at, at);
-        return (
-          <li key={job.id} className="grid grid-cols-[26px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 border-t border-neutral-dark/10 px-1 py-[13px] lg:grid-cols-[26px_minmax(0,1.7fr)_170px_minmax(0,1.4fr)_345px]">
+    <>
+      <div aria-hidden className={`hidden xl:grid ${gridCls} px-1 pb-2 text-[13px] font-bold text-neutral-dark/70`}>
+        <span /><span>Zákazník</span><span>Zakázka</span><span>Místo realizace</span><span>Poptávka přišla</span><span>Nabídka</span><span>Stav</span><span />
+      </div>
+      <ul>
+        {list.map((job) => (
+          <li key={job.id} className={`grid grid-cols-[26px_minmax(0,1fr)] items-start gap-y-1.5 border-t border-neutral-dark/10 px-1 py-[13px] ${gridCls}`}>
             {check(job)}
-            <div className="min-w-0 [overflow-wrap:anywhere]">
-              <Link prefetch={false} href={`/sprava/zakazky/${job.id}`} onClick={remember} className={linkCls}><Mark text={job.customer_name ?? 'Bez klienta'} q={q} /> · <Mark text={jobLabel(job)} q={q} /></Link>
-              <p className={mutedCls}><Mark text={jobPlace(job)} q={q} />{q.trim() && job.customer_email && <> · <Mark text={job.customer_email} q={q} /></>}</p>
-            </div>
-            <div className="col-start-2 lg:col-start-auto"><Pills job={job} /></div>
-            <p className={`${mutedCls} col-start-2 lg:col-start-auto [overflow-wrap:anywhere]`}>{jobNote(job, at)}{when && <><br />{when}</>}</p>
-            <div className="col-start-2 lg:col-start-auto lg:justify-self-end"><JobActions job={job} /></div>
+            <div className="min-w-0 font-bold [overflow-wrap:anywhere]"><Mark text={job.customer_name ?? 'Bez klienta'} q={q} />{q.trim() && job.customer_email && <span className={`${mutedCls} block font-normal`}><Mark text={job.customer_email} q={q} /></span>}</div>
+            <div className={cellCls}><Link prefetch={false} href={`/sprava/zakazky/${job.id}`} onClick={remember} className={`${linkCls} line-clamp-3`}><Mark text={jobLabel(job)} q={q} /></Link></div>
+            <div className={cellCls}><Label>Místo:</Label>{jobSite(job) ? <Mark text={jobSite(job)} q={q} /> : '—'}</div>
+            <div className={`${cellCls} tabular-nums`}><Label>Poptávka přišla:</Label>{fmtDate(job.asked_at)}</div>
+            <div className={cellCls}><Label>Nabídka:</Label>{job.quote_id
+              ? <Link prefetch={false} href={`/sprava/nabidky?id=${job.quote_id}`} onClick={remember} title={job.quote_number ?? undefined} className={linkCls}>{QUOTE_STATUSES[job.quote_status as QuoteStatus] ?? 'Otevřít'}</Link>
+              : 'není'}{q.trim() && job.quote_number && <span className={`${mutedCls} block`}><Mark text={job.quote_number} q={q} /></span>}</div>
+            <div className={cellCls}><Pills job={job} />{(job.waiting !== 1 || job.maybe_job_id) && jobNote(job, at) !== stageLabel(job.stage) && <p className={`${mutedCls} mt-1`}>{jobNote(job, at)}</p>}</div>
+            <div className="col-start-2 xl:col-start-auto"><JobActions job={job} /></div>
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+    </>
   );
 
   return (
@@ -105,12 +119,13 @@ export default function JobList({ jobs, now, initialFilter, initialQuery }: { jo
       {picked.length > 0 && (
         <div className="sticky top-2.5 z-30 mb-3 flex flex-wrap items-center gap-2 rounded-2xl bg-neutral-dark px-3.5 py-2.5 text-white">
           <strong className="mr-auto">Vybráno: {picked.length}</strong>
-          <BulkSnooze ids={picked.map((job) => job.id)} onDone={() => setSelected(new Set())} />
-          <button type="button" onClick={() => setBulk(true)} className={barBtn}>Ztraceno…</button>
+          <button type="button" onClick={() => setBulk('odlozit')} className={barBtn}>Připomenout v…</button>
+          <button type="button" onClick={() => setBulk('ztraceno')} className={barBtn}>Ztraceno…</button>
           <button type="button" onClick={() => setSelected(new Set())} className={barBtn}>Zrušit výběr</button>
         </div>
       )}
-      {bulk && <BulkLost ids={picked.map((job) => job.id)} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setSelected(new Set()); }} />}
+      {bulk === 'ztraceno' && <BulkLost ids={picked.map((job) => job.id)} onClose={() => setBulk(null)} onDone={() => { setBulk(null); setSelected(new Set()); }} />}
+      {bulk === 'odlozit' && <BulkRemind ids={picked.map((job) => job.id)} onClose={() => setBulk(null)} onDone={() => { setBulk(null); setSelected(new Set()); }} />}
 
       {inFilter.length > 0 && rows(inFilter)}
       {inFilter.length === 0 && (
@@ -126,14 +141,18 @@ export default function JobList({ jobs, now, initialFilter, initialQuery }: { jo
   );
 }
 
-function BulkSnooze({ ids, onDone }: { ids: number[]; onDone: () => void }) {
+function BulkRemind({ ids, onClose, onDone }: { ids: number[]; onClose: () => void; onDone: () => void }) {
   const [formAction, pending] = useToastAction(bulkAction, onDone);
   return (
-    <form onSubmit={submitWithoutReset(formAction)}>
-      <input type="hidden" name="op" value="odlozit" />
-      {ids.map((id) => <input key={id} type="hidden" name="job_id" value={id} />)}
-      <button type="submit" disabled={pending} className={barBtn}>{pending ? 'Odkládám…' : 'Odložit o týden'}</button>
-    </form>
+    <Dialog title="Připomenout v…" onClose={onClose}>
+      <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
+        <input type="hidden" name="op" value="odlozit" />
+        {ids.map((id) => <input key={id} type="hidden" name="job_id" value={id} />)}
+        <p>{plural(ids.length, 'zakázka', 'zakázky', 'zakázek')}</p>
+        <RemindField />
+        <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Připomenout'}</button></DialogFoot>
+      </form>
+    </Dialog>
   );
 }
 

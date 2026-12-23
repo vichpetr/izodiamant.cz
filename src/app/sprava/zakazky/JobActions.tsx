@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { MAX_MESSAGE_CHARS } from '@/lib/quotes/conversation';
 import { jobActions, type JobAction, type JobActionKey } from '@/lib/quotes/jobActions';
-import { jobLabel, type JobSummary } from '@/lib/quotes/jobList';
+import { REMIND_DAYS, dayAfter, jobLabel, type JobSummary } from '@/lib/quotes/jobList';
 import type { FollowUpKind } from '@/lib/quotes/followup';
 import { LOST_REASONS } from '@/lib/quotes/pipeline';
 import { DEFAULT_SALUTATION, normalizeSalutation, reviewEmail } from '@/lib/quotes/reviews';
@@ -26,7 +26,6 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/P
 /** Akce bez okna: provedou se hned. */
 const DIRECT: Partial<Record<JobActionKey, { action: Action; fields?: Record<string, string> }>> = {
   vyrizeno: { action: handledAction },
-  odlozit: { action: snoozeAction },
   otevrit: { action: reopenAction },
   uzavrit: { action: changeStageAction, fields: { stage: 'uzavreno' } },
   hodnotil: { action: reviewStatusAction, fields: { review_status: 'napsano' } },
@@ -139,6 +138,13 @@ function JobDialog({ kind, job, stay, followUp, quoteId, onClose }: { kind: JobA
           <p className="text-neutral-dark/70">Zakázka bude Naplánovaná a v den termínu se připomene v Dnes.</p>
         </FormDialog>
       );
+    case 'odlozit':
+      return (
+        <FormDialog title="Připomenout v…" action={snoozeAction} submit="Připomenout" job={job} onClose={onClose}>
+          {who}
+          <RemindField />
+        </FormDialog>
+      );
     case 'realizace':
       return <FinishDialog job={job} onClose={onClose} />;
     case 'podekovat':
@@ -162,6 +168,15 @@ function JobDialog({ kind, job, stay, followUp, quoteId, onClose }: { kind: JobA
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block"><span className="mb-1.5 block text-sm font-bold">{label}</span>{children}</label>;
+}
+
+export function RemindField() {
+  return (
+    <>
+      <Field label="Datum připomenutí"><input type="date" name="remind_at" required min={dayAfter(1)} defaultValue={dayAfter(REMIND_DAYS)} className={inputCls} /></Field>
+      <p className="text-neutral-dark/70">V ten den se zakázka ukáže v Dnes. Když klient napíše dřív, ukáže se hned.</p>
+    </>
+  );
 }
 
 export function ReasonField() {

@@ -8,13 +8,13 @@ import { getDB } from '@/lib/db';
 import { sendWebMail } from '@/lib/mailer';
 import { addNote, attachMessages, defaultJobFor, listUnassigned, moveMessage, type MessageTarget, type UnassignedMessage } from '@/lib/quotes/communication';
 import { latestIncoming, replyHeaders, sendNewMessage } from '@/lib/quotes/conversation';
-import { SNOOZE_DAYS, markHandled, setNextStep, snoozeJob } from '@/lib/quotes/followup';
+import { markHandled, setNextStep, snoozeJob } from '@/lib/quotes/followup';
 import { createJob, logEvent } from '@/lib/quotes/jobs';
 import { mergeCustomers, mergeJobs } from '@/lib/quotes/merge';
 import { ACTIVE_STAGES, REALIZED_STAGES, jobStage, stageLabel, transitionStage, type JobStage } from '@/lib/quotes/pipeline';
 import { confirmRealization } from '@/lib/quotes/reviews';
 import { getJobSummary, listJobs } from '@/lib/quotes/timeline';
-import { jobLabel, type JobSummary } from '@/lib/quotes/jobList';
+import { REMIND_STEP, fmtDay, jobLabel, remindAt, type JobSummary } from '@/lib/quotes/jobList';
 import { undo } from '@/lib/quotes/undo';
 import type { ActionState } from '../ActionForm';
 import { queueAttachedFiles, reviewSendAction } from '../nabidky/actions';
@@ -61,17 +61,21 @@ export async function noteAction(_prev: ActionState, fd: FormData): Promise<Acti
   });
 }
 
-async function postpone(db: Db, jobId: number, admin: string) {
+/** Do vybraného dne zakázka nečeká na nás a v ten den se ukáže v Dnes. Vrací false, když ji připomene termín realizace. */
+async function remind(db: Db, jobId: number, at: string, admin: string): Promise<boolean> {
   const job = await getJobSummary(db, jobId);
   if (!job) throw new Error('Zakázka nebyla nalezena.');
-  if (job.next_step || (REALIZED_STAGES as readonly string[]).includes(job.stage) || job.quote_status === 'odeslano' || job.quote_status === 'ceka_na_udaje') await snoozeJob(db, jobId, admin);
-  else await setNextStep(db, jobId, 'Ozvat se klientovi', new Date(Date.now() + SNOOZE_DAYS * 86_400_000).toISOString(), admin);
+  if (job.stage === 'realizace' && job.next_step_at) return false;
+  if ((REALIZED_STAGES as readonly string[]).includes(job.stage)) await snoozeJob(db, jobId, at, admin);
+  else await setNextStep(db, jobId, job.next_step || REMIND_STEP, at, admin);
+  return true;
 }
 
 export async function snoozeAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return run(async (db, admin) => {
-    await postpone(db, id(fd.get('job_id')), admin);
-    return 'Odloženo o týden. Připomene se v Dnes.';
+    const at = remindAt(str(fd, 'remind_at', 10));
+    if (!(await remind(db, id(fd.get('job_id')), at, admin))) throw new Error('Zakázka má termín realizace, připomene se v ten den.');
+    return `Připomene se ${fmtDay(at, new Date())}.`;
   });
 }
 
@@ -89,15 +93,16 @@ export async function bulkAction(_prev: ActionState, fd: FormData): Promise<Acti
     if (!ids.length) throw new Error('Nejdřív označte zakázky.');
     const lost = fd.get('op') === 'ztraceno';
     const reason = str(fd, 'reason', 40);
+    const at = lost ? '' : remindAt(str(fd, 'remind_at', 10));
     let done = 0;
     for (const jobId of ids) {
       if (!(ACTIVE_STAGES as readonly string[]).includes((await jobStage(db, jobId)) ?? '')) continue;
       if (lost) await transitionStage(db, jobId, 'odmitnuto', { actor: admin, reason });
-      else await postpone(db, jobId, admin);
+      else if (!(await remind(db, jobId, at, admin))) continue;
       done += 1;
     }
     const skipped = ids.length - done;
-    return `${lost ? 'Označeno jako ztracené' : 'Odloženo o týden'}: ${done}${skipped ? ` (${skipped} přeskočeno, už nejsou aktivní)` : ''}.`;
+    return `${lost ? 'Označeno jako ztracené' : `Připomene se ${fmtDay(at, new Date())}`}: ${done}${skipped ? ` (${skipped} přeskočeno: ${lost ? 'už nejsou aktivní' : 'nejsou aktivní nebo mají termín realizace'})` : ''}.`;
   });
 }
 

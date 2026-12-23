@@ -5,6 +5,10 @@ import { ACTIVE_STAGES, REALIZED_STAGES, lostReasonLabel } from './pipeline';
 
 /** Další krok, kterým se plánuje realizace (stejný text jako REALIZATION_STEP v reviews.ts). */
 const REALIZATION = 'Realizace';
+/** Další krok zakázky odložené přes „Připomenout v…“, když žádný vlastní nemá. */
+export const REMIND_STEP = 'Ozvat se klientovi';
+/** Předvyplněné datum v „Připomenout v…“: za týden. */
+export const REMIND_DAYS = 7;
 
 export interface JobSummary {
   id: number;
@@ -33,6 +37,12 @@ export interface JobSummary {
   quote_id: number | null;
   quote_number: string | null;
   quote_status: string | null;
+  quote_site_address: string | null;
+  quote_city: string | null;
+  /** Poznámka z kalkulačky; bývá v ní jen místo realizace. */
+  request_note: string | null;
+  /** Kdy přišla poptávka: první zpráva klienta, jinak založení zakázky. */
+  asked_at: string;
   /** Čísla a místa všech nabídek (jen pro hledání). */
   quote_text: string | null;
   /** Kolik zakázek má zákazník celkem. */
@@ -96,7 +106,7 @@ export function matchesText(q: string, texts: (string | null | undefined)[], pho
 export function matchesSearch(job: JobSummary, q: string): boolean {
   return matchesText(
     q,
-    [job.customer_name, job.customer_email, job.customer_phone, job.title, job.site_address, job.city, job.quote_text],
+    [job.customer_name, job.customer_email, job.customer_phone, job.title, jobSite(job), job.quote_text],
     job.customer_phone,
   );
 }
@@ -120,8 +130,29 @@ export function jobPlace(job: Pick<JobSummary, 'site_address' | 'city'>): string
   return address || city || '';
 }
 
+/** Místo realizace: ze zakázky, z nabídky, nebo krátká poznámka z kalkulačky (delší text místem není). */
+export function jobSite(job: Pick<JobSummary, 'site_address' | 'city' | 'quote_site_address' | 'quote_city' | 'request_note'>): string {
+  const note = (job.request_note ?? '').trim();
+  return jobPlace(job) || jobPlace({ site_address: job.quote_site_address, city: job.quote_city }) || (note.length <= 60 && !note.includes('\n') ? note : '');
+}
+
 const ZONE = 'Europe/Prague';
 const dayKey = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: ZONE });
+
+/** Den v Praze za `days` dní jako YYYY-MM-DD (hodnota pro <input type="date">). */
+export function dayAfter(days: number, now = new Date()): string {
+  const d = new Date(`${dayKey(now)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Den připomenutí z formuláře → ISO čas (ráno). Musí to být nejdřív zítřek. */
+export function remindAt(value: string, now = new Date()): string {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T06:00:00Z`) : null;
+  if (!at || isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== value) throw new Error('Vyberte datum připomenutí.');
+  if (value < dayAfter(1, now)) throw new Error('Datum připomenutí musí být nejdřív zítra.');
+  return at.toISOString();
+}
 
 /** „dnes 8:10“, „včera 14:20“, „14. 12.“, starší rok i s rokem. */
 export function fmtWhen(iso: string | null | undefined, now: Date): string {
@@ -140,6 +171,12 @@ export function fmtDay(iso: string | null | undefined, now: Date): string {
   return d.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', ...(sameYear ? {} : { year: 'numeric' as const }), timeZone: ZONE });
 }
 
+/** Celé datum i s rokem („19. 8. 2026“). */
+export function fmtDate(iso: string | null | undefined): string {
+  const d = new Date(iso ?? '');
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: ZONE });
+}
+
 export function daysText(n: number): string {
   return `${n} ${n === 1 ? 'den' : n >= 2 && n <= 4 ? 'dny' : 'dní'}`;
 }
@@ -154,6 +191,7 @@ export function jobNote(job: JobSummary, now: Date): string {
   if (job.stage === 'uzavreno') return job.realized_at ? `Realizováno ${fmtDay(job.realized_at, now)}` : 'Uzavřeno';
   if (job.stage === 'realizace' && job.next_step_at) return `Realizace ${fmtDay(job.next_step_at, now)}`;
   if (job.next_step && job.next_step !== REALIZATION) return `${job.next_step}${job.next_step_at ? `, ${fmtDay(job.next_step_at, now)}` : ''}`;
+  if (has(ACTIVE_STAGES, job.stage) && !job.next_step && Date.parse(job.next_step_at ?? '') > now.getTime()) return `Připomene se ${fmtDay(job.next_step_at, now)}`;
   if (job.stage === 'prijato' || job.stage === 'realizace') return 'Přijato, chybí termín realizace';
   if ((job.stage === 'odeslano' || job.stage === 'jednani') && job.last_direction === 'out' && job.last_message_at) {
     const days = Math.floor((now.getTime() - Date.parse(job.last_message_at)) / 86_400_000);

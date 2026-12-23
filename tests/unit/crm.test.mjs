@@ -8,8 +8,9 @@ const { mergeCustomers, mergeJobs } = lib('merge');
 const { undo, listUndo, mergedJobTarget } = lib('undo');
 const { attachMessages, addNote, customerTimeline, defaultJobFor, listUnassigned, moveMessage } = lib('communication');
 const { transitionStage, ACTIVE_STAGES } = lib('pipeline');
-const { listJobs } = lib('timeline');
-const { markHandled } = lib('followup');
+const { eventText, listJobs } = lib('timeline');
+const { markHandled, setNextStep } = lib('followup');
+const { dayAfter, fmtDate, jobSite, matchesSearch, remindAt } = lib('jobList');
 const { jobActions } = lib('jobActions');
 const { recordMessage, ensureQuoteJob } = lib('jobs');
 const { acceptJob } = lib('reviews');
@@ -199,6 +200,53 @@ test('zadaný termín realizace ukončí Čeká na nás až do další zprávy k
   assert.equal(await waiting(), 0, 'změna termínu zprávu také vyřídí');
 });
 
+test('připomenutí na pozdější den ukončí Čeká na nás do toho dne nebo do další zprávy', async (t) => {
+  const { raw, db } = createDb(t);
+  seed(raw);
+  const waiting = async () => (await listJobs(db, { jobId: 1 }))[0].waiting;
+  const day = 86_400_000;
+  const step = (offset) => setNextStep(db, 1, 'Ozvat se klientovi', new Date(Date.now() + offset).toISOString(), 'admin');
+  assert.equal(await waiting(), 1);
+  await step(7 * day);
+  assert.equal(await waiting(), 0);
+  await step(-day);
+  assert.equal(await waiting(), 1, 'v den připomenutí zase čeká');
+  await step(7 * day);
+  await recordMessage(db, { jobId: 1, direction: 'in', kind: 'odpoved', messageId: '<n@x>', createdBy: 'system', at: new Date(Date.now() + 60_000).toISOString() });
+  assert.equal(await waiting(), 1, 'nová zpráva klienta má přednost');
+});
+
+test('seznam zakázek: místo realizace a kdy přišla poptávka', async (t) => {
+  const { raw, db } = createDb(t);
+  seed(raw);
+  raw.exec(`UPDATE messages SET created_at = '2026-12-07T09:00:00Z' WHERE id = 1; UPDATE quotes SET site_address = 'Lipina 35', city = 'Zbraslavice' WHERE id = 1;
+    INSERT INTO customers (id, name, project, created_at) VALUES (8, 'Ivan', 'Cihla · 20 m' || char(10, 10) || 'Poznámka zákazníka:' || char(10) || 'Předměřice 156', '${at}');
+    INSERT INTO jobs (id, customer_id, title, source, created_at, updated_at) VALUES (8, 8, 'Cihla · 20 m', 'kalkulacka', '${at}', '${at}'), (9, 8, 'Jiná', 'kalkulacka', '${at}', '${at}')`);
+  const list = new Map(Array.from(await listJobs(db), (job) => [job.id, job]));
+  assert.equal(fmtDate(list.get(1).asked_at).replace(/\u00a0/g, ' '), '7. 12. 2026');
+  assert.equal(list.get(2).asked_at, at);
+  assert.equal(jobSite(list.get(1)), '');
+  assert.equal(jobSite(list.get(2)), 'Lipina 35, Zbraslavice');
+  assert.equal(jobSite(list.get(8)), 'Předměřice 156');
+  assert.equal(jobSite(list.get(9)), '', 'poznámka patří jen k poptávce, ze které vznikla');
+  assert.equal(jobSite({ ...list.get(8), request_note: 'Dobrý den, '.repeat(9) }), '');
+  assert.ok(matchesSearch(list.get(8), 'predmerice'));
+});
+
+test('datum připomenutí: výchozí za týden, nejdřív zítra', () => {
+  const now = new Date('2026-12-30T23:30:00Z'); // v Praze už 31. 12.
+  assert.equal(dayAfter(7, now), '2027-01-07');
+  assert.equal(remindAt('2027-01-01', now), '2027-01-01T06:00:00.000Z');
+  assert.throws(() => remindAt('2026-12-31', now), /nejdřív zítra/);
+  for (const bad of ['', '2027-02-30', '1. 1. 2027']) assert.throws(() => remindAt(bad, now), /Vyberte datum/);
+});
+
+test('připomenutí v historii má čitelné datum', () => {
+  const text = (payload) => eventText({ id: 1, type: 'next_step', payload: JSON.stringify(payload), actor: null, created_at: '' }).replace(/\u00a0/g, ' ');
+  assert.equal(text({ snooze: true, at: '2026-12-30T17:05:08.337Z' }), 'Připomenout 30. 12. 2026');
+  assert.equal(text({ step: 'Zavolat', at: '2026-12-30T06:00:00.000Z' }), 'Připomenout 30. 12. 2026: Zavolat');
+});
+
 test('akce zakázky: každý stav má další krok, kódy se neopakují víc než jednou jinak pojmenované', () => {
   const base = { waiting: 0, next_step: null, next_step_at: null, quote_id: 1, quote_status: 'odeslano', customer_id: 1, customer_jobs: 1 };
   const labels = (extra) => Array.from(jobActions({ ...base, ...extra }), (a) => a.label);
@@ -210,6 +258,8 @@ test('akce zakázky: každý stav má další krok, kódy se neopakují víc ne�
   assert.equal(labels({ stage: 'realizace', next_step_at: at })[0], 'Potvrdit realizaci');
   assert.equal(labels({ stage: 'poptavka', quote_id: null, quote_status: null })[0], 'Vytvořit nabídku');
   for (const stage of ACTIVE_STAGES) assert.ok(labels({ stage }).includes('Ztraceno…'), stage);
+  assert.ok(labels({ stage: 'odeslano' }).includes('Připomenout v…'));
+  assert.ok(!labels({ stage: 'realizace', next_step_at: at }).includes('Připomenout v…'));
   assert.ok(!labels({ stage: 'hotovo' }).includes('Ztraceno…'));
   assert.ok(labels({ stage: 'odeslano', customer_jobs: 2 }).includes('Sloučit s jinou zakázkou…'));
 });
