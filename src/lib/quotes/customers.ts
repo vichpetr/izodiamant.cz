@@ -1,11 +1,14 @@
 // Přehled kontaktů pro /sprava/zakaznici: počet zakázek, poslední komunikace, odhlášení
-// a skupiny pro rozesílku (A = zákazníci za poslední rok, B = letos jsme si psali).
+// a skupiny pro rozesílku (A = realizace za poslední rok, B = letos dostali nabídku).
 // Relativní importy, žádné `@/` aliasy (testy načítají soubor samostatně).
 
 import type { OptOutDb } from './optout';
 
 /** Zakázka „vyhraná“: přijatá, naplánovaná nebo realizovaná. */
 export const WON_STAGES = ['prijato', 'realizace', 'hotovo', 'hodnoceni', 'uzavreno'] as const;
+
+/** Zakázka, u které realizace opravdu proběhla. */
+const REALIZED_SQL = `'hotovo', 'hodnoceni', 'uzavreno'`;
 
 export interface CustomerOverview {
   id: number;
@@ -25,8 +28,10 @@ export interface CustomerOverview {
   last_email_by: string | null;
   jobs_total: number;
   jobs_won: number;
-  /** Poslední přijatá / realizovaná zakázka (datum realizace, jinak poslední změna). */
-  last_won_at: string | null;
+  /** Poslední realizovaná zakázka (datum realizace, jinak poslední změna). */
+  last_realized_at: string | null;
+  /** Poslední nabídka klientovi: odeslaná ze správy, připravená jako koncept ve schránce, nebo přijatá. */
+  last_quoted_at: string | null;
   /** Poslední skutečná komunikace (bez konceptů, poznámek a samotných poptávek z webu). */
   last_talk_at: string | null;
   /** Cokoli posledního: komunikace, poptávka z webu, založení kontaktu. */
@@ -47,6 +52,10 @@ const TALK_SQL = `SELECT m.created_at AS at FROM messages m JOIN jobs j ON j.id 
   UNION ALL SELECT e.sent_at FROM email_log e WHERE e.customer_id = c.id AND e.status = 'sent'
   UNION ALL SELECT q.updated_at FROM quotes q WHERE q.customer_id = c.id AND q.status IN ('odeslano', 'prijato', 'odmitnuto')`;
 
+const QUOTED_SQL = `SELECT m.created_at AS at FROM messages m JOIN jobs j ON j.id = m.job_id
+   WHERE j.customer_id = c.id AND m.direction = 'out' AND m.status = 'ok' AND m.kind IN ('nabidka', 'koncept')
+  UNION ALL SELECT q.updated_at FROM quotes q WHERE q.customer_id = c.id AND q.status IN ('odeslano', 'prijato')`;
+
 export async function listCustomerOverview(db: OptOutDb): Promise<CustomerOverview[]> {
   const { results } = await db
     .prepare(
@@ -54,7 +63,8 @@ export async function listCustomerOverview(db: OptOutDb): Promise<CustomerOvervi
               le.sent_at AS last_email_at, le.status AS last_email_status, le.sent_by AS last_email_by,
               (SELECT count(*) FROM jobs j WHERE j.customer_id = c.id) AS jobs_total,
               (SELECT count(*) FROM jobs j WHERE j.customer_id = c.id AND j.stage IN (${WON_SQL})) AS jobs_won,
-              (SELECT max(coalesce(j.realized_at, j.updated_at)) FROM jobs j WHERE j.customer_id = c.id AND j.stage IN (${WON_SQL})) AS last_won_at,
+              (SELECT max(coalesce(j.realized_at, j.updated_at)) FROM jobs j WHERE j.customer_id = c.id AND j.stage IN (${REALIZED_SQL})) AS last_realized_at,
+              (SELECT max(at) FROM (${QUOTED_SQL})) AS last_quoted_at,
               (SELECT max(at) FROM (${TALK_SQL})) AS last_talk_at,
               (SELECT max(m.created_at) FROM messages m JOIN jobs j ON j.id = m.job_id WHERE j.customer_id = c.id AND m.status = 'ok' AND m.kind NOT IN ('koncept', 'interni')) AS last_message_at,
               (SELECT max(at) FROM (
@@ -87,23 +97,23 @@ function latest(...values: (string | null | undefined)[]): string | null {
 export type Segment = 'A' | 'B';
 
 export const SEGMENT_LABELS: Record<Segment, string> = {
-  A: 'Zákazník za rok',
-  B: 'Poptávka letos',
+  A: 'Realizace za rok',
+  B: 'Nabídka letos',
 };
 
 /**
- * Skupina pro rozesílku. A: přijatá nebo realizovaná zakázka za posledních 365 dní.
- * B: letos proběhla komunikace (ne jen poptávka z webu bez odpovědi) a není v A.
+ * Skupina pro rozesílku. A: realizace za posledních 365 dní.
+ * B: letos dostal nabídku a není v A (samotná poptávka nestačí).
  * Kontakty bez e-mailu a interní adresy (admini, vlastní doména) nikam nepatří.
  */
-export function segmentOf(c: Pick<CustomerOverview, 'email' | 'jobs_won' | 'last_won_at' | 'realized_at' | 'last_talk_at'>, now: Date, internal: ReadonlySet<string> = new Set()): Segment | null {
+export function segmentOf(c: Pick<CustomerOverview, 'email' | 'last_realized_at' | 'realized_at' | 'last_quoted_at'>, now: Date, internal: ReadonlySet<string> = new Set()): Segment | null {
   const email = (c.email ?? '').trim().toLowerCase();
   if (!email.includes('@') || internal.has(email) || email.endsWith('@izodiamant.cz')) return null;
   const yearAgo = new Date(now.getTime() - 365 * 86_400_000).toISOString().slice(0, 10);
-  const won = latest(c.jobs_won > 0 ? c.last_won_at : null, c.realized_at);
-  if (won && won.slice(0, 10) >= yearAgo) return 'A';
+  const realized = latest(c.last_realized_at, c.realized_at);
+  if (realized && realized.slice(0, 10) >= yearAgo) return 'A';
   const yearStart = `${now.getUTCFullYear()}-01-01`;
-  if (c.last_talk_at && c.last_talk_at.slice(0, 10) >= yearStart) return 'B';
+  if (c.last_quoted_at && c.last_quoted_at.slice(0, 10) >= yearStart) return 'B';
   return null;
 }
 

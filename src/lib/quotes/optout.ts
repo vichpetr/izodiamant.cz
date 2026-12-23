@@ -1,5 +1,5 @@
-// Odhlášení z hromadných e-mailů (PF, přání). Týká se jen rozesílek z /sprava – nabídky,
-// odpovědi a poděkování za zakázku jdou dál. Kdo se znovu ozve s poptávkou (web, e-mail),
+// Odhlášení z obchodních sdělení: rozesílky (PF, přání), připomínky nabídek i poděkování
+// s prosbou o hodnocení. Vyžádané nabídky a odpovědi psané ručně jdou dál. Kdo se znovu ozve s poptávkou (web, e-mail),
 // ze seznamu vypadne. Sdílí web i quotes-worker – relativní importy, žádné `@/` aliasy.
 
 import { normalizeEmail } from './contact';

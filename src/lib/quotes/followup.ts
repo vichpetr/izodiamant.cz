@@ -155,7 +155,8 @@ export async function dueFollowUps(db: FollowUpDb, now = new Date()): Promise<Fo
               (SELECT max(created_at) FROM messages WHERE job_id = q.job_id AND direction = 'in' AND status = 'ok') AS last_in_job,
               (SELECT group_concat(created_at) FROM quote_messages WHERE quote_id = q.id AND kind = 'pripominka' AND status = 'ok') AS reminders
          FROM quotes q LEFT JOIN jobs j ON j.id = q.job_id
-        WHERE q.status IN ('ceka_na_udaje', 'odeslano')`,
+        WHERE q.status IN ('ceka_na_udaje', 'odeslano')
+          AND NOT EXISTS (SELECT 1 FROM email_optouts o WHERE o.email_norm = lower(trim(q.client_email)) AND o.removed_at IS NULL)`,
     )
     .bind()
     .all<FollowUpRow>();

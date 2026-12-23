@@ -383,8 +383,8 @@ CREATE TABLE IF NOT EXISTS ai_prompts (
 );
 
 -- ─── Hromadné e-maily (PF, přání) a odhlášení ───────────────────────────────
--- Odhlášení z hromadných e-mailů. Klíčem je e-mail, ne kontakt: přežije smazání
--- i sloučení kontaktu. Nabídek, odpovědí a poděkování se netýká (src/lib/quotes/optout.ts).
+-- Odhlášení z hromadných e-mailů. Platí i pro připomínky nabídek a prosby
+-- o hodnocení. Klíčem je e-mail, ne kontakt: přežije smazání i sloučení kontaktu. Vyžádaných nabídek a odpovědí se netýká (src/lib/quotes/optout.ts).
 CREATE TABLE IF NOT EXISTS email_optouts (
   email_norm TEXT PRIMARY KEY,           -- lower(trim(email))
   customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
