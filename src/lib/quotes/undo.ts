@@ -157,7 +157,7 @@ export async function undo(db: BatchDb, id: string, actor: string): Promise<Undo
     ),
     ...(p.files ?? []).flatMap((f) => [
       db
-        .prepare('UPDATE mail_attachments SET file_id = ? WHERE id = ? AND file_id IN (SELECT id FROM quote_files WHERE quote_id = ? AND r2_key = ?)')
+        .prepare('UPDATE mail_attachments SET file_id = (SELECT id FROM quote_files WHERE id = ?) WHERE id = ? AND file_id IN (SELECT id FROM quote_files WHERE quote_id = ? AND r2_key = ?)')
         .bind(f.fileId, f.attachmentId, f.quoteId, f.r2Key),
       db.prepare('DELETE FROM quote_files WHERE quote_id = ? AND r2_key = ?').bind(f.quoteId, f.r2Key),
     ]),
