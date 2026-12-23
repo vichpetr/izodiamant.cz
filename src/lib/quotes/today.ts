@@ -2,7 +2,7 @@
 
 import type { FollowUp, FollowUpKind, NextStep } from './followup';
 import type { JobActionKey } from './jobActions';
-import { daysText, fmtDay, jobNote, type JobSummary } from './jobList';
+import { REMIND_STEP, daysText, fmtDay, jobNote, type JobSummary } from './jobList';
 import { ACTIVE_STAGES } from './pipeline';
 import { REALIZATION_STEP, type ReviewRequest } from './reviews';
 
@@ -53,6 +53,11 @@ export function todayRows({ jobs, followUps, nextSteps, reviews, snoozed, now }:
   for (const s of nextSteps) {
     const job = byId.get(s.jobId);
     if (!job) continue;
+    if (s.nextStep === REMIND_STEP) {
+      // Připomínka nabídky řekne víc než obecné „ozvat se“ a po naší zprávě už není co připomínat.
+      if (followUps.some((f) => f.jobId === job.id)) continue;
+      if (job.last_direction === 'out' && Date.parse(job.last_message_at ?? '') >= Date.parse(s.nextStepAt)) continue;
+    }
     const realization = s.nextStep === REALIZATION_STEP;
     // Zakázka „Realizace“ bez přijetí nemá smysl potvrzovat jinak než podle stavu.
     add(job, { quoteId: job.quote_id, note: `${s.nextStep}, termín ${fmtDay(s.nextStepAt, now)}`, first: realization ? 'realizace' : active(job) ? 'splneno' : undefined });

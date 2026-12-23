@@ -58,6 +58,16 @@ test('Dnes: další krok, realizace, podklady, ztráta a nabídka bez zakázky',
   assert.equal(list[5].title, 'Klient · Brno');
 });
 
+test('Dnes: obecné připomenutí ustoupí připomínce nabídky a po naší zprávě zmizí', () => {
+  const step = (jobId) => ({ jobId, nextStep: 'Ozvat se klientovi', nextStepAt: '2026-12-22T06:00:00Z', title: null, customerName: null, quoteId: null });
+  const list = rows({
+    jobs: [job(1), job(2), job(3, { last_message_at: '2026-12-22T09:00:00Z' })],
+    nextSteps: [step(1), step(2), step(3)],
+    followUps: [followUp(2)],
+  });
+  assert.deepEqual(plain(list).map((r) => [r.key, r.first]), [['z1', 'splneno'], ['z2', 'pripomenout']]);
+});
+
 test('odložení se čte z historie zakázky, splněný krok se nepočítá', async (t) => {
   const { raw, db } = createDb(t);
   raw.exec(`INSERT INTO jobs (id, stage, created_at, updated_at) VALUES (1, 'odeslano', 'x', 'x'), (2, 'odeslano', 'x', 'x');

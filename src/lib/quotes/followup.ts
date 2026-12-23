@@ -17,9 +17,6 @@ export const FOLLOW_UP_DAYS = {
   ztraceno: 7,
 } as const;
 
-/** Odložení položky tlačítkem „Odložit“. */
-export const SNOOZE_DAYS = 7;
-
 export type FollowUpKind = 'podklady' | 'pripominka1' | 'pripominka2' | 'ztraceno';
 
 export const FOLLOW_UP_LABELS: Record<FollowUpKind, string> = {
@@ -203,15 +200,13 @@ export async function setNextStep(db: JobsDb, jobId: number, step: string | null
   await logEvent(db, jobId, 'next_step', { step: text, at: when }, actor);
 }
 
-/** Odloží připomínky zakázky o {@link SNOOZE_DAYS} dní (termín dalšího kroku). */
-export async function snoozeJob(db: JobsDb, jobId: number, actor: string | null, now = new Date()): Promise<string> {
-  const until = new Date(now.getTime() + SNOOZE_DAYS * DAY).toISOString();
+/** Odloží připomínky zakázky do `until` (termín dalšího kroku). */
+export async function snoozeJob(db: JobsDb, jobId: number, until: string, actor: string | null): Promise<void> {
   await db
     .prepare('UPDATE jobs SET next_step_at = ? WHERE id = ?')
     .bind(until, jobId)
     .run();
   await logEvent(db, jobId, 'next_step', { snooze: true, at: until }, actor);
-  return until;
 }
 
 /** Nabídka i zakázka jako ztracená, s důvodem z `LOST_REASONS` (do metrik trychtýře). */

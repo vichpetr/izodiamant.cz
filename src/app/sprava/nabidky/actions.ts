@@ -35,7 +35,7 @@ import { computeTotals, cutArea, variantsError } from '@/lib/quotes/calc';
 import { findContact } from '@/lib/quotes/contact';
 import { contactMode, quoteContactValues } from '@/lib/quotes/contactSuggest';
 import { markCustomersDistinct } from '@/lib/quotes/merge';
-import { FOLLOW_UP_LABELS, markLost, setNextStep, snoozeJob, SNOOZE_DAYS, type FollowUpKind } from '@/lib/quotes/followup';
+import { FOLLOW_UP_LABELS, markLost, setNextStep, type FollowUpKind } from '@/lib/quotes/followup';
 import { pendingMailFiles } from '@/lib/quotes/replies';
 import { STAGES_WITH_OWN_ACTION, STAGE_LABELS, isStage, transitionStage } from '@/lib/quotes/pipeline';
 import { confirmReviewMatch, rejectReviewMatch, type ReviewDecision } from '@/lib/quotes/reviewMatch';
@@ -600,19 +600,6 @@ export async function followUpSendAction(_prev: ActionState, formData: FormData)
       ok: true,
       message: mode === 'draft' ? `${FOLLOW_UP_LABELS[kind]}: koncept uložen do schránky${res.folder ? ` (${res.folder})` : ''}.` : `${FOLLOW_UP_LABELS[kind]} odeslána.`,
     };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-export async function snoozeFollowUpAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  try {
-    const admin = await requireAdmin();
-    const db = getDB();
-    if (!db) return { ok: false, message: 'Databáze není dostupná.' };
-    await snoozeJob(db, jobId(formData), admin);
-    revalidatePath('/sprava', 'layout');
-    return { ok: true, message: `Odloženo o ${SNOOZE_DAYS} dní.` };
   } catch (err) {
     return fail(err);
   }

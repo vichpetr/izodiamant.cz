@@ -1,16 +1,16 @@
 'use client';
 
 // Seznam zakázek: filtr i hledání běží v prohlížeči, takže stránka neposkočí. Hledá se
-// i mimo zvolený filtr, označené zakázky jdou hromadně odložit nebo uzavřít jako ztracené.
+// i mimo zvolený filtr, označené zakázky jdou hromadně připomenout později nebo uzavřít jako ztracené.
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { JOB_FILTERS, countJobs, fmtWhen, jobFilter, jobLabel, jobNote, jobPlace, matchesFilter, matchesSearch, searchKey, type JobFilter, type JobSummary } from '@/lib/quotes/jobList';
-import Dialog, { DialogFoot, dangerBtn } from '../Dialog';
+import Dialog, { DialogFoot, confirmBtn, dangerBtn } from '../Dialog';
 import { cardCls, ghostBtn, inputCls, linkCls, mutedCls } from '../nabidky/ui';
 import { submitWithoutReset, useToastAction } from '../nabidky/useToastAction';
 import { bulkAction } from './crmActions';
-import JobActions, { ReasonField } from './JobActions';
+import JobActions, { ReasonField, RemindField } from './JobActions';
 import Pills from './Pills';
 import { recallList, rememberList } from './listMemory';
 
@@ -33,7 +33,7 @@ export default function JobList({ jobs, now, initialFilter, initialQuery }: { jo
   const [filter, setFilter] = useState<JobFilter>(jobFilter(initialFilter));
   const [q, setQ] = useState(initialQuery);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
-  const [bulk, setBulk] = useState(false);
+  const [bulk, setBulk] = useState<'odlozit' | 'ztraceno' | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
   const found = useMemo(() => jobs.filter((job) => matchesSearch(job, q)), [jobs, q]);
@@ -105,12 +105,13 @@ export default function JobList({ jobs, now, initialFilter, initialQuery }: { jo
       {picked.length > 0 && (
         <div className="sticky top-2.5 z-30 mb-3 flex flex-wrap items-center gap-2 rounded-2xl bg-neutral-dark px-3.5 py-2.5 text-white">
           <strong className="mr-auto">Vybráno: {picked.length}</strong>
-          <BulkSnooze ids={picked.map((job) => job.id)} onDone={() => setSelected(new Set())} />
-          <button type="button" onClick={() => setBulk(true)} className={barBtn}>Ztraceno…</button>
+          <button type="button" onClick={() => setBulk('odlozit')} className={barBtn}>Připomenout v…</button>
+          <button type="button" onClick={() => setBulk('ztraceno')} className={barBtn}>Ztraceno…</button>
           <button type="button" onClick={() => setSelected(new Set())} className={barBtn}>Zrušit výběr</button>
         </div>
       )}
-      {bulk && <BulkLost ids={picked.map((job) => job.id)} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setSelected(new Set()); }} />}
+      {bulk === 'ztraceno' && <BulkLost ids={picked.map((job) => job.id)} onClose={() => setBulk(null)} onDone={() => { setBulk(null); setSelected(new Set()); }} />}
+      {bulk === 'odlozit' && <BulkRemind ids={picked.map((job) => job.id)} onClose={() => setBulk(null)} onDone={() => { setBulk(null); setSelected(new Set()); }} />}
 
       {inFilter.length > 0 && rows(inFilter)}
       {inFilter.length === 0 && (
@@ -126,14 +127,18 @@ export default function JobList({ jobs, now, initialFilter, initialQuery }: { jo
   );
 }
 
-function BulkSnooze({ ids, onDone }: { ids: number[]; onDone: () => void }) {
+function BulkRemind({ ids, onClose, onDone }: { ids: number[]; onClose: () => void; onDone: () => void }) {
   const [formAction, pending] = useToastAction(bulkAction, onDone);
   return (
-    <form onSubmit={submitWithoutReset(formAction)}>
-      <input type="hidden" name="op" value="odlozit" />
-      {ids.map((id) => <input key={id} type="hidden" name="job_id" value={id} />)}
-      <button type="submit" disabled={pending} className={barBtn}>{pending ? 'Odkládám…' : 'Odložit o týden'}</button>
-    </form>
+    <Dialog title="Připomenout v…" onClose={onClose}>
+      <form onSubmit={submitWithoutReset(formAction)} className="space-y-4">
+        <input type="hidden" name="op" value="odlozit" />
+        {ids.map((id) => <input key={id} type="hidden" name="job_id" value={id} />)}
+        <p>{plural(ids.length, 'zakázka', 'zakázky', 'zakázek')}</p>
+        <RemindField />
+        <DialogFoot><button type="submit" disabled={pending} className={confirmBtn}>{pending ? 'Ukládám…' : 'Připomenout'}</button></DialogFoot>
+      </form>
+    </Dialog>
   );
 }
 

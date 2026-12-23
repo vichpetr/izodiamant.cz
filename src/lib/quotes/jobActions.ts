@@ -42,7 +42,8 @@ export function jobActions(job: JobActionInput): JobAction[] {
   add(active && !!job.next_step && job.next_step !== 'Realizace', 'splneno', 'Připomínka splněná');
   add(waiting, 'vyrizeno', 'Vyřízeno, odpověď není potřeba');
   add(true, 'poznamka', 'Zapsat hovor nebo poznámku');
-  add(active || job.stage === 'hotovo' || job.stage === 'hodnoceni', 'odlozit', 'Odložit o týden');
+  // U naplánované zakázky je připomenutím samotný termín realizace (mění ho „Změnit termín“).
+  add((active && !hasDate) || job.stage === 'hotovo' || job.stage === 'hodnoceni', 'odlozit', 'Připomenout v…');
   add(job.stage === 'hotovo' || job.stage === 'hodnoceni', 'hodnotil', 'Už hodnotil');
   add(job.stage === 'hotovo' || job.stage === 'hodnoceni', 'reklamace', 'Reklamace, neposílat prosbu');
   add(job.stage === 'hotovo', 'uzavrit', 'Uzavřít bez poděkování');

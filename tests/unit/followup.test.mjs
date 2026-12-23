@@ -125,7 +125,7 @@ test('odpověď klienta hodiny vynuluje, odložení a uzavřená zakázka připo
 
   assert.deepEqual((await dueFollowUps(db, NOW)).map((f) => f.quoteId).sort(), [d.quote, e.quote].sort());
 
-  await snoozeJob(db, d.job, 'admin@x.cz', NOW);
+  await snoozeJob(db, d.job, new Date(NOW.getTime() + 7 * 86_400_000).toISOString(), 'admin@x.cz');
   assert.deepEqual((await dueFollowUps(db, NOW)).map((f) => f.quoteId), [e.quote]);
   assert.deepEqual((await dueFollowUps(db, new Date(NOW.getTime() + 8 * 86_400_000))).map((f) => f.quoteId).sort(), [a.quote, b.quote, d.quote, e.quote].sort());
 });
@@ -165,6 +165,6 @@ test('další krok: v den termínu v Dnes udělat, prázdný text ho smaže', as
   const j = raw.prepare('SELECT next_step, next_step_at FROM jobs WHERE id = ?').get(job);
   assert.deepEqual({ ...j }, { next_step: null, next_step_at: null });
   // Odložení bez textu kroku v Dnes udělat nezobrazí nic.
-  await snoozeJob(db, job, 'admin@x.cz', new Date(daysAgo(10)));
+  await snoozeJob(db, job, daysAgo(3), 'admin@x.cz');
   assert.equal((await dueNextSteps(db, NOW)).length, 0);
 });
