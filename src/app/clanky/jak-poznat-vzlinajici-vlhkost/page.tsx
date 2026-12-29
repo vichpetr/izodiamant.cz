@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Icons } from "@/components/Icons";
+import Link from "next/link";
 import ArticleLayout, { H2, P, ServiceLinks } from "@/components/ArticleLayout";
 import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
@@ -57,7 +58,7 @@ export default function Page() {
 
       <H2>Kdy zavolat odborníka</H2>
       <P>Domácí testy dají orientaci, ale přesnou míru zavlhčení a hloubku vlhkosti ve zdivu určí až měření gravimetrickou nebo odporovou metodou. Odborná prohlídka posoudí i souběh více příčin, který u starších domů není výjimkou.</P>
-      <P>Správná diagnóza rozhoduje o řešení: u vzlínající zemní vlhkosti je namístě obnovit vodorovnou hydroizolační bariéru mechanickým podřezáním nebo chemickou injektáží, zatímco kondenzaci řeší větrání a odstranění tepelných mostů. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
+      <P>Správná diagnóza rozhoduje o řešení: u vzlínající zemní vlhkosti je namístě obnovit vodorovnou hydroizolační bariéru mechanickým podřezáním nebo chemickou injektáží (metody porovnává stránka <Link href="/sluzby/sanace-vlhkeho-zdiva" className="text-primary-ink font-bold hover:underline">sanace vlhkého zdiva</Link>), zatímco kondenzaci řeší větrání a odstranění tepelných mostů. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
 
       <H2>Naše metody</H2>
       <ServiceLinks items={SERVICES} />

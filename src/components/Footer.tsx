@@ -99,6 +99,11 @@ export default function Footer({ initialSummary }: { initialSummary?: ReviewSumm
             <h3 className="text-primary font-bold uppercase tracking-widest text-sm mb-8">{content.services}</h3>
             <ul className="space-y-4 text-sm font-bold">
               <li>
+                <Link href="/sluzby/sanace-vlhkeho-zdiva" className="text-white/70 hover:text-primary transition-colors uppercase tracking-wider">
+                  Sanace vlhkého zdiva
+                </Link>
+              </li>
+              <li>
                 <Link href="/sluzby/diamantove-lano" className="text-white/70 hover:text-primary transition-colors uppercase tracking-wider">
                   Podřezání diamantovým lanem
                 </Link>

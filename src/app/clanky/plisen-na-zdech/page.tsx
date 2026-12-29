@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Icons } from "@/components/Icons";
+import Link from "next/link";
 import ArticleLayout, { H2, P, ServiceLinks } from "@/components/ArticleLayout";
 import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
@@ -51,7 +52,7 @@ export default function Page() {
 
       <H2>Trvalé řešení podle příčiny</H2>
       <P>U kondenzační plísně je cílem snížit vlhkost vzduchu a zajistit, aby povrchy nebyly chladné. Pomáhá pravidelné a intenzivní větrání, vytápění bez velkých teplotních výkyvů, odsun nábytku od vnějších stěn a odstranění tepelných mostů. To vše je v rukou majitele nebo se řeší úpravou konstrukce.</P>
-      <P>U vzlínající vlhkosti je nutná sanace zdiva. Přeruší se přísun vody vytvořením vodorovné hydroizolační bariéry mechanickým podřezáním, nebo chemickou injektáží tam, kde řezat nelze. Poté se vymění zasolené omítky za sanační a zdivo postupně přirozeně vyschne. Bez odstranění vlhkosti u zdroje je jakýkoli zásah do povrchu jen dočasný.</P>
+      <P>U vzlínající vlhkosti je nutná <Link href="/sluzby/sanace-vlhkeho-zdiva" className="text-primary-ink font-bold hover:underline">sanace vlhkého zdiva</Link>. Přeruší se přísun vody vytvořením vodorovné hydroizolační bariéry mechanickým podřezáním, nebo chemickou injektáží tam, kde řezat nelze. Poté se vymění zasolené omítky za sanační a zdivo postupně přirozeně vyschne. Bez odstranění vlhkosti u zdroje je jakýkoli zásah do povrchu jen dočasný.</P>
 
       <H2>Jak zjistit příčinu a začít</H2>
       <P>Podle umístění a rozsahu plísně lze odhadnout, zda jde o kondenzaci, nebo o vzlínající vlhkost, spolehlivé určení ale patří do rukou odborníka přímo na místě. Podle příčiny se pak volí správný postup, aby se plíseň nevracela.</P>

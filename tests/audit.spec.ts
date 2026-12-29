@@ -13,6 +13,7 @@ import calculatorData from '../src/data/calculator.json';
 
 const PAGES = [
   '/',
+  '/sluzby/sanace-vlhkeho-zdiva',
   '/sluzby/diamantove-lano',
   '/sluzby/retezova-pila',
   '/sluzby/chemicka-injektaz',
@@ -178,6 +179,22 @@ test.describe('Audit: JSON-LD musí být v serverovém HTML', () => {
       expect(service, 'Service JSON-LD chybí v serverovém HTML').toBeTruthy();
       expect(service.offers.priceSpecification.description).toContain('m²');
     });
+  }
+});
+
+test('Audit: stránka sanace nabízí všechny tři metody s cenou z ceníku', async ({ request }) => {
+  const html = await (await request.get('/sluzby/sanace-vlhkeho-zdiva')).text();
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)]
+    .map((m) => JSON.parse(m[1]));
+  const service = blocks.find((b) => b['@type'] === 'Service');
+  expect(service, 'Service JSON-LD chybí v serverovém HTML').toBeTruthy();
+
+  const rates = calculatorData.flatMap((m) => m.availableServices);
+  for (const id of ['diamantove-lano', 'retezova-pila', 'chemicka-injektaz']) {
+    const min = Math.min(...rates.filter((s) => s.id === id).map((s) => s.minPrice));
+    const offer = service.offers.find((o: { url: string }) => o.url.endsWith(`/sluzby/${id}`));
+    expect(offer?.priceSpecification.minPrice, id).toBe(min);
+    expect(html).toContain(`href="/sluzby/${id}"`);
   }
 });
 

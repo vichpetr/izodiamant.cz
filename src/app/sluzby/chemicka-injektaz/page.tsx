@@ -374,7 +374,7 @@ export default function ChemicalInjectionPage() {
             </Link>
           </div>
           <p className="text-center text-neutral-dark/70 font-medium mt-8">
-            Nevíte, která metoda je pro vaše zdivo vhodná? <Link href="/#calculator" className="text-primary-ink font-bold hover:underline">Spočítejte si cenu v kalkulačce</Link> nebo nám napište – poradíme.
+            Nevíte, která metoda je pro vaše zdivo vhodná? Porovnání najdete na stránce <Link href="/sluzby/sanace-vlhkeho-zdiva" className="text-primary-ink font-bold hover:underline">sanace vlhkého zdiva</Link>. <Link href="/#calculator" className="text-primary-ink font-bold hover:underline">Spočítejte si cenu v kalkulačce</Link> nebo nám napište – poradíme.
           </p>
         </div>
       </section>

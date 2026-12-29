@@ -15,6 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/ochrana-udaju',
     '/doporuc-a-ziskej-odmenu',
     '/kde-pusobime',
+    '/sluzby/sanace-vlhkeho-zdiva',
     '/sluzby/diamantove-lano',
     '/sluzby/retezova-pila',
     '/sluzby/chemicka-injektaz',
