@@ -8,7 +8,7 @@ export default function OptOutForm({ token }: { token: string }) {
   if (state.done) {
     return (
       <p role="status" className="mt-6 rounded-2xl bg-primary/15 p-4 font-bold text-neutral-dark">
-        Hotovo, další hromadné e-maily od nás už nedostanete. Na vaše dotazy a poptávky samozřejmě odpovíme dál.
+        Hotovo, další obchodní sdělení od nás už nedostanete. Když nám znovu pošlete poptávku nebo dotaz, samozřejmě odpovíme.
       </p>
     );
   }

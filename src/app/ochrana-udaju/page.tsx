@@ -43,7 +43,7 @@ export default function PrivacyPolicy() {
                   Realizace zakázky: V případě uzavření dohody o provedení práce zpracováváme také fakturační údaje (adresa bydliště, IČO) a adresu místa realizace sanace. Tyto údaje uchováváme pro účely řádného plnění smluvních závazků a následné fakturace dle platných zákonů ČR. Právním základem je plnění smlouvy (čl. 6 odst. 1 písm. b) GDPR) a plnění zákonných povinností, zejména účetních a daňových (čl. 6 odst. 1 písm. c) GDPR).
                 </li>
                 <li>
-                  Příležitostná zdvořilostní sdělení: Zákazníkům a lidem, se kterými jsme si psali o poptávce, můžeme nejvýše několikrát ročně poslat e-mailem poděkování za spolupráci nebo sváteční přání (např. vánoční přání a PF). Používáme k tomu jen jméno, oslovení a e-mailovou adresu, které od vás už máme. Právním základem je náš oprávněný zájem udržovat vztah se zákazníky (čl. 6 odst. 1 písm. f) GDPR) a § 7 odst. 3 zákona č. 480/2004 Sb. Každý takový e-mail obsahuje odkaz, kterým jeho zasílání jedním kliknutím odmítnete. Odmítnutí si poznamenáme a další přání vám neposíleme; pokud nám později pošlete novou poptávku, bereme ji jako obnovení kontaktu.
+                  Příležitostná zdvořilostní sdělení: Zákazníkům, tedy lidem, kterým jsme na jejich poptávku poslali nabídku nebo se kterými jsme řešili realizaci, můžeme nejvýše několikrát ročně poslat e-mailem poděkování za spolupráci nebo sváteční přání (např. vánoční přání a PF). Používáme k tomu jen jméno, oslovení a e-mailovou adresu, které od vás už máme. Právním základem je náš oprávněný zájem udržovat vztah se zákazníky (čl. 6 odst. 1 písm. f) GDPR) a § 7 odst. 3 zákona č. 480/2004 Sb. Každý takový e-mail obsahuje odkaz, kterým jeho zasílání jedním kliknutím odmítnete. Odmítnutí si poznamenáme a další přání vám neposíleme; pokud nám později pošlete novou poptávku, bereme ji jako obnovení kontaktu.
                 </li>
                 <li>
                   Analýza návštěvnosti: Na našem webu využíváme nástroje pro analýzu chování uživatelů (např. Google Analytics). Měření se spustí až poté, co v cookie liště udělíte souhlas; bez souhlasu se Google Analytics vůbec nenačte a do Googlu se neodesílají žádné údaje. Statistiky pomáhají nám lépe pochopit, o které technologie sanace je největší zájem, abychom mohli obsah webu neustále vylepšovat. Se stejným souhlasem měříme také účinnost reklamních kampaní (Google Ads); Google k tomu může použít reklamní cookies a identifikátory. Právním základem je váš dobrovolný souhlas (čl. 6 odst. 1 písm. a) GDPR), který můžete kdykoliv odvolat.
@@ -117,7 +117,7 @@ export default function PrivacyPolicy() {
             </section>
 
             <div className="pt-10 border-t border-neutral-light text-sm italic text-neutral-dark/50">
-              Tyto zásady ochrany osobních údajů jsou platné a účinné od 21. prosince 2026. Vyhrazujeme si právo na jejich úpravu v případě změny právních předpisů nebo změn v procesech firmy IZODIAMANT.
+              Tyto zásady ochrany osobních údajů jsou platné a účinné od 23. prosince 2026. Vyhrazujeme si právo na jejich úpravu v případě změny právních předpisů nebo změn v procesech firmy IZODIAMANT.
             </div>
           </div>
         </div>

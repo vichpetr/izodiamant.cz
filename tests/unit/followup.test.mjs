@@ -168,3 +168,11 @@ test('další krok: v den termínu v Dnes udělat, prázdný text ho smaže', as
   await snoozeJob(db, job, daysAgo(3), 'admin@x.cz');
   assert.equal((await dueNextSteps(db, NOW)).length, 0);
 });
+
+test('odhlášenému klientovi se připomínka nenabízí', async () => {
+  const { raw, db } = freshDb();
+  setup(raw, { status: 'ceka_na_udaje', created: daysAgo(6), email: ' Anna@x.cz' });
+  assert.equal((await dueFollowUps(db, NOW)).length, 1);
+  ins(raw, `INSERT INTO email_optouts (email_norm, source, created_at) VALUES ('anna@x.cz', 'odkaz', ?)`, daysAgo(1));
+  assert.equal((await dueFollowUps(db, NOW)).length, 0);
+});

@@ -70,6 +70,8 @@ function seed(raw) {
   ins.run(1, 'Jana Realizovaná', 'jana@example.cz', at);
   ins.run(2, 'Petr Psal', 'petr@example.cz', at);
   ins.run(3, 'Web Bez Odpovědi', 'web@example.cz', at);
+  ins.run(5, 'Naplánovaný', 'plan@example.cz', at);
+  ins.run(6, 'Jen Psal', 'psal@example.cz', at);
   ins.run(4, 'Starý Zákazník', 'stary@example.cz', '2025-01-01T10:00:00.000Z');
   const job = raw.prepare('INSERT INTO jobs (id, customer_id, stage, realized_at, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
   job.run(1, 1, 'hotovo', '2026-10-06', 'email', at, at);
@@ -77,9 +79,13 @@ function seed(raw) {
   job.run(3, 2, 'odeslano', null, 'email', at, at);
   job.run(4, 3, 'poptavka', null, 'kalkulacka', at, at);
   job.run(5, 4, 'hotovo', '2025-02-01', 'manual', '2025-01-01T10:00:00.000Z', '2025-02-01T10:00:00.000Z');
+  job.run(6, 5, 'realizace', null, 'email', at, at);
+  job.run(7, 6, 'podklady', null, 'email', at, at);
+  raw.prepare(`INSERT INTO quotes (customer_id, client_name, status, job_id, created_at, updated_at) VALUES (5, 'Naplánovaný', 'prijato', 6, ?, ?)`).run(at, at);
   const msg = raw.prepare('INSERT INTO messages (job_id, direction, kind, match_rule, created_at) VALUES (?, ?, ?, ?, ?)');
   msg.run(3, 'out', 'nabidka', null, '2026-11-02T10:00:00.000Z');
   msg.run(3, 'out', 'koncept', null, '2026-12-01T10:00:00.000Z');
+  msg.run(7, 'in', 'odpoved', null, '2026-11-02T10:00:00.000Z');
   msg.run(4, 'in', 'poptavka', 'web', '2026-11-20T10:00:00.000Z');
   msg.run(1, 'out', 'podekovani', null, '2026-10-08T10:00:00.000Z');
 }
@@ -112,8 +118,12 @@ test('přehled: zakázky poptané/vyhrané, komunikace a skupiny A/B', async () 
   const { raw, db } = freshDb();
   seed(raw);
   await optout.optOut(db, 'petr@example.cz', 'rucne');
+  raw.prepare(`INSERT INTO quotes (customer_id, client_name, status, job_id, created_at, updated_at) VALUES (6, 'Jen Psal', 'odeslano', 7, '2025-11-01', '2026-12-01')`).run();
+  raw.prepare(`INSERT INTO customers (id, name, email, source, created_at) VALUES (90, 'Domluveno telefonem', 'tel@example.cz', 'manual', '2026-11-01')`).run();
+  raw.prepare(`INSERT INTO jobs (customer_id, stage, source, created_at, updated_at) VALUES (90, 'realizace', 'manual', '2026-11-01', '2026-11-01')`).run();
   const rows = await customers.listCustomerOverview(db);
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(customers.segmentOf(by[90], NOW), 'B', 'naplánovaná realizace bez nabídky ve správě');
   assert.equal(by[1].jobs_total, 2);
   assert.equal(by[1].jobs_won, 1);
   assert.equal(by[2].last_talk_at, '2026-11-02T10:00:00.000Z', 'koncept se nepočítá');
@@ -125,6 +135,8 @@ test('přehled: zakázky poptané/vyhrané, komunikace a skupiny A/B', async () 
   assert.equal(customers.segmentOf(by[1], NOW), 'A');
   assert.equal(customers.segmentOf(by[2], NOW), 'B');
   assert.equal(customers.segmentOf(by[3], NOW), null);
+  assert.equal(customers.segmentOf(by[5], NOW), 'B', 'přijatá zakázka před realizací ještě není realizace');
+  assert.equal(customers.segmentOf(by[6], NOW), null, 'loňská nabídka, letos jen upravená');
   assert.equal(customers.segmentOf(by[4], NOW), null, 'realizace před víc než rokem');
   assert.equal(customers.segmentOf(by[1], NOW, customers.internalEmails('jana@example.cz, x@y.cz')), null, 'interní adresa');
 });

@@ -125,6 +125,10 @@ export async function sendFollowUp(
   const subject = input.subject.trim().slice(0, 200);
   const body = input.body.trim().slice(0, 8000);
   if (!subject || !body) throw new UserError('Chybí předmět nebo text e-mailu.');
+  const optedOut = await env.DB.prepare('SELECT 1 AS x FROM email_optouts WHERE email_norm = lower(trim(?)) AND removed_at IS NULL')
+    .bind(quote.client_email)
+    .first();
+  if (optedOut) throw new UserError('Klient se odhlásil z e-mailů, připomínku mu neposíláme. Ozvěte se telefonicky, nebo odhlášení zrušte v detailu zákazníka.');
   const anchor = await threadAnchor(env, quote);
   const mail: OutgoingMail = { to: quote.client_email, subject, text: body, inReplyTo: anchor.messageId };
   const log = { quoteId: quote.id, direction: 'out' as const, subject, counterpart: quote.client_email, createdBy: admin };
