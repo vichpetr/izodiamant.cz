@@ -31,10 +31,10 @@ export default function Page() {
       description={DESC}
       published="2027-03-28"
       related={["vyplati-se-sanace", "rekonstrukce-podlahy-stary-dum", "mereni-vlhkosti-zdiva"]}
-      intro={<>Nová kuchyň, okna, fasáda, podlahy. U starého domu je seznam dlouhý a rozpočet omezený. Vlhké zdi v něm lidé často nechávají na později, a pak rozebírají hotové věci. <strong className="text-neutral-dark">Rekonstrukce starého domu</strong> má pořadí, které vám ušetří práci i peníze. Vlhkost v něm patří hned za střechu a statiku.</>}
+      intro={<>Nová kuchyň, okna, fasáda, podlahy. U starého domu je seznam dlouhý a rozpočet omezený. Vlhké zdi lidé často nechávají na později a pak otloukají čerstvé omítky. <strong className="text-neutral-dark">Rekonstrukce starého domu</strong> má pořadí, které vám ušetří práci i peníze. Příčinu vlhkosti zjistěte hned při první prohlídce, samotná sanace přijde na řadu po statice a střeše.</>}
     >
       <H2>Proč pořadí rozhoduje</H2>
-      <P>Vlhkost ze zdiva ovlivní skoro všechno, co na něj přijde: omítky, malby, obklady, podlahy i kuchyňskou linku u obvodové stěny. Když ji vyřešíte až nakonec, budou se nové povrchy u podlahy znovu otloukat.</P>
+      <P>Vlhkost ze zdiva ovlivní skoro všechno, co na něj přijde: omítky, malby, obklady, podlahy i kuchyňskou linku u obvodové stěny. Když ji vyřešíte až nakonec, budete nové povrchy u podlahy znovu opravovat.</P>
       <P>Naopak zásah do zdiva se nejlépe dělá v prázdném domě. Podlahy jsou venku, omítky osekané, ke zdem je přístup a trochu nepořádku nikomu nevadí.</P>
 
       <H2>Doporučené pořadí prací</H2>
@@ -42,33 +42,33 @@ export default function Page() {
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Prohlídka a průzkum: statika, střecha, vlhkost, dřevo, rozvody.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Projekt a vyřízení povolení, pokud je potřeba.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Statické zajištění a oprava střechy včetně okapů.</span></li>
-        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Bourání, odstranění starých podlah a vlhkých omítek.</span></li>
-        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Odvodnění okolí domu a přerušení vlhkosti ve zdech.</span></li>
-        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Nové otvory, hrubé rozvody vody, odpadů a elektřiny.</span></li>
+        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Bourání včetně nových otvorů, odstranění starých podlah a vlhkých omítek.</span></li>
+        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Odstranění zjištěných příčin vlhkosti: odvodnění okolí, doplnění izolace ve zdech.</span></li>
+        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Hrubé rozvody vody, odpadů a elektřiny.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Okna a podkladní vrstvy podlah s hydroizolací.</span></li>
-        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Omítky: sanační na zasolené zdivo, běžné jinde.</span></li>
+        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Omítky: sanační na vlhké a zasolené zdivo, běžné jen na suché zdi.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Zateplení a fasáda až po domluvě s projektantem.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Obklady, podlahové krytiny, malby a vybavení.</span></li>
       </ul>
-      <P>Některé kroky se dají prohodit nebo překrýt. Dva ale neměňte: střecha před vnitřkem a vlhkost před povrchy.</P>
+      <P>Některé kroky se dají prohodit nebo překrýt. Dvě pravidla ale dodržte: nejdřív opravit střechu, potom interiér, a nejdřív vyřešit vlhkost, potom povrchy.</P>
 
       <H2>Co si zjistit na začátku</H2>
-      <P>Než začnete plánovat rozpočet, nechte dům prohlédnout. U vlhkosti vás zajímá, odkud voda přichází a kolik zdí se týká. Základní přehled si uděláte sami podle článku o <Link href="/clanky/mereni-vlhkosti-zdiva" className="text-primary-ink font-bold hover:underline">měření vlhkosti zdiva</Link>. Pokud dům teprve kupujete, projděte si nejdřív <Link href="/clanky/skryta-vlhkost-pred-koupi" className="text-primary-ink font-bold hover:underline">znaky skryté vlhkosti</Link>.</P>
-      <P>Zjistěte také, z čeho zdi jsou. Cihla, opuka, nepálená cihla a smíšené zdivo se chovají jinak a ne každá metoda se hodí všude.</P>
+      <P>Než začnete plánovat rozpočet, nechte dům prohlédnout. U vlhkosti vás zajímá, odkud voda přichází a kolika zdí se týká. Základní přehled si uděláte sami podle článku o <Link href="/clanky/mereni-vlhkosti-zdiva" className="text-primary-ink font-bold hover:underline">měření vlhkosti zdiva</Link>. Pokud dům teprve kupujete, projděte si nejdřív <Link href="/clanky/skryta-vlhkost-pred-koupi" className="text-primary-ink font-bold hover:underline">znaky skryté vlhkosti</Link>.</P>
+      <P>Zjistěte také, z čeho zdi jsou. Cihla, opuka, nepálená cihla a smíšené zdivo se chovají různě a ne každá metoda se hodí všude.</P>
 
-      <H2>Jak vlhkost zapadne do stavby</H2>
-      <P>Vodorovnou izolaci doplníme podřezáním, nebo injektáží. U běžného rodinného domu to zabere obvykle 2 až 4 pracovní dny, takže harmonogram stavby výrazně nezdrží. Víc času potřebuje zdivo na vyschnutí. Orientačně se počítá asi měsíc na centimetr tloušťky, silná zeď proto schne řadu měsíců.</P>
-      <P>To neznamená, že stavba musí stát. Rozvody, podlahové vrstvy i sanační omítky mohou pokračovat. Počkat mají jen povrchy, které zeď uzavřou: neprodyšné nátěry, obklady přes celou stěnu a vestavěný nábytek natěsno k obvodové zdi. Podrobnosti najdete v článku o <Link href="/clanky/vysychani-zdiva" className="text-primary-ink font-bold hover:underline">vysychání zdiva</Link>.</P>
+      <H2>Jak sanace zapadne do harmonogramu</H2>
+      <P>Vodorovnou izolaci doplníme podřezáním nebo injektáží. Podřezání běžného rodinného domu zabere obvykle 2 až 4 pracovní dny, samotná injektáž 1 až 2, takže harmonogram stavby výrazně nezdrží. Víc času potřebuje zdivo na vyschnutí. Schne řadu měsíců, silné zdi rok i déle.</P>
+      <P>To neznamená, že stavba musí stát. Práce na rozvodech a podle stavu zdiva i na podlahách a sanačních omítkách mohou pokračovat. Vždy ale dodržte, jakou vlhkost podkladu výrobce materiálu dovoluje. Počkat má hlavně to, co zeď uzavře: neprodyšné nátěry, obklady přes celou stěnu a vestavěný nábytek natěsno k obvodové zdi. Podrobnosti najdete v článku o <Link href="/clanky/vysychani-zdiva" className="text-primary-ink font-bold hover:underline">vysychání zdiva</Link>.</P>
 
       <H2>Pozor na nová okna a zateplení</H2>
-      <P>Stará netěsná okna dům nechtěně větrala. Po výměně se vzduch v místnostech přestane sám měnit a vlhkost, která dřív odešla spárami, zůstane uvnitř. Od prvního dne s novými okny je proto potřeba pravidelně větrat, případně počítat s řízeným větráním.</P>
-      <P>Zateplení fasády na vlhkou zeď zhorší její vysychání. Nejdřív přerušte přísun vody, nechte zdivo schnout a skladbu fasády řešte s projektantem.</P>
+      <P>Stará netěsná okna dům nechtěně větrala. Po výměně se vzduch v místnostech vyměňuje mnohem méně a vlhkost, která dřív odcházela spárami, se hromadí uvnitř. Od prvního dne s novými okny je proto potřeba pravidelně větrat, případně počítat s řízeným větráním.</P>
+      <P>Nevhodně zvolené zateplení může vysychání vlhké zdi zpomalit. Nejdřív přerušte přísun vody, nechte zdivo schnout a skladbu fasády řešte s projektantem.</P>
 
       <H2>Kde se nevyplatí šetřit</H2>
-      <P>Na povrchy se dá počkat. Obklad nebo podlahu vyměníte za pár let bez zásahu do domu. Izolace zdí, střecha a rozvody jsou schované a jejich pozdější oprava znamená bourat. Pokud rozpočet nestačí na všechno, udělejte nejdřív je a část místností nechte na další etapu. O tom, co znamená vlhkost odkládat, píšeme v článku <Link href="/clanky/vyplati-se-sanace" className="text-primary-ink font-bold hover:underline">vyplatí se sanace vlhkého zdiva</Link>.</P>
+      <P>S povrchy se dá počkat. Nový obklad nebo podlahovou krytinu můžete odložit. Izolace zdí a rozvody jsou schované a jejich pozdější oprava znamená bourat. Zatékající střecha zase ničí všechno pod sebou. Pokud rozpočet nestačí na všechno, udělejte nejdřív tyto práce a část místností nechte na další etapu. Co může stát odkládání, rozebíráme v článku <Link href="/clanky/vyplati-se-sanace" className="text-primary-ink font-bold hover:underline">Vyplatí se sanace vlhkého zdiva</Link>.</P>
 
       <H2>Kdy se ozvat</H2>
-      <P>Ideálně ve chvíli, kdy plánujete bourání podlah. Dohodneme výšku řezu podle budoucí podlahy a termín zařadíme mezi ostatní řemesla. Rozsah si můžete předem orientačně spočítat v <Link href="/#calculator" className="text-primary-ink font-bold hover:underline">kalkulačce</Link>. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
+      <P>Ideálně ve chvíli, kdy plánujete bourání podlah. Dohodneme výšku řezu podle budoucí podlahy a termín sladíme s ostatními řemesly. Rozsah si můžete předem orientačně spočítat v <Link href="/#calculator" className="text-primary-ink font-bold hover:underline">kalkulačce</Link>. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
 
       <H2>Naše metody</H2>
       <ServiceLinks items={SERVICES} />
