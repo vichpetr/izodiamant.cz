@@ -67,7 +67,8 @@ export default function Page() {
 
       <H2>Co dělat dřív</H2>
       <P>Pořadí závisí na domě. Obvykle se nejdřív vyřeší odvod dešťové vody a vybourají se staré podlahy a vlhké omítky, potom vodorovná izolace ve zdech a svislá izolace, která se na ni napojí. Nové omítky a podlahy přijdou až nakonec. Pokud jsou základy oslabené nebo popraskané, je na prvním místě statik.</P>
-      <P>Podzemní část stěny, na kterou působí tlaková voda, vyžaduje projekt. Tady nestačí odhad podle vzhledu zdi. Zdivo vašeho domu posoudíme při prohlídce a navrhneme, kde řezat a kde injektovat. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
+      <P>Podzemní část stěny, na kterou působí tlaková voda, vyžaduje projekt. Tady nestačí odhad podle vzhledu zdi.</P>
+      <P>Z obou izolací děláme tu vodorovnou, podřezáním nebo injektáží. Svislou izolaci a výkopy svěřte firmě, která se na ně zaměřuje, a domluvte s ní i s námi výšku napojení. Zdivo vašeho domu posoudíme při prohlídce a navrhneme, kde řezat a kde injektovat. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
 
       <H2>Naše metody</H2>
       <ServiceLinks items={SERVICES} />

@@ -66,7 +66,7 @@ export default function Page() {
       <P>Proto před injektáží měříme vlhkost a díváme se, odkud voda přichází. Když je zdivo prořezatelné, dáváme přednost <Link href="/sluzby/diamantove-lano" className="text-primary-ink font-bold hover:underline">mechanickému podřezání</Link>; <Link href="/sluzby/chemicka-injektaz" className="text-primary-ink font-bold hover:underline">injektáž</Link> volíme tam, kde řez nedává smysl.</P>
 
       <H2>Jak dlouho zdivo schne</H2>
-      <P>Obě metody zastaví vzlínání hned, ale voda, která ve stěně už je, mizí postupně. Orientačně počítejte přibližně s 1 cm tloušťky zdiva za měsíc – u příčky jde o týdny, u silné obvodové stěny o řadu měsíců. Vysychání podpoří sanační omítka a pravidelné větrání.</P>
+      <P>Obě metody zastaví vzlínání hned, ale voda, která ve stěně už je, mizí postupně. Obvodová stěna schne řadu měsíců, silné zdi rok i déle. Záleží na tloušťce, materiálu a větrání. Vysychání podpoří sanační omítka a pravidelné větrání.</P>
 
       <H2>Rozhodne prohlídka</H2>
       <P>Nejvhodnější metodu nejde spolehlivě určit od stolu – závisí na materiálu, tloušťce, přístupu a stavu konkrétní stavby. Po prohlídce a změření vlhkosti doporučíme řešení, které dává smysl technicky i cenově. U členitých staveb obě metody běžně kombinujeme.</P>

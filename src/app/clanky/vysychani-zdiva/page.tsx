@@ -28,15 +28,15 @@ export default function Page() {
       description={DESC}
       published="2026-11-29"
       related={["priprava-domu-na-podrezani"]}
-      intro={<>Po podřezání nebo injektáži často padá otázka, kdy bude zdivo suché. Přerušení <strong className="text-neutral-dark">vzlínající vlhkosti</strong> je zásadní krok, ale voda ze stěny nezmizí okamžitě. Zdivo nad novou bariérou vysychá postupně a přirozeně, což může trvat týdny až měsíce.</>}
+      intro={<>Po podřezání nebo injektáži často padá otázka, kdy bude zdivo suché. Přerušení <strong className="text-neutral-dark">vzlínající vlhkosti</strong> je zásadní krok, ale voda ze stěny nezmizí okamžitě. Zdivo nad novou bariérou vysychá postupně a přirozeně, což trvá řadu měsíců, u silných zdí i déle než rok.</>}
     >
       <H2>Proč vysychání trvá</H2>
       <P>Podřezání ani injektáž zdivo aktivně nevysuší. Vytvoří vodorovnou bariéru, která přeruší přísun vody vzlínající z podloží, takže do stěny nad bariérou už další vlhkost nepřichází.</P>
       <P>Voda, která ve zdivu zůstala, se pak musí odpařit skrz povrch. To je pomalý přirozený proces, jehož rychlost závisí na tloušťce stěny, materiálu i podmínkách v okolí.</P>
 
       <H2>Jak dlouho zdivo schne</H2>
-      <P>Orientačním vodítkem je přibližně 1 cm tloušťky zdiva za měsíc. U tenčí příčky tak jde o týdny, u běžné obvodové stěny o řadu měsíců.</P>
-      <P>U silného historického zdiva, kamenných nebo smíšených stěn se doba vysychání běžně počítá na mnoho měsíců, u velmi mohutných konstrukcí i okolo roku. Jde o odhad, konkrétní stěna se může chovat jinak.</P>
+      <P>Jedno číslo platné pro každou zeď neexistuje. Tenčí příčka schne nejrychleji, u běžné obvodové stěny počítejte s řadou měsíců.</P>
+      <P>U silného historického zdiva, kamenných nebo smíšených stěn počítejte s rokem i déle. Jde o odhad, konkrétní stěna se může chovat jinak. Jistotu dá jen opakované měření vlhkosti na stejných místech.</P>
 
       <H2>Na čem doba vysychání závisí</H2>
       <ul className="space-y-2 text-neutral-dark/80">

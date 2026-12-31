@@ -77,7 +77,8 @@ export default function Page() {
 
       <H2>Drenáž a izolace zdí dohromady</H2>
       <P>U domu ve svahu se často kombinují tři opatření. Svislá izolace chrání stěnu před vodou z okolní zeminy, vodorovná izolace zastaví vodu stoupající zdivem a drenáž odvádí přebytečnou vodu od domu. Co udělat dřív, závisí na přístupu ke zdem a na výšce terénu, proto se vyplatí naplánovat vše dohromady.</P>
-      <P>Nejste si jistí, odkud voda přichází? Při prohlídce posoudíme zdivo, změříme jeho vlhkost a řekneme vám, zda je potřeba řešit vzlínání, vodu z okolí, nebo obojí. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
+      <P>My se věnujeme zdivu: vodorovnou izolaci doplníme podřezáním nebo injektáží. Drenáž ani svislou izolaci neděláme, výkopové práce svěřte firmě, která se na ně zaměřuje. Rádi s ní sladíme pořadí prací.</P>
+      <P>Nejste si jistí, odkud voda přichází? Při prohlídce posoudíme zdivo, změříme jeho vlhkost a řekneme vám, zda je potřeba přerušit vzlínání. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
 
       <H2>Naše metody</H2>
       <ServiceLinks items={SERVICES} />
