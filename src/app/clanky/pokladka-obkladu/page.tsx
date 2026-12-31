@@ -28,6 +28,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-12-27"
+      related={["rekonstrukce-podlahy-stary-dum", "sanacni-omitky", "betonaz-zakladu"]}
       intro={<>O výsledku obkladačských prací rozhoduje z velké části to, co není vidět, tedy <strong className="text-neutral-dark">podklad</strong>. Sebelepší lepidlo ani drahá dlažba nezachrání pokládku na podklad, který je nerovný, nesoudržný nebo prosáklý vlhkostí.</>}
     >
       <H2>Požadavky na podklad</H2>

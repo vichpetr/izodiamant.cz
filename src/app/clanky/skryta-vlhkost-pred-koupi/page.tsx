@@ -27,6 +27,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-12-06"
+      related={["rekonstrukce-podlahy-stary-dum", "jak-poznat-vzlinajici-vlhkost", "cena-sanace-vlhkeho-zdiva"]}
       intro={<>Starší dům může na první pohled působit bezvadně, přesto se v jeho zdivu často skrývá <strong className="text-neutral-dark">vzlínající vlhkost</strong>, kterou prodávající před prohlídkou zamaskuje čerstvým nátěrem nebo novou omítkou. Vlhké zdivo přitom není kosmetická vada, ale závada, jejíž odstranění může stát desítky až stovky tisíc korun. Následující kontrolní seznam vám pomůže poznat varovné signály ještě před koupí.</>}
     >
       <H2>Proč se skrytou vlhkostí zabývat před koupí</H2>
