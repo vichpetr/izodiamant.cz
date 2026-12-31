@@ -27,6 +27,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-10-04"
+      related={["opadava-omitka-u-soklu"]}
       intro={<>Po odstranění příčiny vlhkosti se často řeší, jakou omítku použít na sanované zdivo. <strong className="text-neutral-dark">Sanační omítky</strong> mají jinou strukturu než běžná vápenocementová omítka a plní specifickou funkci: pomáhají zdivu vysychat a zvládají zbytkovou vlhkost i soli. Nejsou ale samostatným řešením vlhkosti.</>}
     >
       <H2>Jak sanační omítka funguje</H2>

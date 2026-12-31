@@ -27,7 +27,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-08-16"
-      related={["podrezani-kamenneho-zdiva", "lano-vs-retezova-pila", "kolik-stoji-podrezani-zdiva"]}
+      related={["rezani-betonu-diamantovym-lanem", "podrezani-kamenneho-zdiva", "lano-vs-retezova-pila", "kolik-stoji-podrezani-zdiva"]}
       intro={<>Beton a železobeton patří k nejpevnějším konstrukcím, na které při sanaci narazíte. Mechanicky je spolehlivě prořízne jen <Link href="/sluzby/diamantove-lano" className="text-primary-ink font-bold hover:underline">diamantové lano</Link> – bez ohledu na tvrdost i tloušťku.</>}
     >
       <H2>Proč diamantové lano na beton</H2>

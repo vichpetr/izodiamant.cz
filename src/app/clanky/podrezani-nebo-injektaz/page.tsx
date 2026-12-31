@@ -28,7 +28,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-08-16"
-      related={["kolik-stoji-podrezani-zdiva", "podrezani-kamenneho-zdiva", "vysychani-zdiva"]}
+      related={["kremova-injektaz-zdiva", "kolik-stoji-podrezani-zdiva", "podrezani-kamenneho-zdiva", "vysychani-zdiva"]}
       intro={<><Link href="/sluzby/chemicka-injektaz" className="text-primary-ink font-bold hover:underline">Chemická injektáž</Link> i <Link href="/sluzby/diamantove-lano" className="text-primary-ink font-bold hover:underline">mechanické podřezání</Link> řeší stejný problém – <strong className="text-neutral-dark">vzlínající zemní vlhkost</strong> – ale úplně jiným principem. Která je pro vaši stavbu vhodnější? Rozhoduje hlavně to, jestli jde zdivo mechanicky proříznout.</>}
     >
       <H2>Mechanické podřezání (řetězová pila, diamantové lano)</H2>

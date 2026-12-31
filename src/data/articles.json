@@ -1,5 +1,82 @@
 [
   {
+    "slug": "priprava-domu-na-podrezani",
+    "title": "Jak připravit dům na podřezání: co zařídit předem",
+    "excerpt": "Seznam věcí, které je dobré zařídit před podřezáním domu: přístup ke zdem, rozvody, elektřina a voda, sousedé i úklid.",
+    "image": "/images/references/07-2026_sycina/11.jpeg",
+    "date": "2027-06-20"
+  },
+  {
+    "slug": "opadava-omitka-u-soklu",
+    "title": "Opadává omítka u soklu: příčiny a oprava",
+    "excerpt": "Proč omítka u soklu odpadává, jak rozlišit vzlínání, soli a odstřikující vodu a v jakém pořadí sokl opravit.",
+    "image": "/images/references/07-2023_pardubice_sanacni_omitka/PHOTO-2023-08-23-09-20-54.jpg",
+    "date": "2027-06-06"
+  },
+  {
+    "slug": "vlhkost-ve-sklepe-v-lete",
+    "title": "Vlhkost ve sklepě v létě: kdy větrat a kdy raději ne",
+    "excerpt": "Proč se sklep v létě rosí, jak podle teploty a vlhkosti poznat, kdy větrat, a jak odlišit kondenzaci od vlhkých zdí.",
+    "image": "/images/clanky/sklep.jpg",
+    "date": "2027-05-23"
+  },
+  {
+    "slug": "okno-do-stare-zdi",
+    "title": "Nové okno do staré zdi: řez místo bourání",
+    "excerpt": "Jak do staré zdi vyříznout okenní otvor bez otřesů, co musí určit statik a na co se zeptat na stavebním úřadě.",
+    "image": "/images/references/11-2026_kutna_hora_okna_podrezani/4.jpeg",
+    "date": "2027-05-09"
+  },
+  {
+    "slug": "rezani-betonu-diamantovym-lanem",
+    "title": "Řezání betonu diamantovým lanem: kdy se hodí a co ovlivní cenu",
+    "excerpt": "Kdy na beton nasadit diamantové lano místo kotouče nebo kladiva, jak řez probíhá a podle čeho se počítá cena.",
+    "image": "/images/references/08-2026_kladno_skruz_podrezani/2.jpeg",
+    "date": "2027-04-25"
+  },
+  {
+    "slug": "kremova-injektaz-zdiva",
+    "title": "Krémová injektáž zdiva: jak funguje a kam se hodí",
+    "excerpt": "Jak injektážní krém zastaví vzlínající vlhkost, jak probíhá vrtání a plnění a ve kterém zdivu je lepší zvolit řez.",
+    "image": "/images/sluzby/chemicka-injektaz.jpg",
+    "date": "2027-04-11"
+  },
+  {
+    "slug": "rekonstrukce-stareho-domu-vlhkost",
+    "title": "Rekonstrukce starého domu: kdy přijde na řadu vlhkost",
+    "excerpt": "V jakém pořadí postupovat při rekonstrukci staršího domu, kdy řešit vlhké zdi a s čím počkat, dokud nevyschnou.",
+    "image": "/images/references/05-2026_policka/5.jpeg",
+    "date": "2027-03-28"
+  },
+  {
+    "slug": "plot-ze-ztraceneho-bedneni",
+    "title": "Plot ze ztraceného bednění: základ, výztuž a postup",
+    "excerpt": "Jak na plot ze ztraceného bednění: hloubka základu, výztuž, zalití betonem, zakončení koruny a co ověřit na úřadě.",
+    "image": "/images/references/07-2026_plot_stracene_bedneni/3.jpeg",
+    "date": "2027-03-14"
+  },
+  {
+    "slug": "hydroizolace-zakladu-stareho-domu",
+    "title": "Hydroizolace základů starého domu: svislá a vodorovná",
+    "excerpt": "Rozdíl mezi svislou a vodorovnou izolací, proč u staršího domu často potřebujete obě a jak je na sebe správně napojit.",
+    "image": "/images/references/07-2026_sycina/07.jpeg",
+    "date": "2027-02-28"
+  },
+  {
+    "slug": "drenaz-kolem-domu",
+    "title": "Drenáž kolem starého domu: kdy pomůže a kdy nestačí",
+    "excerpt": "Co drenáž u starého domu vyřeší, proč nezastaví vzlínající vlhkost a na co si dát pozor při výkopu u mělkých základů.",
+    "image": "/images/references/07-2026_sycina/09.jpeg",
+    "date": "2027-02-14"
+  },
+  {
+    "slug": "mereni-vlhkosti-zdiva",
+    "title": "Měření vlhkosti zdiva: čím se měří a co čísla znamenají",
+    "excerpt": "Čím se vlhkost zdiva měří, kde měřit, co znamenají procenta a proč samotné číslo na displeji neřekne, odkud voda přichází.",
+    "image": "/images/references/07-2026_sycina/03.jpeg",
+    "date": "2027-01-31"
+  },
+  {
     "slug": "rekonstrukce-podlahy-stary-dum",
     "title": "Rekonstrukce podlahy ve starém domě: nejdřív vlhkost, pak podlaha",
     "excerpt": "Proč před novou podlahou řešit vlhkost, jak navázat izolaci podlahy na zdi a v jakém pořadí při rekonstrukci postupovat.",

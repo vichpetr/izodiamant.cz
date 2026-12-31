@@ -27,7 +27,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-08-16"
-      related={["lano-vs-retezova-pila", "kolik-stoji-podrezani-zdiva", "podrezani-nebo-injektaz"]}
+      related={["okno-do-stare-zdi", "lano-vs-retezova-pila", "kolik-stoji-podrezani-zdiva", "podrezani-nebo-injektaz"]}
       intro={<>Kamenné a smíšené zdivo je tvrdé, nepravidelné a často velmi silné – běžná řetězová pila na něj nestačí. Řešením je <Link href="/sluzby/diamantove-lano" className="text-primary-ink font-bold hover:underline">podřezání kamenného zdiva diamantovým lanem</Link>, které si poradí s jakýmkoli materiálem bez ohledu na tloušťku stěny.</>}
     >
       <H2>Proč právě diamantové lano</H2>

@@ -28,6 +28,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-10-18"
+      related={["priprava-domu-na-podrezani", "hydroizolace-zakladu-stareho-domu"]}
       intro={<>Vzlínající vlhkost ve zdivu má obvykle jednu příčinu – chybějící nebo poškozenou vodorovnou izolaci. <strong className="text-neutral-dark">Dodatečná vodorovná izolace zdiva</strong> ji nahradí přímo v konstrukci. Následující přehled ukazuje, jak podřezání domu probíhá krok za krokem a co od jednotlivých fází čekat.</>}
     >
       <H2>1. Prohlídka, měření vlhkosti a zaměření</H2>

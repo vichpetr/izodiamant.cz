@@ -27,6 +27,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-11-29"
+      related={["priprava-domu-na-podrezani"]}
       intro={<>Po podřezání nebo injektáži často padá otázka, kdy bude zdivo suché. Přerušení <strong className="text-neutral-dark">vzlínající vlhkosti</strong> je zásadní krok, ale voda ze stěny nezmizí okamžitě. Zdivo nad novou bariérou vysychá postupně a přirozeně, což může trvat týdny až měsíce.</>}
     >
       <H2>Proč vysychání trvá</H2>

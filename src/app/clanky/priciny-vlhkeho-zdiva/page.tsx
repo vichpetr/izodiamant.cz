@@ -26,6 +26,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-10-11"
+      related={["drenaz-kolem-domu"]}
       intro={<>Vlhké zdivo nemá jeden univerzální důvod. Za mapami, opadávající omítkou a plísní stojí několik různých <strong className="text-neutral-dark">příčin vlhkého zdiva</strong> a často se i kombinují. Podle toho, odkud se voda bere, se liší i správné řešení.</>}
     >
       <H2>1. Vzlínající zemní vlhkost</H2>

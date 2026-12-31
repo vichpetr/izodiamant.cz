@@ -27,6 +27,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-11-15"
+      related={["vlhkost-ve-sklepe-v-lete"]}
       intro={<>Vlhký sklep se nedá vyřešit odvlhčovačem ani přetřením plísně, dokud trvá příčina. Klíčem je zjistit, odkud vlhkost přichází, a <strong className="text-neutral-dark">odstranit ji u zdroje</strong> – teprve pak zdivo přirozeně vyschne a zůstane suché.</>}
     >
       <H2>Nejdřív zjistěte příčinu vlhkosti</H2>
