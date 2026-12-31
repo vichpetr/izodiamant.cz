@@ -28,6 +28,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-12-20"
+      related={["hydroizolace-zakladu-stareho-domu"]}
       intro={<>Základ přenáší zatížení celé stavby do podloží, a proto se chyby z etapy zakládání promítají do konstrukce po celou dobu její životnosti. Kvalitní <strong className="text-neutral-dark">betonáž základů a desek</strong> stojí na správně připraveném podloží, dodržené hloubce založení, spolehlivé výztuži a hlavně na účinné hydroizolaci proti zemní vlhkosti.</>}
     >
       <H2>Podloží a hloubka založení</H2>

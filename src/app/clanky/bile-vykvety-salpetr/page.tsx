@@ -27,6 +27,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-09-20"
+      related={["opadava-omitka-u-soklu"]}
       intro={<>Bílé práškovité nebo krystalické skvrny na omítce a zdivu bývají <strong className="text-neutral-dark">solné výkvěty</strong>, lidově salpetr. Nejde o kosmetickou vadu, ale o viditelný příznak zvýšené vlhkosti ve zdivu. Dokud trvá přísun vlhkosti, výkvěty se po každém oškrábání vracejí.</>}
     >
       <H2>Co jsou bílé výkvěty na zdivu</H2>

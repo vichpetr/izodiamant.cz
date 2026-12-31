@@ -68,7 +68,7 @@ export default function ChemicalInjectionPage() {
     },
     {
       q: "Jak dlouho trvá, než zdivo po injektáži vyschne?",
-      a: "Clona zastaví vzlínání hned po aplikaci, voda ze stěny ale mizí postupně. Orientačním vodítkem je přibližně 1 cm tloušťky zdiva za měsíc – u tenké příčky jde o týdny, u silné obvodové stěny o řadu měsíců. Vysychání urychlí sanační omítky a pravidelné větrání.",
+      a: "Clona zastaví vzlínání hned po aplikaci, voda ze stěny ale mizí postupně. Obvodová stěna schne řadu měsíců, silné zdi rok i déle. Záleží na tloušťce, materiálu a větrání. Vysychání urychlí sanační omítky a pravidelné větrání.",
     },
     {
       q: "Děláte chemickou injektáž i mimo východní Čechy?",

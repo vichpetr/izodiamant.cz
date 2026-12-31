@@ -28,6 +28,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-11-08"
+      related={["rekonstrukce-stareho-domu-vlhkost"]}
       intro={<>Otázka <strong className="text-neutral-dark">vyplatí se sanace vlhkého zdiva</strong> stojí v jádru správně: nejde o výdaj sám o sobě, ale o srovnání dvou cest. Na jedné straně jsou náklady na řešení, na druhé rostoucí škody, které vlhkost napáchá, pokud se nechá být. V tomto článku střízlivě rozebíráme, co odkládání dlouhodobě stojí a proč má odstranění příčiny smysl.</>}
     >
       <H2>Co vlhkost ve zdivu dlouhodobě způsobí</H2>
