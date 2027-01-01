@@ -74,7 +74,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Jak dlouho zdivo po sanaci schne?",
-    a: "Orientačně počítejte asi s 1 cm tloušťky zdiva za měsíc. U tenké příčky jde o týdny, u silné obvodové stěny o řadu měsíců. Rychlost závisí na materiálu, zasolení a větrání.",
+    a: "Obvodová stěna schne řadu měsíců, silné zdi rok i déle. Záleží na tloušťce, materiálu, zasolení a větrání.",
   },
   {
     q: "Musí se po sanaci vyměnit omítky?",
