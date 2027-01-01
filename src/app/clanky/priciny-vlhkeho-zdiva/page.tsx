@@ -5,19 +5,27 @@ import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
 
 const SLUG = "priciny-vlhkeho-zdiva";
-const TITLE = "5 nejčastějších příčin vlhkého zdiva";
-const DESC = "Pět nejčastějších příčin vlhkého zdiva – od vzlínající vlhkosti po zatékání a kondenzaci – a jak je od sebe rozeznat. Vracíme zdraví vaší stavbě.";
+const TITLE = "Vlhké zdivo: 5 nejčastějších příčin a řešení";
+const DESC = "Vlhké zdivo má pět častých příčin, od vzlínající vlhkosti po zatékání a kondenzaci. Jak je rozeznat a čím se řeší. Vracíme zdraví vaší stavbě.";
 
 export const metadata: Metadata = {
   ...pageMetadata({ path: "/clanky/" + SLUG, title: TITLE, description: DESC }),
   robots: { index: isSlugPublished(SLUG), follow: true },
-  keywords: ["příčiny vlhkého zdiva","proč je zdivo vlhké","vlhké zdivo příčiny","odkud se bere vlhkost ve zdi","zdroje vlhkosti v domě"],
+  keywords: ["vlhké zdivo","příčiny vlhkého zdiva","proč je zdivo vlhké","vlhké zdivo příčiny","odkud se bere vlhkost ve zdi","zdroje vlhkosti v domě"],
 };
 
 const SERVICES = [
   { href: "/sluzby/diamantove-lano", label: "Diamantové lano", note: "Kámen, beton i silné zdivo bez limitu tloušťky." },
   { href: "/sluzby/retezova-pila", label: "Řetězová pila", note: "Cihelné zdivo s pravidelnou ložnou spárou." },
   { href: "/sluzby/chemicka-injektaz", label: "Chemická injektáž", note: "Tam, kde nelze mechanicky řezat." },
+];
+
+const CAUSES = [
+  { sign: "Vlhký pás od podlahy do 0,5 až 1,5 m, solné výkvěty", cause: "Vzlínající zemní vlhkost", fix: "Podřezání nebo chemická injektáž" },
+  { sign: "Mapa vede od svodu, praskliny nebo terénu, po dešti se zhorší", cause: "Zatékání srážkové vody", fix: "Oprava svodů, oplechování a fasády, odvedení vody od domu" },
+  { sign: "Vlhko a plíseň v koutech, za nábytkem a u stropu, hlavně v topné sezoně", cause: "Kondenzace", fix: "Větrání, zateplení, odstranění tepelných mostů" },
+  { sign: "Vlhkost soustředěná na jednom místě", cause: "Porucha izolace nebo prosakující potrubí", fix: "Najít a opravit únik, potom vysušit a opravit povrchy" },
+  { sign: "Bílé výkvěty a drolící se omítka, zeď zůstává vlhká i po odstranění příčiny", cause: "Zasolení zdiva", fix: "Odstranit zasolené omítky a nanést sanační" },
 ];
 
 export default function Page() {
@@ -28,8 +36,30 @@ export default function Page() {
       description={DESC}
       published="2026-10-11"
       related={["drenaz-kolem-domu"]}
-      intro={<>Vlhké zdivo nemá jeden univerzální důvod. Za mapami, opadávající omítkou a plísní stojí několik různých <strong className="text-neutral-dark">příčin vlhkého zdiva</strong> a často se i kombinují. Podle toho, odkud se voda bere, se liší i správné řešení.</>}
+      intro={<><strong className="text-neutral-dark">Vlhké zdivo</strong> nemá jeden univerzální důvod. Za mapami, opadávající omítkou a plísní stojí několik různých příčin a často se i kombinují. Podle toho, odkud se voda bere, se liší i správné řešení.</>}
     >
+      <H2>Přehled: příznak, příčina, řešení</H2>
+      <div className="overflow-x-auto rounded-2xl border border-neutral-dark/10" tabIndex={0} role="region" aria-label="Přehled příznaků, příčin a řešení vlhkého zdiva">
+        <table className="w-full text-left text-sm sm:text-base text-neutral-dark/80">
+          <thead className="bg-neutral-dark text-white text-sm">
+            <tr>
+              <th scope="col" className="p-2.5 sm:p-4">Co vidíte</th>
+              <th scope="col" className="p-2.5 sm:p-4">Příčina</th>
+              <th scope="col" className="p-2.5 sm:p-4">Řešení</th>
+            </tr>
+          </thead>
+          <tbody>
+            {CAUSES.map((c) => (
+              <tr key={c.cause} className="border-t border-neutral-dark/10 align-top">
+                <td className="p-2.5 sm:p-4">{c.sign}</td>
+                <th scope="row" className="p-2.5 sm:p-4 font-bold text-neutral-dark">{c.cause}</th>
+                <td className="p-2.5 sm:p-4">{c.fix}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
       <H2>1. Vzlínající zemní vlhkost</H2>
       <P>Nejčastější příčina u starších domů. Chybí nebo dosloužila vodorovná hydroizolace, a voda z podloží proto stoupá kapilárami vzhůru. Pozná se podle vlhkého pásu od podlahy zhruba do výšky 0,5 až 1,5 metru, solných výkvětů a bublajícího soklu.</P>
       <P>Řešením je obnovit vodorovnou bariéru. U cihelného zdiva s pravidelnou ložnou spárou se používá řetězová pila, u kamene, betonu a silného či smíšeného zdiva diamantové lano s vodním chlazením a bez otřesů. Do proříznuté spáry se vloží hydroizolace, zajistí klíny a spára se tlakově vyplní cementovou směsí. Tam, kde nelze mechanicky řezat, nastupuje chemická injektáž.</P>

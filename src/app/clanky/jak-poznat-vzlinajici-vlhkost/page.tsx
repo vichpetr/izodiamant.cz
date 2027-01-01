@@ -6,13 +6,13 @@ import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
 
 const SLUG = "jak-poznat-vzlinajici-vlhkost";
-const TITLE = "Jak poznat vzlínající vlhkost";
-const DESC = "Podle čeho poznáte vzlínající vlhkost a jak ji odlišit od kondenzace a zatékání. Příznaky, jednoduché testy i správné řešení. Vracíme zdraví vaší stavbě.";
+const TITLE = "Vzlínající vlhkost: jak ji poznat a odstranit";
+const DESC = "Vzlínající vlhkost poznáte podle mokrého pásu u podlahy. Jak ji odlišit od kondenzace a zatékání a čím ji zastavit. Vracíme zdraví vaší stavbě.";
 
 export const metadata: Metadata = {
   ...pageMetadata({ path: "/clanky/" + SLUG, title: TITLE, description: DESC }),
   robots: { index: isSlugPublished(SLUG), follow: true },
-  keywords: ["vzlínající vlhkost","jak poznat vlhké zdivo","vlhkost vs kondenzace","příznaky vzlínající vlhkosti","zatékání nebo vzlínání","diagnostika vlhkého zdiva"],
+  keywords: ["vzlínající vlhkost","jak odstranit vzlínající vlhkost","jak poznat vlhké zdivo","vlhkost vs kondenzace","příznaky vzlínající vlhkosti","zatékání nebo vzlínání","diagnostika vlhkého zdiva"],
 };
 
 const SERVICES = [
@@ -29,7 +29,7 @@ export default function Page() {
       description={DESC}
       published="2026-09-13"
       related={["mereni-vlhkosti-zdiva", "priciny-vlhkeho-zdiva", "podrezani-nebo-injektaz", "vysychani-zdiva"]}
-      intro={<>Vlhké zdivo může mít víc příčin a každá se řeší jinak. <strong className="text-neutral-dark">Vzlínající vlhkost</strong> stoupá kapilárami z podloží nahoru, kondenzace se sráží na chladném povrchu a zatékání přichází zvenčí. Než se pustíte do oprav, potřebujete vědět, s čím máte tu čest.</>}
+      intro={<><strong className="text-neutral-dark">Vzlínající vlhkost</strong> stoupá zdivem ze země a prozradí ji mokrý pás nad podlahou. Zastaví ji nová vodorovná izolace ve zdi. Kondenzace a zatékání ale vypadají podobně a řeší se jinak, proto nejdřív zjistěte, odkud voda přichází.</>}
     >
       <H2>Typické příznaky vzlínající vlhkosti</H2>
       <P>Vzlínající vlhkost se pozná podle charakteristického rozložení: vlhké mapy začínají u podlahy a stoupají zhruba do výšky 0,5 až 1,5 metru. Nad touto hranicí zdivo obvykle vysychá, protože voda se v kapilárách dostane jen do určité výšky, kde se odpar vyrovná s přísunem.</P>
@@ -56,9 +56,18 @@ export default function Page() {
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Reakce na větrání: pokud lepší větrání nepomáhá, jde nejspíš o vodu z konstrukce.</span></li>
       </ul>
 
+      <H2>Jak vzlínající vlhkost odstranit</H2>
+      <P>Nová omítka ani odvlhčovač vzlínání nezastaví. Je potřeba přerušit cestu vody ve zdi, tedy vytvořit v ní novou vodorovnou izolaci. Metoda se volí podle materiálu a tloušťky zdiva:</P>
+      <ul className="space-y-2 text-neutral-dark/80">
+        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span><Link href="/sluzby/retezova-pila" className="text-primary-ink font-bold hover:underline">Podřezání řetězovou pilou</Link> se hodí pro cihelné zdivo s pravidelnou ložnou spárou.</span></li>
+        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span><Link href="/sluzby/diamantove-lano" className="text-primary-ink font-bold hover:underline">Podřezání diamantovým lanem</Link> zvládne kámen, beton, smíšené i velmi silné zdivo.</span></li>
+        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span><Link href="/sluzby/chemicka-injektaz" className="text-primary-ink font-bold hover:underline">Chemická injektáž</Link> se používá tam, kde zeď proříznout nejde.</span></li>
+      </ul>
+      <P>Po přerušení vzlínání zdivo postupně vysychá. Obvodová stěna schne řadu měsíců, silné zdi rok i déle. Zasolené omítky se nahrazují sanačními. Postup i ceny všech tří metod porovnává stránka <Link href="/sluzby/sanace-vlhkeho-zdiva" className="text-primary-ink font-bold hover:underline">sanace vlhkého zdiva</Link>.</P>
+
       <H2>Kdy zavolat odborníka</H2>
       <P>Domácí testy dají orientaci, ale přesnou míru zavlhčení a hloubku vlhkosti ve zdivu určí až měření gravimetrickou nebo odporovou metodou. Odborná prohlídka posoudí i souběh více příčin, který u starších domů není výjimkou.</P>
-      <P>Správná diagnóza rozhoduje o řešení: u vzlínající zemní vlhkosti je namístě obnovit vodorovnou hydroizolační bariéru mechanickým podřezáním nebo chemickou injektáží (metody porovnává stránka <Link href="/sluzby/sanace-vlhkeho-zdiva" className="text-primary-ink font-bold hover:underline">sanace vlhkého zdiva</Link>), zatímco kondenzaci řeší větrání a odstranění tepelných mostů. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
+      <P>Správná diagnóza rozhoduje o řešení: vzlínání zastaví podřezání nebo injektáž, kondenzaci řeší větrání a odstranění tepelných mostů, zatékání oprava jeho zdroje. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
 
       <H2>Naše metody</H2>
       <ServiceLinks items={SERVICES} />
