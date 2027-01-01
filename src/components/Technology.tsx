@@ -3,8 +3,8 @@ import Link from 'next/link';
 
 export default function Technology() {
   const content = {
-    h2: "Žádné kompromisy, jen čistý řez.",
-    h3: "Sanace pro 21. století",
+    h2: "Jak podřezáváme a izolujeme vlhké zdivo",
+    h3: "Tři metody podle materiálu a tloušťky zdi",
     sub: "Podřezání a izolace vlhkého zdiva diamantovým lanem, řetězovou pilou a chemickou injektáží po celé ČR. Stejnou technikou nabízíme i samostatné diamantové řezání a řezání pilou. Rozsah prací, cenu, dopravu i prohlídku domluvíme individuálně.",
     tech1_title: "Diamantové lano",
     tech1_desc: "Tato technika umožňuje šetrné proříznutí zdiva a vytvoření přesné ložné spáry pro uložení nepropustné izolace i u těch nejnáročnějších materiálů.",
