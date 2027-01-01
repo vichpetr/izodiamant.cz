@@ -6,13 +6,13 @@ import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
 
 const SLUG = "plisen-na-zdech";
-const TITLE = "Plíseň na zdech: příčiny a trvalé řešení";
-const DESC = "Proč vzniká plíseň na zdech, čím je nebezpečná a jak ji odstranit natrvalo – ne jen zakrýt. Klíčem je příčina vlhkosti. Vracíme zdraví vaší stavbě.";
+const TITLE = "Plíseň na zdi: příčiny a trvalé odstranění";
+const DESC = "Plíseň na zdi se vrací, dokud trvá vlhkost. Jak poznat, jestli jde o kondenzaci nebo vzlínání, a jak ji odstranit natrvalo. Vracíme zdraví vaší stavbě.";
 
 export const metadata: Metadata = {
   ...pageMetadata({ path: "/clanky/" + SLUG, title: TITLE, description: DESC }),
   robots: { index: isSlugPublished(SLUG), follow: true },
-  keywords: ["plíseň na zdech","plíseň v bytě","jak odstranit plíseň","plíseň ze zdi","černá plíseň zdivo","plíseň a vlhkost"],
+  keywords: ["plíseň na zdi","plíseň na zdech","plíseň v bytě","jak odstranit plíseň","plíseň ze zdi","černá plíseň zdivo","plíseň a vlhkost"],
 };
 
 const SERVICES = [
@@ -28,15 +28,15 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2026-09-27"
-      intro={<>Černé nebo zelenavé skvrny v rozích místností, za nábytkem a kolem oken nejsou jen estetický problém. <strong className="text-neutral-dark">Plíseň</strong> je mikroorganismus, který roste všude, kde je dost vlhkosti, a signalizuje, že se stavbou nebo užíváním prostoru není něco v pořádku. Klíčem k trvalému řešení je najít zdroj vlhkosti.</>}
+      intro={<><strong className="text-neutral-dark">Plíseň na zdi</strong> se vrací, dokud je zeď vlhká. Skvrny nahoře v rozích a za nábytkem obvykle způsobuje kondenzace, skvrny v pásu nad podlahou vzlínající vlhkost. Podle toho se liší i řešení.</>}
     >
-      <H2>Proč plíseň na zdech vzniká</H2>
-      <P>Plíseň potřebuje k růstu tři věci: vlhkost, živiny a vhodnou teplotu. Živiny najde téměř na každém povrchu, v prachu i v omítce, a teplota v obytných místnostech jí vyhovuje. Rozhodujícím a jediným ovlivnitelným faktorem je proto vlhkost.</P>
-      <P>U plísně na zdech rozlišujeme dvě hlavní příčiny vlhkosti. První je kondenzace, tedy srážení vzdušné vlhkosti na chladných a nedostatečně větraných plochách. Druhou je vzlínající vlhkost, která stoupá zdivem od základů. Podle toho, o kterou příčinu jde, se liší i správné řešení.</P>
-
-      <H2>Kondenzace, nebo vzlínající vlhkost</H2>
+      <H2>Kondenzace, nebo vzlínající vlhkost?</H2>
       <P>Kondenzační plíseň se typicky objevuje v horních rozích místností, za skříněmi u vnějších stěn a kolem okenních rámů, tedy v místech tepelných mostů a špatného proudění vzduchu. Souvisí s vysokou vlhkostí v interiéru, nedostatečným větráním a chladnými povrchy.</P>
       <P>Vzlínající vlhkost naopak postihuje spodní část stěn, pás při podlaze, sokly a suterény. Bývá provázená opadávající omítkou a solnými výkvěty. Určení správné příčiny je zásadní, protože řešení kondenzace vzlínající vlhkost nevyřeší a naopak.</P>
+
+      <H2>Proč plíseň na zdi vzniká</H2>
+      <P>Plíseň potřebuje k růstu tři věci: vlhkost, živiny a vhodnou teplotu. Živiny najde téměř na každém povrchu, v prachu i v omítce, a teplota v obytných místnostech jí vyhovuje. Rozhodujícím a jediným ovlivnitelným faktorem je proto vlhkost.</P>
+      <P>Při kondenzaci se vzdušná vlhkost sráží na chladných a málo větraných plochách. Vzlínající vlhkost stoupá zdivem od základů. Méně častou příčinou je zatékání nebo prasklé potrubí.</P>
 
       <H2>Zdravotní rizika plísně</H2>
       <ul className="space-y-2 text-neutral-dark/80">
@@ -45,6 +45,18 @@ export default function Page() {
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>U citlivých osob a astmatiků zhoršují dýchací potíže.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Dlouhodobý pobyt ve zaplísněném prostředí zatěžuje imunitní i dýchací systém, nejvíce u dětí a seniorů.</span></li>
       </ul>
+
+      <H2>Jak odstranit plíseň krok za krokem</H2>
+      <ol className="list-decimal pl-6 space-y-2 text-neutral-dark/80">
+        <li>Zjistěte, odkud se vlhkost bere. Bez toho se plíseň vrátí.</li>
+        <li>Nasaďte si respirátor, rukavice a ochranné brýle. Otevřete okno a zavřete dveře do ostatních místností.</li>
+        <li>Plochu postříkejte přípravkem proti plísním a nechte ho působit podle návodu. Různé čisticí prostředky nikdy nemíchejte, přípravky s chlorem mohou s jinými uvolnit jedovatý plyn.</li>
+        <li>Porost setřete vlhkým hadrem nebo kartáčem. Suchou plíseň nekartáčujte, spory by se rozvířily do vzduchu.</li>
+        <li>Prorostlou malbu a opadávající omítku odstraňte a plochu ošetřete znovu.</li>
+        <li>Nechte zeď vyschnout. Novou malbu nanášejte až na suchý podklad.</li>
+        <li>Odstraňte příčinu vlhkosti, jak popisujeme níže.</li>
+      </ol>
+      <P>Sami zvládnete menší místo, zhruba do jednoho metru čtverečního. Větší plochu nebo plíseň v domácnosti s astmatikem či alergikem raději svěřte odborné firmě.</P>
 
       <H2>Proč fungicidní nátěr nestačí</H2>
       <P>Přetření plesnivé plochy fungicidním přípravkem odstraní viditelný porost, ale neřeší jeho příčinu. Dokud zůstává povrch vlhký, plíseň se během několika týdnů vrátí na stejné místo.</P>
