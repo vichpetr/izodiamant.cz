@@ -47,10 +47,10 @@ export default function CookiesPolicy() {
             <section>
               <h2 className="text-xl font-black uppercase tracking-tight text-neutral-dark mb-4">3. Souhlas a správa nastavení cookies</h2>
               <p>
-                Při vaší první návštěvě našeho webu se vám zobrazí informační lišta, která vám umožní zvolit rozsah cookies, se kterými souhlasíte. Technické cookies jsou aktivní automaticky, zatímco analytické cookies využíváme pouze s vaším výslovným souhlasem.
+                Při vaší první návštěvě našeho webu se vám zobrazí lišta, ve které analytické a reklamní cookies povolíte, nebo odmítnete. Odmítnutí neomezí funkce webu. Technické cookies jsou aktivní automaticky, zatímco analytické a reklamní cookies využíváme pouze s vaším výslovným souhlasem.
               </p>
               <p>
-                Své rozhodnutí můžete kdykoliv v budoucnu změnit. Nejjednodušším způsobem je vymazání souborů cookies v historii vašeho prohlížeče, což způsobí, že se cookie lišta při příští návštěvě webu IZODIAMANT.cz zobrazí znovu. Většina moderních prohlížečů také umožňuje nastavit automatické blokování cookies nebo varování před jejich uložením.
+                Své rozhodnutí můžete kdykoliv v budoucnu změnit. Tlačítko „Nastavení cookies“ v patičce každé stránky otevře lištu znovu. Když zvolíte „Odmítnout“, měření se zastaví a měřicí cookies smažeme. Vaši volbu si prohlížeč pamatuje 6 měsíců, potom se zeptáme znovu. Většina moderních prohlížečů také umožňuje nastavit automatické blokování cookies nebo varování před jejich uložením.
               </p>
             </section>
 
@@ -78,7 +78,7 @@ export default function CookiesPolicy() {
             </section>
 
             <div className="pt-10 border-t border-neutral-light text-sm italic text-neutral-dark/50">
-              Tyto zásady používání cookies jsou platné od 6. dubna 2026. Vyhrazujeme si právo na jejich aktualizaci v souladu s technologickým vývojem a platnou legislativou. Pokud máte k používání cookies na našem webu jakékoliv dotazy, kontaktujte nás na info@izodiamant.cz.
+              Tyto zásady používání cookies jsou platné od 1. ledna 2027. Vyhrazujeme si právo na jejich aktualizaci v souladu s technologickým vývojem a platnou legislativou. Pokud máte k používání cookies na našem webu jakékoliv dotazy, kontaktujte nás na info@izodiamant.cz.
             </div>
           </div>
         </div>

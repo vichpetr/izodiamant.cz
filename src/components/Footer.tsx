@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Icons } from './Icons';
 import Image from 'next/image';
 import { FACEBOOK_URL } from '@/lib/social';
+import CookieSettingsButton from './CookieSettingsButton';
 import FirmyBadge from './FirmyBadge';
 import type { ReviewSummary } from '@/lib/reviewSummary';
 
@@ -173,9 +174,10 @@ export default function Footer({ initialSummary }: { initialSummary?: ReviewSumm
 
         <div className="pt-8 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] font-bold uppercase tracking-[0.2em] text-white/60">
           <p>&copy; {currentYear} IZODIAMANT. {content.rights} Nejsme plátci DPH.</p>
-          <div className="flex gap-8">
+          <div className="flex flex-wrap justify-center gap-x-8 gap-y-3">
             <Link href="/ochrana-udaju" className="hover:text-primary transition-colors">{content.privacy}</Link>
             <Link href="/cookies" className="hover:text-primary transition-colors">{content.cookies}</Link>
+            <CookieSettingsButton />
             <a href="https://logo-manual.izodiamant.cz" target="_blank" rel="noopener nofollow" className="text-white/30 hover:text-primary transition-colors">Logo manuál</a>
             <Link href="/sprava" rel="nofollow" className="text-white/30 hover:text-primary transition-colors">Správa</Link>
           </div>
