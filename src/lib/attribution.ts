@@ -39,6 +39,15 @@ export function captureAttribution(): void {
   }
 }
 
+/** Po odvolání souhlasu zapomene zapamatovanou kampaň. */
+export function clearAttribution(): void {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // sessionStorage nedostupná – není co mazat.
+  }
+}
+
 /** Původ návštěvy k odeslání s formulářem, nebo null. */
 export function getAttribution(): ClientAttribution | null {
   if (typeof window === 'undefined') return null;

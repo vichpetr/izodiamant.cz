@@ -1,35 +1,44 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
+import {
+  OPEN_COOKIE_SETTINGS_EVENT,
+  clearMeasurementCookies,
+  hasAnalyticsConsent,
+  readCookieChoice,
+  saveCookieChoice,
+  stampCookieChoice,
+} from "@/lib/analytics";
+import { clearAttribution } from "@/lib/attribution";
 
 export default function CookieConsent() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
-    const consent = typeof window !== 'undefined' ? localStorage.getItem("cookie-consent") : null;
-    if (!consent) {
-      const timer = setTimeout(() => setShow(true), 1000);
-      return () => clearTimeout(timer);
-    }
+    const open = () => setShow(true);
+    window.addEventListener(OPEN_COOKIE_SETTINGS_EVENT, open);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (readCookieChoice() === null) timer = setTimeout(open, 1000);
+    else stampCookieChoice();
+    return () => {
+      window.removeEventListener(OPEN_COOKIE_SETTINGS_EVENT, open);
+      clearTimeout(timer);
+    };
   }, []);
 
   const updateConsent = (isAccepted: boolean) => {
-    localStorage.setItem("cookie-consent", isAccepted ? "true" : "false");
-    
-    // Odeslání informace do Google Analytics (Consent Mode)
-    const gtag = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag;
-    if (typeof window !== 'undefined' && gtag) {
-      gtag('consent', 'update', {
-        'analytics_storage': isAccepted ? 'granted' : 'denied',
-        'ad_storage': isAccepted ? 'granted' : 'denied',
-        'ad_user_data': isAccepted ? 'granted' : 'denied',
-        'ad_personalization': isAccepted ? 'granted' : 'denied'
-      });
-    }
-    // DeferredAnalytics načte Google Analytics až po souhlasu.
+    const withdrawn = !isAccepted && hasAnalyticsConsent();
+    saveCookieChoice(isAccepted);
+    // DeferredAnalytics podle volby měření načte, nebo zastaví.
     window.dispatchEvent(new Event('cookie-consent-change'));
-    
     setShow(false);
+    if (!isAccepted) {
+      clearMeasurementCookies();
+      clearAttribution();
+    }
+    // Načtený skript Googlu z paměti stránky odstraní jen její obnovení.
+    if (withdrawn) window.location.reload();
   };
 
   if (!show) return null;
@@ -40,19 +49,20 @@ export default function CookieConsent() {
         <div className="space-y-2 text-center md:text-left">
           <h4 className="text-white font-black uppercase tracking-widest text-xs italic">Soukromí a cookies</h4>
           <p className="text-sm text-white/60 font-medium leading-relaxed max-w-xl">
-            Tento web používá soubory cookies pro analýzu návštěvnosti a měření účinnosti reklamy. Pomozte nám vylepšovat naše služby udělením souhlasu.
+            Smíme měřit návštěvnost a účinnost reklamy pomocí cookies? Bez souhlasu web funguje stejně. Volbu můžete kdykoli změnit v patičce přes „Nastavení cookies“.{" "}
+            <Link href="/cookies" className="underline hover:text-white">Zásady cookies</Link>
           </p>
         </div>
         <div className="flex gap-3 shrink-0">
           <button
             onClick={() => updateConsent(false)}
-            className="text-xs font-black uppercase tracking-widest text-white/40 hover:text-white px-6 py-3 transition-colors"
+            className="btn-primary text-xs uppercase tracking-widest py-4 px-6"
           >
             Odmítnout
           </button>
           <button
             onClick={() => updateConsent(true)}
-            className="btn-primary text-xs uppercase tracking-[0.2em] py-4 px-10 shadow-xl shadow-primary/20"
+            className="btn-primary text-xs uppercase tracking-widest py-4 px-6"
           >
             Povolit vše
           </button>

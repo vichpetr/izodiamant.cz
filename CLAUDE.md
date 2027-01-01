@@ -120,7 +120,7 @@ Po každém pushi / vytvoření MR ověř pipeline a při chybě ji oprav – na
 
 **Forms:** `ContactForm` is a plain controlled form (no form or validation library) and POSTs to `/api/send`. The route is the only server-side endpoint in the project. **E-mail goes out without any third-party service:** `src/lib/mailer.ts` → quotes-worker `POST /mail/send` over the `QUOTES` binding → SMTP of the Seznam mailbox (`MAILBOX_USER`, the same one the inbox poller reads). Same path for the `/sprava` thank-you mail. Without the binding `/api/send` returns 503. `CONTACT_EMAIL` (optional) is where lead notifications go.
 
-**Consent / GA:** Consent Mode v2 is initialized inline in `layout.tsx` before any GA tag, gated by `localStorage['cookie-consent']`. `CookieConsent` component updates that flag; GA component only mounts if the env var is present.
+**Consent / GA:** Consent Mode v2 is initialized inline in `layout.tsx` before any GA tag, gated by `localStorage['cookie-consent']`. `CookieConsent` component updates that flag; GA component only mounts if the env var is present. The choice lasts 184 days (`cookie-consent-time`, ÚOOÚ: don't ask again for 6 months after a refusal). The footer button "Nastavení cookies" reopens the banner; withdrawing consent deletes the Google cookies and `izd-attribution` and reloads the page. "Odmítnout" and "Povolit vše" must stay visually equal (`tests/cookie-consent.spec.ts`).
 
 **Schema.org `LocalBusiness` JSON-LD** is injected from `layout.tsx`. Per-page schema (Service, FAQPage, BreadcrumbList) is added inline in the relevant page files.
 

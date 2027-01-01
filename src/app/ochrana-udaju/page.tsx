@@ -95,7 +95,7 @@ export default function PrivacyPolicy() {
                 <li>Právo na přenositelnost: Můžete od nás získat své údaje ve strukturovaném, běžně používaném formátu.</li>
                 <li>Právo vznést námitku: Máte právo kdykoliv namítat proti zpracování založeném na oprávněném zájmu.</li>
                 <li><strong>Právo odmítnout přání a obchodní sdělení:</strong> Proti zasílání přání a jiných obchodních sdělení můžete kdykoli vznést námitku (čl. 21 odst. 2 GDPR), a to bezplatně odkazem v patičce každého takového e-mailu nebo odpovědí na info@izodiamant.cz. Poté vám je už nebudeme posílat.</li>
-                <li>Právo odvolat souhlas: Souhlas s analytickými cookies můžete kdykoliv odvolat, a to smazáním dat webu v prohlížeči (lišta se pak zobrazí znovu). Odvolání nemá vliv na zákonnost zpracování před jeho odvoláním.</li>
+                <li>Právo odvolat souhlas: Souhlas s analytickými cookies můžete kdykoliv odvolat tlačítkem „Nastavení cookies“ v patičce webu volbou „Odmítnout“. Měření se zastaví a měřicí cookies smažeme. Vaši volbu si prohlížeč pamatuje 6 měsíců. Odvolání nemá vliv na zákonnost zpracování před jeho odvoláním.</li>
                 <li>Právo podat stížnost: Máte právo podat stížnost u dozorového úřadu, kterým je Úřad pro ochranu osobních údajů, Pplk. Sochora 27, 170 00 Praha 7, <a href="https://www.uoou.gov.cz" className="underline" rel="noopener noreferrer">www.uoou.gov.cz</a>.</li>
                 <li>Poskytnutí údajů ve formuláři je dobrovolné, bez jména a kontaktu však nemůžeme poptávku vyřídit.</li>
                 <li>Nedochází k automatizovanému rozhodování ani k profilování ve smyslu čl. 22 GDPR.</li>
