@@ -12,6 +12,7 @@ Provozovatel: Václav Ropek, IČO 74650726, Mokrá Lhota 26, 539 44 Nové Hrady.
 Aktuální hodnocení: https://www.firmy.cz/detail/13505805-izodiamant-nove-hrady-mokra-lhota.html#hodnoceni
 
 ## Hlavní Služby
+- [Sanace vlhkého zdiva](https://izodiamant.cz/sluzby/sanace-vlhkeho-zdiva): Přehled a porovnání metod, postup a ceny. Pomůže vybrat mezi podřezáním a chemickou injektáží.
 - [Podřezávání diamantovým lanem](https://izodiamant.cz/sluzby/diamantove-lano): Ideální pro kamenné, betonové a silné smíšené zdivo. Šetrná metoda s minimem otřesů. Rozhodujícím kritériem je materiál zdiva, nikoli jeho tloušťka – lano zvládne tvrdý kámen i u tenkých stěn a zároveň nemá limit tloušťky (i přes dva metry). Orientační cena od 4 500 Kč/m², realizace 3–5 pracovních dnů.
 - [Podřezávání řetězovou pilou](https://izodiamant.cz/sluzby/retezova-pila): Nejrychlejší metoda pro cihelné zdivo s průběžnou ložnou spárou. Vkládání hydroizolační PE fólie o tloušťce 2 mm s životností přesahující 50 let. Orientační cena od 2 500 Kč/m², realizace 2–3 pracovní dny.
 - [Chemická injektáž](https://izodiamant.cz/sluzby/chemicka-injektaz): Vytvoření hydroizolační clony pomocí certifikovaných gelů nebo krémů na bázi silanů a siloxanů v místech, kde nelze řezat. Orientační cena od 2 500 Kč/m², realizace 1–2 pracovní dny.
@@ -42,6 +43,7 @@ Ceny jsou uvedeny za metr čtvereční (m²) řezné plochy – tedy plochy, kte
 
 ## Klíčové stránky
 - [Úvodní stránka](https://izodiamant.cz): přehled služeb sanace vlhkého zdiva.
+- [Sanace vlhkého zdiva](https://izodiamant.cz/sluzby/sanace-vlhkeho-zdiva): porovnání metod, postup a ceny.
 - [Podřezávání diamantovým lanem](https://izodiamant.cz/sluzby/diamantove-lano): kámen, beton, silné zdivo.
 - [Podřezávání řetězovou pilou](https://izodiamant.cz/sluzby/retezova-pila): cihelné zdivo.
 - [Chemická injektáž](https://izodiamant.cz/sluzby/chemicka-injektaz): tam, kde nelze řezat.

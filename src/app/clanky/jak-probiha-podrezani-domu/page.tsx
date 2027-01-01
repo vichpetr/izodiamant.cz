@@ -4,15 +4,16 @@ import Link from "next/link";
 import ArticleLayout, { H2, P, ServiceLinks } from "@/components/ArticleLayout";
 import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
+import { minPriceLabel } from "@/lib/pricing";
 
 const SLUG = "jak-probiha-podrezani-domu";
-const TITLE = "Jak probíhá podřezání domu krok za krokem";
-const DESC = "Celý postup podřezání domu – od zaměření přes řez a vložení izolace po zajištění statiky a sanační omítky. Vracíme zdraví vaší stavbě.";
+const TITLE = "Podřezání domu: postup krok za krokem";
+const DESC = "Podřezání domu krok za krokem: měření vlhkosti, řez, vložení izolace, statika a omítky. Jak dlouho trvá a dá se přitom bydlet. Vracíme zdraví vaší stavbě.";
 
 export const metadata: Metadata = {
   ...pageMetadata({ path: "/clanky/" + SLUG, title: TITLE, description: DESC }),
   robots: { index: isSlugPublished(SLUG), follow: true },
-  keywords: ["jak probíhá podřezání domu","podřezání zdiva postup","podřezání domu krok za krokem","dodatečná izolace zdiva","vodorovná izolace zdiva"],
+  keywords: ["podřezání domu","jak probíhá podřezání domu","podřezání domu cena","podřezání zdiva postup","podřezání domu krok za krokem","dodatečná izolace zdiva","vodorovná izolace zdiva"],
 };
 
 const SERVICES = [
@@ -29,7 +30,7 @@ export default function Page() {
       description={DESC}
       published="2026-10-18"
       related={["priprava-domu-na-podrezani", "hydroizolace-zakladu-stareho-domu"]}
-      intro={<>Vzlínající vlhkost ve zdivu má obvykle jednu příčinu – chybějící nebo poškozenou vodorovnou izolaci. <strong className="text-neutral-dark">Dodatečná vodorovná izolace zdiva</strong> ji nahradí přímo v konstrukci. Následující přehled ukazuje, jak podřezání domu probíhá krok za krokem a co od jednotlivých fází čekat.</>}
+      intro={<><strong className="text-neutral-dark">Podřezání domu</strong> zastaví vlhkost, která do zdí vzlíná ze země: zdivo se vodorovně prořízne a do spáry se vloží nová izolace. Běžný rodinný dům obvykle zabere 2–4 pracovní dny a zpravidla se v něm dá dál bydlet. Tady je celý postup krok za krokem.</>}
     >
       <H2>1. Prohlídka, měření vlhkosti a zaměření</H2>
       <P>Vše začíná obhlídkou stavby na místě. Změříme vlhkost zdiva, posoudíme materiál a tloušťku stěn, stav omítek a míru zasolení. Podle toho se rozhodne, jestli je vhodná řetězová pila, diamantové lano, nebo <Link href="/sluzby/chemicka-injektaz" className="text-primary-ink font-bold hover:underline">chemická injektáž zdiva</Link> tam, kde mechanicky řezat nelze.</P>
@@ -57,12 +58,16 @@ export default function Page() {
 
       <H2>Jak dlouho to trvá a dá se během prací bydlet</H2>
       <ul className="space-y-2 text-neutral-dark/80">
-        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Doba prací závisí na délce a tloušťce zdiva – u běžného rodinného domu jde často o několik dní.</span></li>
+        <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Doba prací závisí na délce a tloušťce zdiva – u běžného rodinného domu jde obvykle o 2–4 pracovní dny.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Řez s vodním chlazením je čistý a málo prašný, bez otřesů, které by ohrozily konstrukci.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>V domě lze zpravidla dál bydlet, práce probíhají po úsecích a zvenčí i zevnitř podle přístupu.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Statická stabilita stěny je zajištěná v každé fázi, nikdy není narušená celá stěna najednou.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Finální sanační omítky a vysychání navazují postupně po dokončení podřezání.</span></li>
       </ul>
+
+      <H2>Kolik podřezání domu stojí</H2>
+      <P>Cena se počítá za m² řezné plochy, tedy délku zdí vynásobenou jejich tloušťkou. Řetězovou pilou začíná na {minPriceLabel("retezova-pila")} Kč/m², diamantovým lanem na {minPriceLabel("diamantove-lano")} Kč/m². Příklady výpočtu najdete v článku <Link href="/clanky/kolik-stoji-podrezani-zdiva" className="text-primary-ink font-bold hover:underline">kolik stojí podřezání zdiva</Link>.</P>
+      <P>Podřezání je jedna z metod, kterými se provádí <Link href="/sluzby/sanace-vlhkeho-zdiva" className="text-primary-ink font-bold hover:underline">sanace vlhkého zdiva</Link>. Kde se zdivo proříznout nedá, nastupuje injektáž.</P>
 
       <H2>Naše metody</H2>
       <ServiceLinks items={SERVICES} />

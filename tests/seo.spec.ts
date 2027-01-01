@@ -42,6 +42,7 @@ const SERVICE_H1: Record<string, RegExp> = {
   '/sluzby/diamantove-lano': /diamantovým lanem/i,
   '/sluzby/retezova-pila': /řetězovou pilou/i,
   '/sluzby/chemicka-injektaz': /chemická\s+injektáž/i,
+  '/sluzby/sanace-vlhkeho-zdiva': /sanace\s+vlhkého\s+zdiva/i,
 };
 
 // Články, které Google ukazuje na dotazy služeb místo služebních stránek.
