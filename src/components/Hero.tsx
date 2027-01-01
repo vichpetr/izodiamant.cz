@@ -21,7 +21,7 @@ const HERO_PHOTOS: HeroPhotoItem[] = [
 
 export default function Hero({ initialSummary }: { initialSummary?: ReviewSummary }) {
   const content = {
-    h1: "Sanace a podřezávání zdiva. Váš dům si zaslouží suché základy.",
+    h1: "Podřezání zdiva a sanace vlhkosti. Váš dům si zaslouží suché základy.",
     desc: "Odborně podřezáváme a izolujeme vlhké zdivo diamantovým lanem, řetězovou pilou i chemickou injektáží po celé ČR. Dům trvale zbavíme vzlínající vlhkosti a plísní. Vracíme zdraví vaší stavbě.",
     cta_calc: "Orientační kalkulace",
   };

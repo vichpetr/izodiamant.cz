@@ -109,6 +109,11 @@ function ProblemSection() {
               <p className="text-neutral-dark/70 font-medium text-base leading-relaxed">Bezhlučný proces. Vodoodpudivá bariéra přímo uvnitř zdiva.</p>
             </div>
           </div>
+          <p className="mt-6 text-base font-medium">
+            <Link href="/sluzby/sanace-vlhkeho-zdiva" className="text-primary-ink font-bold underline underline-offset-4 hover:no-underline">
+              Sanace vlhkého zdiva: metody a ceny
+            </Link>
+          </p>
         </div>
 
         <div className="mt-12 text-center">
