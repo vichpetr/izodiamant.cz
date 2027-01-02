@@ -21,7 +21,7 @@ test('všechny služby mají individuální podmínky a cestu k nabídce', async
 });
 
 test('ani archiv, oblasti a články neslibují prohlídku zdarma', async ({ page }) => {
-  for (const path of ['/reference', '/kde-pusobime', '/sluzby/zednicke-a-obkladacske-prace', ...articles.map(a => `/clanky/${a.slug}`)]) {
+  for (const path of ['/reference', '/kde-pusobime', ...articles.map(a => `/clanky/${a.slug}`)]) {
     await page.goto(path);
     await expect(page.locator('body')).not.toContainText(/zdarma|bezplatn/i);
     await expect(page.locator('body')).toContainText(/(?:cenu|cena).*doprav.*prohlíd/i);
@@ -37,6 +37,5 @@ test('agentový SKILL.md uvádí samostatné řezání a injektáž po ČR', () 
   expect(skill).toMatch(/samostatné řezání pilou/i);
   expect(skill).toMatch(/samostatná chemická injektáž/i);
   expect(skill).toMatch(/po celé ČR/);
-  expect(skill).toMatch(/50 km od Nových Hradů/);
   expect(skill).not.toMatch(/zdarma|bezplatn|doživotní/i);
 });

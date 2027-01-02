@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 const SERVICES = [
-  { href: "/sluzby/zednicke-a-obkladacske-prace", label: "Zednické a obkladačské práce", note: "Betonáž, obklady, dlažba i drobné stavební práce." },
+  { href: "/sluzby/sanace-vlhkeho-zdiva", label: "Sanace vlhkého zdiva", note: "Porovnání metod, postup a ceny." },
   { href: "/sluzby/diamantove-lano", label: "Diamantové lano", note: "Řezání betonu a základů bez otřesů." },
   { href: "/sluzby/chemicka-injektaz", label: "Chemická injektáž", note: "Dodatečná hydroizolace proti vzlínající vlhkosti." },
 ];
@@ -23,7 +23,7 @@ const SERVICES = [
 export default function Page() {
   return (
     <ArticleLayout
-      service="zednicke"
+      eyebrow="Rádce · Stavební práce"
       slug={SLUG}
       title={TITLE}
       description={DESC}

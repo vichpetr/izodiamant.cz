@@ -4,9 +4,9 @@
     {
       "name": "izodiamant-services",
       "type": "skill-md",
-      "description": "Information about damp masonry remediation (diamond wire, chain saw, chemical injection), standalone diamond cutting, saw cutting and chemical injection across the Czech Republic, and masonry and tiling work near Nové Hrady",
+      "description": "Information about damp masonry remediation (diamond wire, chain saw, chemical injection), and standalone diamond cutting, saw cutting and chemical injection across the Czech Republic",
       "url": "https://izodiamant.cz/.well-known/agent-skills/get-services/SKILL.md",
-      "digest": "sha256:369c5584f6a266c3f80179baf461a1f58624999e476102999f394a735230b020"
+      "digest": "sha256:9c8e1f9855ccd830403336d567c958b1686e4783ee7a3acfde99bcd812afdc21"
     }
   ]
 }

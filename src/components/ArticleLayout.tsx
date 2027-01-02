@@ -16,7 +16,6 @@ export default function ArticleLayout({
   description,
   published,
   eyebrow,
-  service = "sanace",
   related = [],
   intro,
   children,
@@ -26,7 +25,6 @@ export default function ArticleLayout({
   description: string;
   published: string;
   eyebrow?: string;
-  service?: "sanace" | "zednicke";
   /**
    * Ručně vybrané navazující články. Sekce se vykreslí vždy – nevyplněný výběr
    * se doplní nejnovějšími. Články na sebe jinak neodkazovaly (2–3 odkazy na
@@ -36,12 +34,7 @@ export default function ArticleLayout({
   intro: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const cta = service === "zednicke" ? {
-    title: "Plánujete stavební práce?",
-    text: "Zednické a obkladačské práce provádíme do cca 50 km od Nových Hradů. Rozsah, cenu, dopravu i prohlídku domluvíme individuálně předem.",
-    href: "/#contact",
-    label: "Domluvit rozsah prací",
-  } : {
+  const cta = {
     title: "Řešíte vlhké zdivo?",
     text: "Požádejte o cenovou nabídku nebo si spočítejte předběžný odhad v kalkulačce. Cenu, dopravu i prohlídku domluvíme individuálně předem.",
     href: "/#calculator",
@@ -84,7 +77,7 @@ export default function ArticleLayout({
             Zpět na články
           </Link>
 
-          <div className="text-[10px] font-black text-primary uppercase tracking-[0.3em] italic mb-4">{eyebrow ?? (service === "zednicke" ? "Rádce · Stavební práce" : "Rádce · Sanace zdiva")}</div>
+          <div className="text-[10px] font-black text-primary uppercase tracking-[0.3em] italic mb-4">{eyebrow ?? "Rádce · Sanace zdiva"}</div>
           <h1 className="text-4xl md:text-6xl font-black text-neutral-dark uppercase tracking-tighter italic leading-[0.92] mb-8 text-balance">
             {title}
           </h1>

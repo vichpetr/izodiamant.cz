@@ -123,7 +123,7 @@ export function referenceMetaDescription(project: ReferenceProject): string {
     `${tech}.`,
   ];
   const tails = isStavba
-    ? ['Stavební a zednické práce na klíč.', 'Zednické práce na klíč.']
+    ? ['Ukázka dokončené stavební realizace.', 'Dokončená realizace.']
     : isRezani
     ? ['Řezání betonu bez otřesů a bez prachu.', 'Řezání betonu diamantovým lanem.']
     : [

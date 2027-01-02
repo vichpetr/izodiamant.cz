@@ -13,10 +13,5 @@
     "priceRange": "Orientační cena od 2 500 Kč / m²",
     "duration": "1–2 pracovní dny",
     "relatedIds": ["policka"]
-  },
-  "zednicke-a-obkladacske-prace": {
-    "priceRange": "Cena dohodou",
-    "duration": "Dle rozsahu prací",
-    "relatedIds": []
   }
 }

@@ -92,11 +92,7 @@ export default function AreasPage() {
           </ul>
           <p className="text-neutral-dark/70 font-medium mt-6">
             Jinam po republice vyjedeme také – u vzdálenějších zakázek jen předem
-            domluvíme termín a podmínky. Výjimkou jsou{" "}
-            <Link href="/sluzby/zednicke-a-obkladacske-prace" className="text-primary-ink font-bold hover:underline">
-              zednické a obkladačské práce
-            </Link>
-            , které jako doplňkovou službu děláme zhruba do 50 km od Nových Hradů.
+            domluvíme termín a podmínky.
           </p>
         </div>
       </section>

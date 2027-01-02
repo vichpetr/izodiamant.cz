@@ -148,6 +148,12 @@ const nextConfig: NextConfig = {
         destination: '/sluzby/retezova-pila',
         permanent: true,
       },
+      // Zrušená doplňková služba (1/2027) – článků ani referencí se netýká.
+      {
+        source: '/sluzby/zednicke-a-obkladacske-prace',
+        destination: '/#sluzby',
+        permanent: true,
+      },
       {
         source: '/kontakt',
         destination: '/#contact',

@@ -16,8 +16,8 @@ export function cutAreaM2(lengthM: number, thicknessCm: number): number {
 
 /**
  * Nejnižší sazba za m² pro danou službu napříč typy zdiva – tedy to „od“, které
- * web uvádí v `services.json`. `null` u služby bez ceníkové sazby (zednické
- * práce jsou cena dohodou a v `calculator.json` schválně nejsou).
+ * web uvádí v `services.json`. `null`, když služba v
+ * `calculator.json` není.
  */
 export function minPricePerM2(serviceId: string): number | null {
   const rates = calculatorData
