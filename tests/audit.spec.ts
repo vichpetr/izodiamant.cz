@@ -542,7 +542,7 @@ test.describe('Audit: zrušené zednické práce se nikde nenabízejí', () => {
   test('stránky, sitemapa ani soubory pro agenty službu neuvádějí', async ({ request }) => {
     const paths = [
       '/', '/kde-pusobime', '/reference', '/reference/bily-kun-plot', '/sitemap.xml', '/llms.txt',
-      '/sluzby/diamantove-lano', '/clanky/pokladka-obkladu', '/clanky/plot-ze-ztraceneho-bedneni',
+      '/sluzby/diamantove-lano', '/clanky/pokladka-obkladu', '/clanky/smisene-zdivo-izolace',
       '/clanky/rekonstrukce-podlahy-stary-dum',
       '/.well-known/agent-card.json', '/.well-known/ai-catalog.json',
       '/.well-known/agent-skills/index.json', '/.well-known/agent-skills/get-services/SKILL.md',
