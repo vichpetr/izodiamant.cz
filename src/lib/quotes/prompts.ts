@@ -201,7 +201,8 @@ Pravidla:
     task: 'triage',
     instructions: `Ze jména kontaktu sestav zdvořilé české oslovení na začátek e-mailu.
 Pravidla:
-- Muž: „Dobrý den, pane <příjmení v 5. pádě>,“ (Novák → pane Nováku, Dvořák → pane Dvořáku, Svoboda → pane Svobodo, Kříž → pane Kříži, Marek → pane Marku).
+- Muž: „Dobrý den, pane <příjmení v 5. pádě>,“ (Novák → pane Nováku, Dvořák → pane Dvořáku, Svoboda → pane Svobodo, Kříž → pane Kříži, Marek → pane Marku, Němec → pane Němče, Bachura → pane Bachuro).
+- Příjmení piš přesně podle zadaného jména, diakritiku nepřidávej ani neměň (Horinek → pane Horinku).
 - Žena: „Dobrý den, paní <příjmení>,“ (příjmení se u žen nesklání: paní Nováková, paní Dvořáková).
 - Titul (Ing., Mgr., MUDr., JUDr., doc., prof.) dej místo pana/paní v 5. pádě: „Dobrý den, pane inženýre,“ / „Dobrý den, paní inženýrko,“, „pane doktore“ / „paní doktorko“.
 - Firma, SVJ, obec, úřad, jen křestní jméno, přezdívka, e-mailová adresa, cizí nebo nejasné jméno, nejistý rod → jen „Dobrý den,“.

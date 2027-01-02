@@ -13,7 +13,7 @@ function load(path, modules = {}) {
   }).outputText;
   const context = {
     exports: {}, require: (m) => modules[m], console: { warn() {} },
-    crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, Date, JSON, Number, Set, Promise, String,
+    crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array, Date, Intl, JSON, Number, Set, Promise, String,
   };
   vm.runInNewContext(source, context);
   return context.exports;
@@ -191,6 +191,40 @@ test('rozesílka: každý dostane e-mail jednou, odhlášený nic, chyba jde zop
   const token = mail.listUnsubscribe.split('/').pop();
   assert.equal(await optout.verifyOptOutToken(token, SECRET), 'jana@example.cz');
   assert.equal(raw.prepare('SELECT salutation FROM customers WHERE id = 1').get().salutation, 'Dobrý den, paní Jano,');
+});
+
+test('rozesílka: upravené oslovení přepíše uložené, obecné se k prázdnému kontaktu neuloží', async () => {
+  const { raw, db } = freshDb();
+  seed(raw);
+  raw.prepare("UPDATE customers SET salutation = 'Dobrý den, pane Ďurovci,' WHERE id = 1").run();
+  const id = await campaign.createCampaign(db, {
+    name: 'PF', subject: 'S', body: 'B', attachmentName: null, attachmentB64: null,
+    recipients: [
+      { customerId: 1, email: 'jana@example.cz', name: 'Ďurovec', salutation: 'Dobrý den, pane Ďurovče,' },
+      { customerId: 2, email: 'petr@example.cz', name: 'Petr', salutation: 'Dobrý den,' },
+    ],
+    createdBy: null,
+  }, NOW);
+  const opts = { secret: SECRET, origin: 'https://izodiamant.cz', actor: 'a', now: NOW };
+  const mailer = async () => ({ messageId: '<m@x>' });
+  await campaign.sendCampaignRecipient(db, id, 'jana@example.cz', mailer, opts);
+  await campaign.sendCampaignRecipient(db, id, 'petr@example.cz', mailer, opts);
+  const saved = (cid) => raw.prepare('SELECT salutation FROM customers WHERE id = ?').get(cid).salutation;
+  assert.equal(saved(1), 'Dobrý den, pane Ďurovče,');
+  assert.equal(saved(2), null);
+});
+
+test('předvyplněný text: v lednu novoroční na právě začatý rok, v prosinci vánoční na příští', () => {
+  const january = campaign.greetingPresets(new Date('2027-01-02T19:36:00Z'));
+  assert.equal(january.A.name, 'PF 2027 – zákazníci');
+  assert.match(january.A.body, /do nového roku 2027/);
+  for (const p of [january.A, january.B]) {
+    assert.match(p.body, /v roce 2026/);
+    assert.doesNotMatch(p.subject + p.body, /Vánoc|2028/);
+  }
+  const december = campaign.greetingPresets(new Date('2026-12-18T12:00:00Z'));
+  assert.match(december.A.body, /Vánoce, hodně zdraví a úspěšný rok 2027/);
+  assert.equal(campaign.greetingPresets(new Date('2026-12-31T23:30:00Z')).A.name, 'PF 2027 – zákazníci', 'půlnoc podle Prahy');
 });
 
 test('rozesílka bez tajného klíče neodejde', async () => {

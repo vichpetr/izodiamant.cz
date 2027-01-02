@@ -180,7 +180,7 @@ export default function CampaignComposer({
 
         <section className={cardCls} aria-labelledby="prijemci">
           <h2 id="prijemci" className={`${headingCls} mb-1`}>Příjemci ({recipients.length})</h2>
-          <p className="mb-4 text-xs text-neutral-dark/50">Oslovení se uloží ke kontaktu, pokud ho ještě nemá. Žluté = obecné „Dobrý den,“.</p>
+          <p className="mb-4 text-xs text-neutral-dark/50">Upravené oslovení se po odeslání uloží ke kontaktu. Žluté = obecné „Dobrý den,“.</p>
           <ul className="space-y-3">
             {recipients.map((r, i) => {
               const s = states[norm(r.email)];

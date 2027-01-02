@@ -2,7 +2,8 @@
 // jen když je v adminu zapnutý přepínač (settings.reviews_auto = '1'); jinak je posílá
 // člověk tlačítkem v „Dnes udělat“. Pravidla a šablona jsou sdílené v src/lib/quotes/reviews.ts.
 
-import { REVIEWS_AUTO_KEY, dueReviewRequests, normalizeSalutation, sendReviewRequest } from '../../src/lib/quotes/reviews';
+import { REVIEWS_AUTO_KEY, dueReviewRequests, sendReviewRequest } from '../../src/lib/quotes/reviews';
+import { correctSalutation } from '../../src/lib/quotes/salutation';
 import { runJson } from './ai';
 import { mailboxConfigured, type Env } from './env';
 import { sendTransactional } from './mailbox';
@@ -18,7 +19,7 @@ export async function suggestSalutation(env: Env, name: string): Promise<string 
     system: await getSystemPrompt(env, 'osloveni'),
     user: `Jméno kontaktu: ${clean}`,
   });
-  return normalizeSalutation(typeof raw.salutation === 'string' ? raw.salutation : null);
+  return correctSalutation(clean, typeof raw.salutation === 'string' ? raw.salutation : null);
 }
 
 /** Nejvýš tolik e-mailů za jeden běh cronu (každých 15 min). */
