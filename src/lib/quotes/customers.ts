@@ -1,6 +1,6 @@
 // Přehled kontaktů pro /sprava/zakaznici: počet zakázek, poslední komunikace, odhlášení
 // a skupiny pro rozesílku. Zákazník = dostal nabídku, nebo se s ním řešila realizace
-// (A = realizace proběhla za poslední rok, B = letošní nabídka nebo přijatá zakázka).
+// (A = realizace proběhla za poslední rok, B = nabídka nebo přijatá zakázka za poslední rok).
 // Relativní importy, žádné `@/` aliasy (testy načítají soubor samostatně).
 
 import type { OptOutDb } from './optout';
@@ -106,7 +106,8 @@ export const SEGMENT_LABELS: Record<Segment, string> = {
 
 /**
  * Skupina pro rozesílku. A: realizace za posledních 365 dní.
- * B: letos dostal nabídku nebo má přijatou zakázku a není v A (samotná poptávka nestačí).
+ * B: za posledních 365 dní dostal nabídku nebo má přijatou zakázku a není v A (samotná poptávka nestačí).
+ * Klouzavý rok, ne kalendářní – jinak by se skupina 1. ledna vyprázdnila.
  * Kontakty bez e-mailu a interní adresy (admini, vlastní doména) nikam nepatří.
  */
 export function segmentOf(c: Pick<CustomerOverview, 'email' | 'last_realized_at' | 'realized_at' | 'last_quoted_at'>, now: Date, internal: ReadonlySet<string> = new Set()): Segment | null {
@@ -115,8 +116,7 @@ export function segmentOf(c: Pick<CustomerOverview, 'email' | 'last_realized_at'
   const yearAgo = new Date(now.getTime() - 365 * 86_400_000).toISOString().slice(0, 10);
   const realized = latest(c.last_realized_at, c.realized_at);
   if (realized && realized.slice(0, 10) >= yearAgo) return 'A';
-  const yearStart = `${now.getUTCFullYear()}-01-01`;
-  if (c.last_quoted_at && c.last_quoted_at.slice(0, 10) >= yearStart) return 'B';
+  if (c.last_quoted_at && c.last_quoted_at.slice(0, 10) >= yearAgo) return 'B';
   return null;
 }
 
