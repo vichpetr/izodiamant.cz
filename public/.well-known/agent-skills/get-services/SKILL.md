@@ -1,6 +1,6 @@
 ---
 name: izodiamant-services
-description: Získat informace o službách IZODIAMANT – sanace vlhkého zdiva, samostatné diamantové řezání, řezání pilou a chemická injektáž po celé ČR, zednické a obkladačské práce v okolí Nových Hradů.
+description: Získat informace o službách IZODIAMANT – sanace vlhkého zdiva, samostatné diamantové řezání, řezání pilou a chemická injektáž po celé ČR.
 ---
 
 # IZODIAMANT Services Skill
@@ -16,9 +16,6 @@ Tento agent skill poskytuje informace o sanaci vlhkého zdiva a o samostatném �
 - **Samostatné diamantové řezání**: Například otvory ve zdivu nebo řezání betonových skruží. Proveditelnost posoudíme podle konkrétní konstrukce.
 - **Samostatné řezání pilou**: Postup a rozsah prací posoudíme podle materiálu a přístupnosti konstrukce.
 - **Samostatná chemická injektáž**: Rozsah a postup stanovíme podle stavu a materiálu zdiva.
-
-## Doplňková služba (do cca 50 km od Nových Hradů)
-- **Zednické a obkladačské práce**: Zdění, omítky a štuky, betonáž, výkopy a pokládka obkladů a dlažby. Cena dohodou podle rozsahu prací. https://izodiamant.cz/sluzby/zednicke-a-obkladacske-prace
 
 ## Cena, doprava a prohlídka
 - Cenu zakázky, dopravu i prohlídku domlouváme individuálně předem.

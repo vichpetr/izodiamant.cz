@@ -20,7 +20,6 @@ const SERVICES = [
   { href: "/sluzby/retezova-pila", label: "Řetězová pila", note: "Cihelné zdivo s pravidelnou ložnou spárou." },
   { href: "/sluzby/diamantove-lano", label: "Diamantové lano", note: "Kámen, beton i silné zdivo bez limitu tloušťky." },
   { href: "/sluzby/chemicka-injektaz", label: "Chemická injektáž", note: "Tam, kde nelze mechanicky řezat." },
-  { href: "/sluzby/zednicke-a-obkladacske-prace", label: "Zednické a obkladačské práce", note: "Do cca 50 km od Nových Hradů." },
 ];
 
 export default function Page() {
@@ -74,7 +73,7 @@ export default function Page() {
 
       <H2>Kdy stačí opravit jen povrch</H2>
       <P>Ne každá stará podlaha se musí bourat. Když je beton pevný, suchý a zdi kolem nejeví známky vlhkosti, často stačí vyrovnání a nová krytina. Rozhoduje měření, ne stáří domu.</P>
-      <P>Podřezání zdiva a injektáž děláme po celé republice. Podlahářské a zednické práce zajišťujeme do cca 50 km od Nových Hradů. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
+      <P>Podřezání zdiva a injektáž děláme po celé republice. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
 
       <H2>Naše metody</H2>
       <ServiceLinks items={SERVICES} />

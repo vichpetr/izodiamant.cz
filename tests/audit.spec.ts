@@ -531,32 +531,25 @@ test.describe('Audit: délka meta description u referencí', () => {
   });
 });
 
-/**
- * Re-audit 2026-09: PR #85 sjednotil dojezd zednických prací na 50 km v textech,
- * ale Service JSON-LD zůstal na geoRadius 60000 – člověk četl 50 km, Google 60 km.
- * Test váže strojově čitelný poloměr na všechna „X km od Nových Hradů" v HTML
- * i na llms.txt, takže příští změna dojezdu musí projít všemi povrchy.
- */
-test.describe('Audit: dojezd zednických prací souhlasí napříč povrchy', () => {
-  test('geoRadius v Service JSON-LD = km uváděné v textu a llms.txt', async ({ request }) => {
-    const html = await (await request.get('/sluzby/zednicke-a-obkladacske-prace')).text();
-    const service = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)]
-      .map((m) => JSON.parse(m[1]))
-      .find((b) => b['@type'] === 'Service');
-    expect(service, 'Service JSON-LD chybí').toBeTruthy();
-    const radiusKm = Number(service.areaServed.geoRadius) / 1000;
+/** Zednické a obkladačské práce firma od 1/2027 nenabízí. Články a starší reference zůstávají. */
+test.describe('Audit: zrušené zednické práce se nikde nenabízejí', () => {
+  test('stará stránka služby přesměruje na přehled služeb', async ({ request }) => {
+    const res = await request.get('/sluzby/zednicke-a-obkladacske-prace', { maxRedirects: 0 });
+    expect(res.status()).toBe(308);
+    expect(res.headers()['location']).toBe('/#sluzby');
+  });
 
-    const found: string[] = [];
-    for (const path of ['/sluzby/zednicke-a-obkladacske-prace', '/kde-pusobime', '/']) {
-      const pageHtml = await (await request.get(path)).text();
-      for (const m of pageHtml.matchAll(/(\d+)\s*km od Nových Hradů/g)) found.push(`${path}: ${m[1]} km`);
-    }
-    const llms = readFileSync(join(process.cwd(), 'public/llms.txt'), 'utf-8');
-    for (const m of llms.matchAll(/do cca (\d+)\s*km/g)) found.push(`llms.txt: ${m[1]} km`);
-
-    expect(found.length, 'nenalezen žádný údaj o dojezdu v textu').toBeGreaterThanOrEqual(3);
-    for (const entry of found) {
-      expect(entry, `nesouhlasí s geoRadius (${radiusKm} km)`).toMatch(new RegExp(`: ${radiusKm} km$`));
+  test('stránky, sitemapa ani soubory pro agenty službu neuvádějí', async ({ request }) => {
+    const paths = [
+      '/', '/kde-pusobime', '/reference', '/reference/bily-kun-plot', '/sitemap.xml', '/llms.txt',
+      '/sluzby/diamantove-lano', '/clanky/pokladka-obkladu', '/clanky/plot-ze-ztraceneho-bedneni',
+      '/clanky/rekonstrukce-podlahy-stary-dum',
+      '/.well-known/agent-card.json', '/.well-known/ai-catalog.json',
+      '/.well-known/agent-skills/index.json', '/.well-known/agent-skills/get-services/SKILL.md',
+    ];
+    for (const path of paths) {
+      const text = await (await request.get(path)).text();
+      expect(text, path).not.toMatch(/zednicke-a-obkladacske-prace|zednické a obkladačské práce|masonry and tiling|50 km od Nových Hradů/i);
     }
   });
 });

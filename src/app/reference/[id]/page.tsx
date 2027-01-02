@@ -286,7 +286,7 @@ export default async function ProjectPage({
                   <h2 className="text-xl font-black text-neutral-dark uppercase tracking-tight italic">O realizaci</h2>
                   <div className="prose prose-sm text-neutral-dark/70 font-medium leading-relaxed">
                     <p>
-                      Realizaci jsme provedli s důrazem na přesnost, čistou práci a kvalitní materiály. Kromě sanace vlhkého zdiva zajišťujeme i navazující zednické, obkladačské a dokončovací práce – od přípravy podkladu až po finální povrchy. Máte-li podobný záměr v lokalitě {project.location} a okolí, rádi vám připravíme nezávaznou nabídku.
+                      Realizaci jsme provedli s důrazem na přesnost, čistou práci a kvalitní materiály. Dnes se věnujeme sanaci vlhkého zdiva, řezání zdiva a betonu a chemické injektáži.
                     </p>
                   </div>
                 </div>

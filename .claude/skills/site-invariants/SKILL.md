@@ -59,12 +59,11 @@ about the couplings *between* those files and the code that consumes them.
 - **`calculator.json` rows have no `unit` field.** All rates share the per-m² model,
   injektáž included; a `unit` key would resurrect the old m²-vs-bm split that made
   injektáž cost more than diamond wire. Don't add it back.
-- **The calculator has one non-priced "inquiry" service — by design.** *Zednické a
-  obkladačské práce* is **cena dohodou**: it is **not** in `calculator.json` and has **no
-  rate**. It lives as a hardcoded tile in `PricingCalculator.tsx` (`INQUIRY_ID`) that
-  switches the calculator into an inquiry mode (no thickness/length/price) and posts a lead
-  to `/api/send`, which routes it to `/sprava` with `source='zednictvi'`. Don't "fix" it by
-  adding a price row (in `calculator.json` or the admin price list) — the missing price is intentional. The three service pages stay per-m².
+- **No masonry/tiling service (removed 1/2027, owner's call).** *Zednické a obkladačské
+  práce* are no longer offered: no service page (308 → `/#sluzby`), no calculator inquiry
+  mode, no mention in `llms.txt` / `.well-known`, Firmy.cz, Google or Facebook. Existing
+  articles and `category: 'stavba'` references stay, but must not offer the work. The CRM
+  keeps the `zednictvi` source label for old leads.
 - **The lead e-mail and the CRM record carry the cut area too** (`/api/send`), so the
   owner can see what the estimate was computed from without redoing the arithmetic. Keep
   that field in step with `cutAreaM2()`.

@@ -10,7 +10,7 @@
       "displayName": "IZODIAMANT – sanace vlhkého zdiva a řezání zdiva",
       "type": "application/agent-skills+md",
       "url": "https://izodiamant.cz/.well-known/agent-skills/get-services/SKILL.md",
-      "description": "Přehled služeb: podřezání zdiva diamantovým lanem a řetězovou pilou, chemická injektáž a samostatné řezání po celé ČR, zednické a obkladačské práce do cca 50 km od Nových Hradů.",
+      "description": "Přehled služeb: podřezání zdiva diamantovým lanem a řetězovou pilou, chemická injektáž a samostatné řezání po celé ČR.",
       "representativeQueries": [
         "kdo podřeže vlhké zdivo starého domu",
         "podřezání kamenné zdi diamantovým lanem",

@@ -7,16 +7,12 @@ async function conversionEvents(page: Page) {
 }
 
 const scenarios = [
-  { title: 'Kontaktní formulář', prefix: 'contact', inquiry: false, fields: [
+  { title: 'Kontaktní formulář', prefix: 'contact', fields: [
     { name: 'name', error: 'Jméno je povinné', value: 'Jan Novák' },
     { name: 'phone', error: 'Telefon je povinný', value: '777888999' },
     { name: 'message', error: 'Popis projektu je povinný', value: 'Prosím o nabídku sanace zdiva.' },
   ] },
-  { title: 'Kalkulačka ceny sanace', prefix: 'calc', inquiry: false, fields: [
-    { name: 'name', error: 'Jméno je povinné', value: 'Jan Novák' },
-    { name: 'phone', error: 'Telefon je povinný', value: '777888999' },
-  ] },
-  { title: 'Kalkulačka zednických prací', prefix: 'calc', inquiry: true, fields: [
+  { title: 'Kalkulačka ceny sanace', prefix: 'calc', fields: [
     { name: 'name', error: 'Jméno je povinné', value: 'Jan Novák' },
     { name: 'phone', error: 'Telefon je povinný', value: '777888999' },
   ] },
@@ -35,9 +31,6 @@ for (const scenario of scenarios) {
 
     await page.goto('/');
     if (scenario.prefix === 'calc') {
-      if (scenario.inquiry) {
-        await page.locator('#calculator').getByRole('button', { name: /Zednické a obkladačské práce/i }).click();
-      }
       await page.getByRole('button', { name: /Pokračovat k odeslání/i }).click();
     }
 

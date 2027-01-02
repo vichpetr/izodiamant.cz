@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icons } from "@/components/Icons";
-import ArticleLayout, { H2, P, ServiceLinks } from "@/components/ArticleLayout";
+import ArticleLayout, { H2, P } from "@/components/ArticleLayout";
 import { pageMetadata } from "@/lib/seo";
 import { isSlugPublished } from "@/lib/articles";
 
@@ -16,10 +16,6 @@ export const metadata: Metadata = {
   keywords: ["plot ze ztraceného bednění", "sloupky ze ztraceného bednění", "základ pod plot", "betonový plot", "stavba plotu"],
 };
 
-const SERVICES = [
-  { href: "/sluzby/zednicke-a-obkladacske-prace", label: "Zednické a obkladačské práce", note: "Do cca 50 km od Nových Hradů." },
-];
-
 export default function Page() {
   return (
     <ArticleLayout
@@ -27,7 +23,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2027-03-14"
-      service="zednicke"
+      eyebrow="Rádce · Stavební práce"
       related={["ztracene-bedneni", "betonaz-zakladu", "pokladka-obkladu"]}
       intro={<>Plot snáší počasí celý rok, opírá se do něj vítr a v zimě pod ním promrzá zem. <strong className="text-neutral-dark">Plot ze ztraceného bednění</strong> to zvládne, když má pořádný základ a výztuž. Projdeme postup od výkopu po hlavice a ukážeme i plot, který jsme takto stavěli.</>}
     >
@@ -69,10 +65,6 @@ export default function Page() {
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Nezakrytá koruna, do které zatéká.</span></li>
         <li className="flex gap-3"><Icons.CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" /><span>Brána zavěšená na sloupku, který na její váhu nebyl navržený.</span></li>
       </ul>
-      <P>Zednické práce včetně plotů děláme do cca 50 km od Nových Hradů v Pardubickém kraji. Napište nám délku plotu, požadovanou výšku a přiložte pár fotek místa. Cenu, dopravu i prohlídku domluvíme individuálně předem.</P>
-
-      <H2>Naše služby</H2>
-      <ServiceLinks items={SERVICES} />
     </ArticleLayout>
   );
 }
