@@ -160,7 +160,7 @@ export default function CustomerTable({
           <select id="f-segment" value={segment} onChange={(e) => setSegment(e.target.value as typeof segment)} className={`${selectCls} ${mobileControlCls}`}>
             <option value="all">Všichni</option>
             <option value="A">Zákazník – realizace za rok</option>
-            <option value="B">Zákazník – nabídka letos</option>
+            <option value="B">Zákazník – nabídka za rok</option>
             <option value="review">Odeslaná žádost o hodnocení</option>
             <option value="optout">Odhlášení z rozesílek</option>
           </select>

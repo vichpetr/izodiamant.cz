@@ -138,6 +138,7 @@ test('přehled: zakázky poptané/vyhrané, komunikace a skupiny A/B', async () 
   assert.equal(customers.segmentOf(by[5], NOW), 'B', 'přijatá zakázka před realizací ještě není realizace');
   assert.equal(customers.segmentOf(by[6], NOW), null, 'loňská nabídka, letos jen upravená');
   assert.equal(customers.segmentOf(by[4], NOW), null, 'realizace před víc než rokem');
+  assert.equal(customers.segmentOf(by[2], new Date('2027-01-02T20:00:00Z')), 'B', 'nabídka z loňska v lednu nezmizí');
   assert.equal(customers.segmentOf(by[1], NOW, customers.internalEmails('jana@example.cz, x@y.cz')), null, 'interní adresa');
 });
 
