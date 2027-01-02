@@ -22,28 +22,51 @@ export interface CampaignPreset {
   body: string;
 }
 
-const YEAR = new Date().getFullYear();
+/** Předvyplněné texty podle skupiny (oslovení a podpis se doplní samy). V lednu novoroční, jinak vánoční. */
+export function greetingPresets(now = new Date()): Record<Segment, CampaignPreset> {
+  const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague', year: 'numeric', month: '2-digit' })
+    .format(now).split('-').map(Number);
+  return month === 1 ? newYearPresets(year) : christmasPresets(year + 1);
+}
 
-/** Předvyplněné texty podle skupiny (oslovení a podpis se doplní samy). */
-export const GREETING_PRESETS: Record<Segment, CampaignPreset> = {
-  A: {
-    name: `PF ${YEAR + 1} – zákazníci`,
-    subject: 'Děkujeme za letošní spolupráci a přejeme krásné Vánoce',
-    body: [
-      'blíží se konec roku, a tak bych Vám rád poděkoval, že jste nám letos svěřili svou stavbu. Vážím si Vaší důvěry a věřím, že jste s naší prací spokojeni.',
-      `Přeji Vám i Vašim blízkým klidné Vánoce, hodně zdraví a úspěšný rok ${YEAR + 1}. Malé přání posílám v příloze.`,
-      'Kdybyste cokoli potřebovali nebo chtěli poradit, stačí odpovědět na tento e-mail nebo zavolat.',
-    ].join('\n\n'),
-  },
-  B: {
-    name: `PF ${YEAR + 1} – letošní kontakty`,
-    subject: 'Krásné Vánoce od IZODIAMANT',
-    body: [
-      'děkuji, že jste se letos obrátili na IZODIAMANT a že jsme pro Vás mohli připravit nabídku. Kdybyste k sanaci zdiva cokoli potřebovali, jsme tu pro Vás i v novém roce.',
-      `Přeji Vám klidné Vánoce, hodně zdraví a pohody v roce ${YEAR + 1}. Malé přání posílám v příloze.`,
-    ].join('\n\n'),
-  },
-};
+function newYearPresets(year: number): Record<Segment, CampaignPreset> {
+  const wish = `přeji Vám i Vašim blízkým do nového roku ${year} hodně zdraví, štěstí a pohody v domě, ve kterém se dobře žije.`;
+  const closing = 'Kdybyste v novém roce cokoli potřebovali nebo chtěli poradit, stačí odpovědět na tento e-mail nebo zavolat. Malé přání posílám v příloze.';
+  return {
+    A: {
+      name: `PF ${year} – zákazníci`,
+      subject: `Vše dobré do roku ${year} a poděkování za spolupráci`,
+      body: [wish, `Zároveň Vám děkuji za spolupráci a důvěru v roce ${year - 1}. Velmi si jich vážím.`, closing].join('\n\n'),
+    },
+    B: {
+      name: `PF ${year} – kontakty z roku ${year - 1}`,
+      subject: `Vše dobré do roku ${year} od IZODIAMANT`,
+      body: [wish, `Zároveň Vám děkuji, že jste se v roce ${year - 1} obrátili na IZODIAMANT.`, closing].join('\n\n'),
+    },
+  };
+}
+
+function christmasPresets(year: number): Record<Segment, CampaignPreset> {
+  return {
+    A: {
+      name: `PF ${year} – zákazníci`,
+      subject: 'Děkujeme za letošní spolupráci a přejeme krásné Vánoce',
+      body: [
+        'blíží se konec roku, a tak bych Vám rád poděkoval, že jste nám letos svěřili svou stavbu. Vážím si Vaší důvěry a věřím, že jste s naší prací spokojeni.',
+        `Přeji Vám i Vašim blízkým klidné Vánoce, hodně zdraví a úspěšný rok ${year}. Malé přání posílám v příloze.`,
+        'Kdybyste cokoli potřebovali nebo chtěli poradit, stačí odpovědět na tento e-mail nebo zavolat.',
+      ].join('\n\n'),
+    },
+    B: {
+      name: `PF ${year} – letošní kontakty`,
+      subject: 'Krásné Vánoce od IZODIAMANT',
+      body: [
+        'děkuji, že jste se letos obrátili na IZODIAMANT a že jsme pro Vás mohli připravit nabídku. Kdybyste k sanaci zdiva cokoli potřebovali, jsme tu pro Vás i v novém roce.',
+        `Přeji Vám klidné Vánoce, hodně zdraví a pohody v roce ${year}. Malé přání posílám v příloze.`,
+      ].join('\n\n'),
+    },
+  };
+}
 
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -235,9 +258,13 @@ export async function sendCampaignRecipient(
       .prepare(`UPDATE mail_campaign_recipients SET status = 'odeslano', message_id = ?, sent_at = ?, error = NULL WHERE campaign_id = ? AND email_norm = ?`)
       .bind(messageId, new Date().toISOString(), campaignId, emailNorm)
       .run();
-    // Oslovení upravené v rozesílce si kontakt pamatuje (jako u poděkování).
+    // Oslovení upravené v rozesílce si kontakt pamatuje (jako u poděkování). Předvyplněné
+    // obecné „Dobrý den,“ se k prázdnému kontaktu neukládá, jinak by se už nenavrhlo jméno.
     if (recipient.customer_id && recipient.salutation) {
-      await db.prepare('UPDATE customers SET salutation = ? WHERE id = ? AND salutation IS NULL').bind(recipient.salutation, recipient.customer_id).run();
+      await db
+        .prepare('UPDATE customers SET salutation = ? WHERE id = ? AND (salutation IS NOT NULL OR ? <> ?)')
+        .bind(recipient.salutation, recipient.customer_id, recipient.salutation, DEFAULT_SALUTATION)
+        .run();
     }
     return { status: 'odeslano' };
   } catch (err) {

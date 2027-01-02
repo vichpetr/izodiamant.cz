@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getDB } from '@/lib/db';
-import { GREETING_PRESETS } from '@/lib/quotes/campaign';
+import { greetingPresets } from '@/lib/quotes/campaign';
 import { listCustomerOverview } from '@/lib/quotes/customers';
 import { DEFAULT_SALUTATION } from '@/lib/quotes/reviews';
 import SpravaNav from '../../SpravaNav';
@@ -36,7 +36,7 @@ export default async function RozesilkaPage({ searchParams }: { searchParams: Pr
         {recipients.length === 0 ? (
           <p className="rounded-2xl bg-white p-6">Nejdřív v seznamu <Link href="/sprava/zakaznici" className="underline">Zákazníci</Link> vyberte příjemce.</p>
         ) : (
-          <CampaignComposer recipients={recipients} presets={GREETING_PRESETS} initialPreset={text === 'A' ? 'A' : 'B'} adminEmail={admin} />
+          <CampaignComposer recipients={recipients} presets={greetingPresets()} initialPreset={text === 'A' ? 'A' : 'B'} adminEmail={admin} />
         )}
       </div>
     </main>
