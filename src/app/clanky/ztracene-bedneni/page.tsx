@@ -28,7 +28,7 @@ export default function Page() {
       title={TITLE}
       description={DESC}
       published="2027-01-03"
-      related={["plot-ze-ztraceneho-bedneni"]}
+      related={["betonaz-zakladu"]}
       intro={<><strong className="text-neutral-dark">Ztracené bednění</strong> je systém betonových tvárnic, které se skladují nasucho, vyztuží a zalijí betonem, přičemž samy zůstávají trvalou součástí konstrukce. Nabízí rychlý způsob, jak vytvořit únosné a přímé stěny základů, suterénů i opěrných zdí.</>}
     >
       <H2>Co je ztracené bednění</H2>
