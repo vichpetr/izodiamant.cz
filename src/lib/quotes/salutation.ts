@@ -32,6 +32,9 @@ export function surnameVocative(surname: string): string {
   if (VOWELS.includes(last)) return word;
   if (low.endsWith('ek') && dropsE(low.slice(0, -2))) return `${cut(2)}ku`;
   if (low.endsWith('ec') && dropsE(low.slice(0, -2))) return `${cut(2)}če`;
+  // „Vaněk“ → „Vaňku“: s ě zmizí i měkčení, přejde na souhlásku.
+  const soft = low.match(/([dtn])ě([kc])$/);
+  if (soft && dropsE(low.slice(0, -2))) return cut(3) + { d: 'ď', t: 'ť', n: 'ň' }[soft[1] as 'd' | 't' | 'n'] + (soft[2] === 'k' ? 'ku' : 'če');
   if (DROPS_E_BEFORE_L.has(low)) return `${cut(2)}le`;
   if (/(k|g|h|ch)$/.test(low)) return `${word}u`;
   if (/[^aáeéěiíoóuúůyý]r$/.test(low)) return `${cut(1)}ře`;

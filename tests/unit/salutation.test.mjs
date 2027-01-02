@@ -19,7 +19,7 @@ const { surnameVocative, correctSalutation } = load('src/lib/quotes/salutation.t
 test('5. pád mužských příjmení', () => {
   const cases = {
     Ďurovec: 'Ďurovče', Němec: 'Němče', Švec: 'Ševče', Bachura: 'Bachuro', Jiřička: 'Jiřičko', Burda: 'Burdo',
-    Kleník: 'Kleníku', Blažek: 'Blažku', Horinek: 'Horinku', Vlček: 'Vlčku', Bek: 'Beku', Vích: 'Víchu', Novák: 'Nováku',
+    Kleník: 'Kleníku', Blažek: 'Blažku', Horinek: 'Horinku', Vlček: 'Vlčku', Vaněk: 'Vaňku', Daněk: 'Daňku', Luděk: 'Luďku', Vítěk: 'Víťku', Člověk: 'Člověku', Bek: 'Beku', Vích: 'Víchu', Novák: 'Nováku',
     Pekný: 'Pekný', Krejčí: 'Krejčí', Janů: 'Janů', Pitro: 'Pitro', Mareš: 'Mareši', Kolář: 'Koláři', Kříž: 'Kříži',
     Šulc: 'Šulci', Král: 'Králi', Havel: 'Havle', Doležal: 'Doležale', Beran: 'Berane', Binder: 'Bindere', Petr: 'Petře',
     novák: 'Nováku', DVOŘÁK: 'Dvořáku',
